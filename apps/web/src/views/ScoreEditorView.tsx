@@ -28,6 +28,7 @@ import {
 import { drumSynth } from '../lib/drumSynth';
 import { kodoApi } from '../lib/api';
 import { cn, formatTimecode } from '../lib/cn';
+import { useI18n } from '../lib/i18n';
 import { ElasticSlider, RollingCounter, SpecularButton } from '../components/ui';
 
 interface ScoreEditorViewProps {
@@ -58,6 +59,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
   onSaveProject,
   onOpenStudio,
 }) => {
+  const { locale, tx } = useI18n();
   const { score } = project;
   const beatsPerMeasure = getBeatsPerMeasure(score);
   const totalSteps = Math.max(4, Math.round(beatsPerMeasure * STEPS_PER_BEAT));
@@ -391,7 +393,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
               icon={isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               onClick={togglePlay}
             >
-              {isPlaying ? '暂停播放' : '试听鼓谱'}
+              {isPlaying ? tx('暂停播放', 'Pause') : tx('试听鼓谱', 'Audition')}
             </SpecularButton>
 
             <button
@@ -448,7 +450,9 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
               icon={<Upload className="h-3.5 w-3.5" />}
               onClick={() => audioUploadRef.current?.click()}
             >
-              {score.audio.originalAudioUrl ? '更换原曲音频' : '挂载原曲音频'}
+              {score.audio.originalAudioUrl
+                ? tx('更换原曲音频', 'Replace Audio')
+                : tx('挂载原曲音频', 'Attach Audio')}
             </SpecularButton>
 
             <SpecularButton
@@ -458,7 +462,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
               icon={<Save className="h-3.5 w-3.5" />}
               onClick={handleSave}
             >
-              {saving ? '保存中...' : '保存谱面'}
+              {saving ? tx('保存中...', 'Saving...') : tx('保存谱面', 'Save Score')}
             </SpecularButton>
 
             <SpecularButton
@@ -467,7 +471,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
               icon={<Film className="h-3.5 w-3.5" />}
               onClick={onOpenStudio}
             >
-              前往光轨舞台
+              {tx('前往光轨舞台', 'Open 16:9 Stage')}
             </SpecularButton>
           </div>
         </div>
@@ -476,7 +480,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
         <div className="mt-3.5 grid grid-cols-1 gap-4 border-t border-white/[0.06] pt-3 sm:grid-cols-2 lg:grid-cols-4">
           <ElasticSlider
             compact
-            label="起始偏移 (Start Offset)"
+            label={tx('起始偏移 (Start Offset)', 'Start Offset')}
             value={Math.round((score.audio.startOffsetSec || 0) * 1000)}
             min={-2000}
             max={5000}
@@ -491,7 +495,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
           />
           <ElasticSlider
             compact
-            label="原曲伴奏 (Original)"
+            label={tx('原曲伴奏 (Original)', 'Original Audio')}
             value={Math.round(score.audio.mix.originalGain * 100)}
             min={0}
             max={100}
@@ -506,7 +510,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
           />
           <ElasticSlider
             compact
-            label="合成鼓组 (Synth Drums)"
+            label={tx('合成鼓组 (Synth Drums)', 'Synth Drums')}
             value={Math.round(score.audio.mix.synthDrumGain * 100)}
             min={0}
             max={120}
@@ -521,7 +525,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
           />
           <ElasticSlider
             compact
-            label="节拍器 (Click)"
+            label={tx('节拍器 (Click)', 'Click Track')}
             value={Math.round(score.audio.mix.clickGain * 100)}
             min={0}
             max={100}
@@ -541,14 +545,15 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
           <div className="flex items-center justify-between text-[10px] font-mono-num">
             <span className="flex items-center gap-1.5 uppercase tracking-[0.14em] text-[#9A9AA8]">
               <Flag className="h-3 w-3" style={{ color: 'var(--accent)' }} />
-              WARP MARKERS · 弹性变速对轨锚点 ({score.audio.warpMarkers.length})
+              {tx('WARP MARKERS · 弹性变速对轨锚点', 'WARP MARKERS · BEAT SYNC')} ({score.audio.warpMarkers.length})
             </span>
             <button
               type="button"
               onClick={addWarpMarker}
               className="inline-flex items-center gap-1 rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[10px] text-[#E4E4EE] transition-colors hover:bg-white/[0.09] cursor-pointer"
             >
-              <Plus className="h-2.5 w-2.5" /> 在 M.{String(selectedMeasure).padStart(2, '0')} 添加锚点
+              <Plus className="h-2.5 w-2.5" />{' '}
+              {tx(`在 M.${String(selectedMeasure).padStart(2, '0')} 添加锚点`, `Add Pin at M.${String(selectedMeasure).padStart(2, '0')}`)}
             </button>
           </div>
 
@@ -611,7 +616,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => removeWarpMarker(wm.id)}
                     className="ml-0.5 opacity-60 hover:opacity-100 cursor-pointer"
-                    title="移除锚点"
+                    title={tx('移除锚点', 'Remove pin')}
                   >
                     <Trash2 className="h-2.5 w-2.5" />
                   </button>
@@ -787,7 +792,9 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
                           <div className="font-mono-num text-[11px] font-semibold text-white">
                             {meta.shortLabel}
                           </div>
-                          <div className="truncate text-[9px] text-[#7A7A86]">{meta.labelZh}</div>
+                          <div className="truncate text-[9px] text-[#7A7A86]">
+                            {locale === 'en' ? meta.label : meta.labelZh}
+                          </div>
                         </div>
                       </div>
                       <Volume2 className="h-3 w-3 shrink-0 text-[#525260] opacity-0 transition-opacity group-hover:opacity-100" />
@@ -816,8 +823,12 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
                             onContextMenu={(e) => handleCellClick(piece, stepIdx, e)}
                             title={
                               hit
-                                ? `${meta.labelZh} · 力度 ${Math.round(hit.velocity * 100)}% (左键删除 / 右键或Shift切换重音与鬼音)`
-                                : `点击添加 ${meta.labelZh} (Shift+点击添加重音)`
+                                ? locale === 'en'
+                                  ? `${meta.label} · Velocity ${Math.round(hit.velocity * 100)}% (Click remove / Right-click or Shift cycle accent & ghost)`
+                                  : `${meta.labelZh} · 力度 ${Math.round(hit.velocity * 100)}% (左键删除 / 右键或Shift切换重音与鬼音)`
+                                : locale === 'en'
+                                  ? `Click to add ${meta.label} (Shift+Click for accent)`
+                                  : `点击添加 ${meta.labelZh} (Shift+点击添加重音)`
                             }
                             className={cn(
                               'relative flex h-9 items-center justify-center rounded-md border transition-all duration-100 cursor-pointer',
@@ -859,7 +870,12 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
             </div>
 
             <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] text-[#747482]">
-              <span>左键点击格点：新增 / 删除鼓点 · 右键或 Shift+左键：切换重音 (&gt;) / 鬼音 (g)</span>
+              <span>
+                {tx(
+                  '左键点击格点：新增 / 删除鼓点 · 右键或 Shift+左键：切换重音 (>) / 鬼音 (g)',
+                  'Left-click cell: Add / Remove hit · Right-click or Shift+Click: Cycle Accent (>) / Ghost (g)'
+                )}
+              </span>
               <span className="font-mono-num">
                 TOTAL HITS: {score.hits.length}
               </span>

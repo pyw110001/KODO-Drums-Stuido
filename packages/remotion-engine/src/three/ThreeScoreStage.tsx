@@ -8,6 +8,7 @@ import {
 } from 'remotion';
 import {
   getResolvedScene3D,
+  type AnimeStyleConfig,
   type DrumScoreJSON,
   type ThemePackageJSON,
 } from '@kodo/shared';
@@ -18,6 +19,7 @@ interface ThreeScoreStageProps {
   theme: ThemePackageJSON;
   qualityMode: 'preview' | 'production';
   clipStartSec: number;
+  animeStyleOverride?: Partial<AnimeStyleConfig>;
 }
 
 function resolveModelAssetUrl(raw: string): string {
@@ -48,6 +50,7 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
   theme,
   qualityMode,
   clipStartSec,
+  animeStyleOverride,
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
@@ -86,7 +89,7 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
       .then(() => {
         if (!cancelled) {
           setAssetsReady(true);
-          engine.renderFrame(frame, fps, score, theme, clipStartSec);
+          engine.renderFrame(frame, fps, score, theme, clipStartSec, animeStyleOverride);
         }
       })
       .finally(() => {
@@ -99,12 +102,12 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [arenaUrl, noteModelUrl, lightmapUrl]);
 
-  // Deterministic synchronous frame render whenever frame, score, or theme changes
+  // Deterministic synchronous frame render whenever frame, score, theme, or animeStyleOverride changes
   useLayoutEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    engine.renderFrame(frame, fps, score, theme, clipStartSec);
-  }, [frame, fps, score, theme, clipStartSec, assetsReady]);
+    engine.renderFrame(frame, fps, score, theme, clipStartSec, animeStyleOverride);
+  }, [frame, fps, score, theme, clipStartSec, animeStyleOverride, assetsReady]);
 
   return (
     <canvas

@@ -20,6 +20,7 @@ import {
   SpecularButton,
   SpotlightCard,
 } from '../components/ui';
+import { useI18n } from '../lib/i18n';
 
 gsap.registerPlugin(useGSAP);
 
@@ -56,6 +57,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
   onSelectTheme,
   onOpenAIDirector,
 }) => {
+  const { locale, tx } = useI18n();
   const scopeRef = useRef<HTMLDivElement>(null);
 
   useGSAP(
@@ -89,10 +91,21 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
               OBSIDIAN DRUM SCORE LIGHT-RAIL STUDIO
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F4F4F6] sm:text-4xl">
-              鼓动工坊 <span className="font-normal text-[#686876]">/ KODO STUDIO</span>
+              {locale === 'en' ? (
+                <>
+                  KODO STUDIO <span className="font-normal text-[#686876]">/ 鼓动工坊</span>
+                </>
+              ) : (
+                <>
+                  鼓动工坊 <span className="font-normal text-[#686876]">/ KODO STUDIO</span>
+                </>
+              )}
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-[#8A8A96]">
-              将任意鼓谱或原曲音频转化为 16:9 高燃动漫光轨动态鼓谱视频。背景高能爆发，前景谱面稳如磐石。
+              {tx(
+                '将任意鼓谱或原曲音频转化为 16:9 高燃动漫光轨动态鼓谱视频。背景高能爆发，前景谱面稳如磐石。',
+                'Transform any drum sheet or studio audio into 16:9 2.5D anime Rhythm Flow performance videos with rock-solid readable notation.'
+              )}
             </p>
           </div>
 
@@ -103,7 +116,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
               icon={<Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />}
               onClick={onOpenAIDirector}
             >
-              AI 主题导演
+              {tx('AI 主题导演', 'AI Theme Director')}
             </SpecularButton>
             <SpecularButton
               variant="accent"
@@ -111,7 +124,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
               icon={<Plus className="h-4 w-4" />}
               onClick={onCreateNew}
             >
-              导入鼓谱 / 音频新建
+              {tx('导入鼓谱 / 音频新建', 'Import Score / Audio')}
             </SpecularButton>
           </div>
         </section>
@@ -122,7 +135,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
             <div className="flex items-center gap-2.5">
               <Layers className="h-4 w-4 text-[#8A8A96]" />
               <h2 className="text-xs font-mono-num uppercase tracking-[0.18em] text-[#B8B8C4]">
-                PROJECTS WORKSPACE · 工程阵列
+                {tx('PROJECTS WORKSPACE · 工程阵列', 'PROJECTS WORKSPACE')}
               </h2>
             </div>
             <span className="text-xs font-mono-num text-[#747482]">
@@ -160,11 +173,12 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                         </div>
 
                         <h3 className="font-display text-2xl font-bold tracking-tight text-white">
-                          《{featured.name}》
+                          {locale === 'en' ? featured.name : `《${featured.name}》`}
                         </h3>
                         <p className="text-xs text-[#8A8A96]">
-                          {featured.score.meta.artist} · {featured.score.sections.length} 个乐段编排 ·{' '}
-                          {featured.score.hits.length} 个精准鼓点事件
+                          {featured.score.meta.artist} · {featured.score.sections.length}{' '}
+                          {tx('个乐段编排', 'sections')} · {featured.score.hits.length}{' '}
+                          {tx('个精准鼓点事件', 'drum hits')}
                         </p>
                       </div>
 
@@ -217,7 +231,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                           icon={<Film className="h-3.5 w-3.5" />}
                           onClick={() => onOpenProject(featured, 'studio')}
                         >
-                          进入 16:9 光轨舞台
+                          {tx('进入 16:9 光轨舞台', 'Open 16:9 Stage')}
                         </SpecularButton>
                         <SpecularButton
                           variant="obsidian"
@@ -225,7 +239,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                           icon={<FileMusic className="h-3.5 w-3.5" />}
                           onClick={() => onOpenProject(featured, 'editor')}
                         >
-                          鼓谱与对轨编辑
+                          {tx('鼓谱与对轨编辑', 'Edit Score & Sync')}
                         </SpecularButton>
                       </div>
 
@@ -253,9 +267,14 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                     <ArrowUpRight className="h-4 w-4 text-[#686876] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
                   </div>
                   <div>
-                    <h4 className="text-sm font-semibold text-[#F4F4F6]">新建鼓谱工程</h4>
+                    <h4 className="text-sm font-semibold text-[#F4F4F6]">
+                      {tx('新建鼓谱工程', 'New Drum Project')}
+                    </h4>
                     <p className="mt-1 text-[11px] leading-relaxed text-[#8A8A96]">
-                      支持 PDF / PNG 鼓谱、MIDI / MusicXML，或无谱原曲 MP3/WAV 通过 RTX 5080 Demucs 自动抽鼓。
+                      {tx(
+                        '支持 PDF / PNG 鼓谱、MIDI / MusicXML，或无谱原曲 MP3/WAV 通过 RTX 5080 Demucs 自动抽鼓。',
+                        'Import PDF / PNG sheets, MIDI / MusicXML, or extract drums directly from MP3 / WAV via Demucs.'
+                      )}
                     </p>
                   </div>
                 </div>
@@ -288,7 +307,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                           {project.id !== 'slam-dunk-demo' && (
                             <button
                               type="button"
-                              title="删除工程"
+                              title={tx('删除工程', 'Delete Project')}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 onDeleteProject(project.id);
@@ -312,7 +331,9 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                         <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] font-mono-num text-[#8A8A96]">
                           <span>{project.score.meta.bpm} BPM</span>
                           <span>{project.score.meta.totalMeasures} BARS</span>
-                          <span className="text-white/80 group-hover:text-white">打开 →</span>
+                          <span className="text-white/80 group-hover:text-white">
+                            {tx('打开 →', 'Open →')}
+                          </span>
                         </div>
                       </div>
                     </SpotlightCard>
@@ -327,10 +348,13 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                   </div>
                   <div className="space-y-1.5">
                     <div className="text-xs font-medium text-[#D6D6E0]">
-                      开箱即用 · 灌篮高手完整 32 小节示例
+                      {tx('开箱即用 · 灌篮高手完整 32 小节示例', 'Ready-to-Play · Slam Dunk Showcase')}
                     </div>
                     <p className="text-[11px] leading-relaxed text-[#7E7E8C]">
-                      已内置《好想大声说爱你》标准鼓谱与 3 套动漫光轨主题，可直接进入舞台预览或导出 1080p60 / 4K60 MP4。
+                      {tx(
+                        '已内置《好想大声说爱你》标准鼓谱与 3 套动漫光轨主题，可直接进入舞台预览或导出 1080p60 / 4K60 MP4。',
+                        'Includes Slam Dunk drum arrangements and 3 anime 3D presets ready for live preview or 1080p60 / 4K60 MP4 export.'
+                      )}
                     </p>
                   </div>
                 </SpotlightCard>
@@ -345,7 +369,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
             <div className="flex items-center gap-2.5">
               <Sparkles className="h-4 w-4" style={{ color: 'var(--accent)' }} />
               <h2 className="text-xs font-mono-num uppercase tracking-[0.18em] text-[#B8B8C4]">
-                ANIME / GAME THEME LIBRARY · 主题视觉资产库
+                {tx('ANIME / GAME THEME LIBRARY · 主题视觉资产库', 'ANIME / GAME THEME LIBRARY')}
               </h2>
             </div>
             <button
@@ -353,7 +377,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
               onClick={onOpenAIDirector}
               className="text-xs text-[#8A8A96] transition-colors hover:text-white cursor-pointer"
             >
-              定制新动漫 / 游戏主题 →
+              {tx('定制新动漫 / 游戏主题 →', 'Create Custom Anime / Game Theme →')}
             </button>
           </div>
 

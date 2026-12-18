@@ -1,3 +1,7 @@
+import type { AnimeRenderMode, AnimeStyleConfig } from './presets/animeStyle.js';
+
+export type { AnimeRenderMode, AnimeStyleConfig };
+
 export type DrumPiece =
   | 'kick'
   | 'snare'
@@ -166,6 +170,7 @@ export type VerificationCameraId =
   | 'cam04_game_still';
 export type ToneMappingMode = 'agx' | 'aces';
 export type RhythmVisualPreset = 'CLEAN' | 'CINEMATIC' | 'ENERGETIC';
+export type HiHatVisualStyle = 'chibi_shohoku' | 'tactical';
 
 /**
  * Centralized visual theme configuration for the 3D Rhythm Flow engine.
@@ -284,6 +289,10 @@ export interface Scene3DConfig {
   };
   /** V3 Rhythm Flow visual theme & preset configuration */
   rhythmTheme?: RhythmThemeConfig;
+  /** Unified 90s anime cel/painterly rendering & A/B mode configuration */
+  animeStyle?: Partial<AnimeStyleConfig>;
+  /** Hi-Hat rhythm note visual mode ('chibi_shohoku' = Chibi Shohoku sprite, 'tactical' = playbook marker) */
+  hihatStyle?: HiHatVisualStyle;
 }
 
 export interface ThemePackageJSON {
@@ -406,4 +415,6 @@ export interface DrumCompositionProps {
   qualityMode?: 'preview' | 'production';
   /** Start offset in seconds for partial renders (e.g. 10s chorus fast test render) */
   clipStartSec?: number;
+  /** Optional AnimeStyleConfig override (e.g. via Remotion CLI --props for A/B 'original' vs 'anime' QA) */
+  animeStyleOverride?: Partial<AnimeStyleConfig>;
 }

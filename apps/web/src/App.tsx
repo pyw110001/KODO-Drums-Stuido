@@ -4,6 +4,7 @@ import {
   FileMusic,
   Film,
   FolderKanban,
+  Globe,
   Import,
   KeyRound,
   Sparkles,
@@ -17,6 +18,7 @@ import {
 } from '@kodo/shared';
 import { createBuiltinDemoProject, kodoApi, type ServerHealth } from './lib/api';
 import { hexToRgbString } from './lib/cn';
+import { useI18n } from './lib/i18n';
 import { LineSidebar, PillNav, type LineSidebarItem, type PillNavOption } from './components/ui';
 import { ProjectsHubView } from './views/ProjectsHubView';
 import { ImportWizardView } from './views/ImportWizardView';
@@ -27,14 +29,8 @@ import { AISettingsModal } from './views/AISettingsModal';
 
 type StudioView = 'hub' | 'import' | 'editor' | 'studio';
 
-const PILL_OPTIONS: PillNavOption<StudioView>[] = [
-  { id: 'hub', label: '工程大厅', icon: <FolderKanban className="h-3.5 w-3.5" /> },
-  { id: 'import', label: '导入 / 提鼓', icon: <Import className="h-3.5 w-3.5" /> },
-  { id: 'editor', label: '鼓谱对轨', icon: <FileMusic className="h-3.5 w-3.5" /> },
-  { id: 'studio', label: '16:9 光轨舞台', icon: <Film className="h-3.5 w-3.5" /> },
-];
-
 export const App: React.FC = () => {
+  const { locale, setLocale, tx } = useI18n();
   const [view, setView] = useState<StudioView>('hub');
   const [projects, setProjects] = useState<ProjectRecord[]>(() => [createBuiltinDemoProject()]);
   const [activeProjectId, setActiveProjectId] = useState<string>('slam-dunk-demo');
@@ -145,7 +141,7 @@ export const App: React.FC = () => {
   const handleSaveProject = async (proj: ProjectRecord) => {
     const saved = await kodoApi.updateProject(proj);
     handleUpdateProject(saved);
-    showToast(`已保存鼓谱工程《${saved.name}》`);
+    showToast(tx(`已保存鼓谱工程《${saved.name}》`, `Saved project "${saved.name}"`));
   };
 
   const handleDeleteProject = async (id: string) => {
@@ -157,7 +153,7 @@ export const App: React.FC = () => {
       }
       return next.length > 0 ? next : [createBuiltinDemoProject()];
     });
-    showToast('已删除工程');
+    showToast(tx('已删除工程', 'Project deleted'));
   };
 
   const handleSelectTheme = (theme: ThemePackageJSON) => {
@@ -169,7 +165,7 @@ export const App: React.FC = () => {
     };
     handleUpdateProject(nextProject);
     void kodoApi.updateProject(nextProject);
-    showToast(`已切换主题：${theme.name}`);
+    showToast(tx(`已切换主题：${theme.name}`, `Switched theme: ${theme.name}`));
   };
 
   const handleUpdateTheme = (updated: ThemePackageJSON) => {
@@ -180,14 +176,14 @@ export const App: React.FC = () => {
   const handleThemeGenerated = (theme: ThemePackageJSON, notice?: string) => {
     setThemes((prev) => [theme, ...prev.filter((t) => t.id !== theme.id)]);
     handleSelectTheme(theme);
-    showToast(notice || `AI 主题导演已生成并应用「${theme.name}」`);
+    showToast(notice || tx(`AI 主题导演已生成并应用「${theme.name}」`, `AI Theme Director applied "${theme.name}"`));
   };
 
   const handleImported = (project: ProjectRecord, notice?: string) => {
     setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
     setActiveProjectId(project.id);
     setView('editor');
-    showToast(notice || `已导入工程《${project.name}》，进入鼓谱编辑器`);
+    showToast(notice || tx(`已导入工程《${project.name}》，进入鼓谱编辑器`, `Imported "${project.name}", opening Score Editor`));
   };
 
   const handleTriggerRender = async (mode: RenderJobMode) => {
@@ -202,7 +198,7 @@ export const App: React.FC = () => {
     });
     setRenders((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
     setRenderDrawerOpen(true);
-    showToast(`已加入渲染队列：${activeProject.name}`);
+    showToast(tx(`已加入渲染队列：${activeProject.name}`, `Queued render: ${activeProject.name}`));
   };
 
   const handleCancelRender = async (id: string) => {
@@ -212,23 +208,33 @@ export const App: React.FC = () => {
     );
   };
 
+  const pillOptions: PillNavOption<StudioView>[] = useMemo(
+    () => [
+      { id: 'hub', label: tx('工程大厅', 'Projects'), icon: <FolderKanban className="h-3.5 w-3.5" /> },
+      { id: 'import', label: tx('导入 / 提鼓', 'Import / Extract'), icon: <Import className="h-3.5 w-3.5" /> },
+      { id: 'editor', label: tx('鼓谱对轨', 'Score Editor'), icon: <FileMusic className="h-3.5 w-3.5" /> },
+      { id: 'studio', label: tx('16:9 光轨舞台', '16:9 Stage'), icon: <Film className="h-3.5 w-3.5" /> },
+    ],
+    [tx]
+  );
+
   const sidebarItems: LineSidebarItem[] = [
-    { id: 'hub', label: '工程大厅与主题库', icon: <FolderKanban className="h-[18px] w-[18px]" /> },
-    { id: 'import', label: '导入鼓谱 / 音频提鼓', icon: <Import className="h-[18px] w-[18px]" /> },
-    { id: 'editor', label: '鼓谱与对轨编辑器', icon: <FileMusic className="h-[18px] w-[18px]" /> },
-    { id: 'studio', label: 'AI 导演与 16:9 光轨舞台', icon: <Film className="h-[18px] w-[18px]" /> },
+    { id: 'hub', label: tx('工程大厅与主题库', 'Projects & Theme Library'), icon: <FolderKanban className="h-[18px] w-[18px]" /> },
+    { id: 'import', label: tx('导入鼓谱 / 音频提鼓', 'Import Score / Audio'), icon: <Import className="h-[18px] w-[18px]" /> },
+    { id: 'editor', label: tx('鼓谱与对轨编辑器', 'Score & Sync Editor'), icon: <FileMusic className="h-[18px] w-[18px]" /> },
+    { id: 'studio', label: tx('AI 导演与 16:9 光轨舞台', 'AI Director & 16:9 Stage'), icon: <Film className="h-[18px] w-[18px]" /> },
   ];
 
   const footerItems: LineSidebarItem[] = [
     {
       id: 'renders',
-      label: '后台渲染队列 (SSE)',
+      label: tx('后台渲染队列 (SSE)', 'Render Queue (SSE)'),
       icon: <Clapperboard className="h-[18px] w-[18px]" />,
       badge: activeRenderCount || undefined,
     },
     {
       id: 'settings',
-      label: 'AI 模型与节点配置',
+      label: tx('AI 模型与节点配置', 'AI & Worker Settings'),
       icon: <KeyRound className="h-[18px] w-[18px]" />,
     },
   ];
@@ -270,19 +276,54 @@ export const App: React.FC = () => {
             </span>
             <span className="text-white/15">/</span>
             <span className="truncate text-xs text-[#B8B8C4]">
-              {activeProject ? `《${activeProject.name}》` : '无工程'}
+              {activeProject ? (locale === 'en' ? activeProject.name : `《${activeProject.name}》`) : tx('无工程', 'No Project')}
             </span>
           </div>
 
           <PillNav
-            options={PILL_OPTIONS}
+            options={pillOptions}
             value={view}
             onChange={setView}
             size="sm"
             className="hidden md:inline-flex"
           />
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            {/* Language Switcher (中 / EN) */}
+            <div
+              role="radiogroup"
+              aria-label={tx('界面语言切换', 'Language Switcher')}
+              className="inline-flex items-center rounded-full border border-white/[0.09] bg-[#101016] p-0.5 text-[10px] font-mono-num"
+            >
+              <Globe className="ml-1.5 mr-1 h-3 w-3 text-[#7A7A88]" />
+              <button
+                type="button"
+                role="radio"
+                aria-checked={locale === 'zh'}
+                onClick={() => setLocale('zh')}
+                className={`rounded-full px-2 py-0.5 transition-all cursor-pointer ${
+                  locale === 'zh'
+                    ? 'bg-white/[0.15] text-white font-semibold'
+                    : 'text-[#7A7A88] hover:text-white'
+                }`}
+              >
+                中
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={locale === 'en'}
+                onClick={() => setLocale('en')}
+                className={`rounded-full px-2 py-0.5 transition-all cursor-pointer ${
+                  locale === 'en'
+                    ? 'bg-white/[0.15] text-white font-semibold'
+                    : 'text-[#7A7A88] hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -302,7 +343,7 @@ export const App: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#101016] px-3 py-1 text-[11px] font-mono-num text-[#E4E4EE] transition-colors hover:border-white/[0.22] cursor-pointer"
             >
               <Clapperboard className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-              <span>队列</span>
+              <span>{tx('队列', 'Queue')}</span>
               {renders.length > 0 && (
                 <span className="rounded-full bg-white/[0.1] px-1.5 text-[10px]">
                   {renders.length}
@@ -371,7 +412,7 @@ export const App: React.FC = () => {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         health={health}
-        onSaved={() => showToast('AI 引擎配置已保存')}
+        onSaved={() => showToast(tx('AI 引擎配置已保存', 'AI engine settings saved'))}
       />
 
       {/* Minimalist Floating Toast */}

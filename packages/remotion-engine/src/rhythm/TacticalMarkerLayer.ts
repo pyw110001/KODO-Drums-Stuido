@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   DRUM_PIECE_MAP,
   type DrumPiece,
+  type HiHatVisualStyle,
   type RhythmThemeConfig,
   type TimedDrumHit,
 } from '@kodo/shared';
@@ -11,6 +12,7 @@ import {
   evaluateLanePoint,
   getNoteState,
 } from './RhythmPathMapping.js';
+import { ChibiHihatLayer, isChibiHihatPiece } from './ChibiHihatLayer.js';
 
 const MAX_MARKER_POOL = 72;
 
@@ -274,6 +276,7 @@ export class TacticalMarkerLayer {
   private quadGeo: THREE.PlaneGeometry;
   private textures: Record<TacticalVariant, THREE.CanvasTexture>;
   private pool: MarkerPoolEntry[] = [];
+  private chibiHihatLayer: ChibiHihatLayer;
 
   private tmpBasis = new THREE.Matrix4();
   private tmpQuat = new THREE.Quaternion();
@@ -319,18 +322,26 @@ export class TacticalMarkerLayer {
       this.group.add(mesh);
       this.pool.push({ mesh, material });
     }
+
+    this.chibiHihatLayer = new ChibiHihatLayer();
+    this.group.add(this.chibiHihatLayer.group);
   }
 
   public update(
     timedHits: TimedDrumHit[],
     currentBeat: number,
     currentTimeSec: number,
-    theme: RhythmThemeConfig
+    theme: RhythmThemeConfig,
+    hihatStyle: HiHatVisualStyle = 'chibi_shohoku'
   ): void {
     const show = theme.showTacticalMarkers !== false;
     this.group.visible = show;
-    if (!show) return;
+    if (!show) {
+      this.chibiHihatLayer.hideAll();
+      return;
+    }
 
+    const useChibiHihats = hihatStyle === 'chibi_shohoku';
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const laneOpacity = THREE.MathUtils.clamp(theme.laneOpacity ?? 0.78, 0.25, 1.0);
     const primaryCol = new THREE.Color(theme.primaryColor || '#FFF0CE');
@@ -344,6 +355,10 @@ export class TacticalMarkerLayer {
       const meta = DRUM_PIECE_MAP[hit.piece];
       const isCymbal = meta.group === 'hihat' || meta.group === 'crash' || meta.group === 'ride';
       if (!isCymbal) continue;
+
+      // In Shohoku Chibi mode, all cymbal-line markers (hi-hat / crash / ride) render as
+      // alpha-cutout Shohoku Starting 5 chibi sprites with NO rectangular card backing!
+      if (useChibiHihats && isChibiHihatPiece(hit.piece)) continue;
 
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
@@ -400,9 +415,16 @@ export class TacticalMarkerLayer {
     for (let i = slotIdx; i < MAX_MARKER_POOL; i++) {
       this.pool[i].mesh.visible = false;
     }
+
+    if (useChibiHihats) {
+      this.chibiHihatLayer.update(timedHits, currentBeat, currentTimeSec, theme);
+    } else {
+      this.chibiHihatLayer.hideAll();
+    }
   }
 
   public dispose(): void {
+    this.chibiHihatLayer.dispose();
     this.quadGeo.dispose();
     for (const tex of Object.values(this.textures)) {
       tex.dispose();

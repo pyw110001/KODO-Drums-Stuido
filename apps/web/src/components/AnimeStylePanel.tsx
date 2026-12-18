@@ -1,0 +1,720 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ANIME_STYLE_RANGES,
+  DEFAULT_ANIME_STYLE,
+  type AnimeRenderMode,
+  type AnimeStyleConfig,
+  type AnimeStyleNumericKey,
+  type HiHatVisualStyle,
+  type VerificationCameraId,
+} from '@kodo/shared';
+import {
+  Brush,
+  Camera,
+  ChevronDown,
+  Compass,
+  Eye,
+  Film,
+  Layers,
+  PenTool,
+  RotateCcw,
+  Sparkles,
+  Sun,
+} from 'lucide-react';
+import { ElasticSlider } from './ui';
+import { cn } from '../lib/cn';
+import { useI18n } from '../lib/i18n';
+
+export interface AnimeStylePanelProps {
+  animeStyle: AnimeStyleConfig;
+  environmentPreviewMode: boolean;
+  verificationCamera: VerificationCameraId;
+  hihatStyle: HiHatVisualStyle;
+  onChangeAnimeStyle: (updater: (current: AnimeStyleConfig) => AnimeStyleConfig) => void;
+  onResetAnimeStyle: () => void;
+  onToggleEnvironmentPreview: (next: boolean) => void;
+  onSelectVerificationCamera: (camera: VerificationCameraId) => void;
+  onChangeHihatStyle: (style: HiHatVisualStyle) => void;
+}
+
+const CAMERA_ANGLE_OPTIONS: {
+  id: VerificationCameraId;
+  label: string;
+  en: string;
+}[] = [
+  { id: 'game_orbit', label: '运镜模式', en: 'Orbit' },
+  { id: 'cam01_balcony', label: '二层看台', en: 'Balcony' },
+  { id: 'cam02_courtside', label: '场边平视', en: 'Courtside' },
+  { id: 'cam03_baseline', label: '篮下仰视', en: 'Baseline' },
+];
+
+const HIHAT_STYLE_OPTIONS: {
+  id: HiHatVisualStyle;
+  labelZh: string;
+  labelEn: string;
+  subZh: string;
+  subEn: string;
+}[] = [
+  {
+    id: 'chibi_shohoku',
+    labelZh: '湘北五人 Q 版',
+    labelEn: 'Shohoku 5 Chibi',
+    subZh: '表情切换 · 金边星光',
+    subEn: '3 Expressions · Gold Halo',
+  },
+  {
+    id: 'tactical',
+    labelZh: '战术线框',
+    labelEn: 'Tactical Wireframe',
+    subZh: '教练板 X / O 符号',
+    subEn: 'Coach Playbook X / O',
+  },
+];
+
+const TOON_LEVEL_OPTIONS = [3, 4, 5] as const;
+
+type GroupKey = 'linework' | 'shading' | 'lighting' | 'color';
+
+function vectorToSphericalDeg(dir: [number, number, number]): {
+  azimuthDeg: number;
+  elevationDeg: number;
+} {
+  const [x, y, z] = dir;
+  const len = Math.hypot(x, y, z);
+  if (len < 1e-6) {
+    return { azimuthDeg: -34, elevationDeg: 35 };
+  }
+  const nx = x / len;
+  const ny = Math.max(-1, Math.min(1, y / len));
+  const nz = z / len;
+  return {
+    azimuthDeg: Math.round((Math.atan2(nz, nx) * 180) / Math.PI),
+    elevationDeg: Math.round((Math.asin(ny) * 180) / Math.PI),
+  };
+}
+
+function sphericalDegToUnitVector(
+  azimuthDeg: number,
+  elevationDeg: number
+): [number, number, number] {
+  const clampedEl = Math.max(5, Math.min(85, elevationDeg));
+  const elRad = (clampedEl * Math.PI) / 180;
+  const azRad = (azimuthDeg * Math.PI) / 180;
+  const cosEl = Math.cos(elRad);
+  const x = cosEl * Math.cos(azRad);
+  const y = Math.sin(elRad);
+  const z = cosEl * Math.sin(azRad);
+  const len = Math.hypot(x, y, z) || 1;
+  return [
+    Number((x / len).toFixed(4)),
+    Number((y / len).toFixed(4)),
+    Number((z / len).toFixed(4)),
+  ];
+}
+
+function isModifiedFromDefault(style: AnimeStyleConfig): boolean {
+  if (style.renderMode !== DEFAULT_ANIME_STYLE.renderMode) return true;
+  const numericKeys = Object.keys(ANIME_STYLE_RANGES) as AnimeStyleNumericKey[];
+  for (const key of numericKeys) {
+    if (Math.abs(style[key] - DEFAULT_ANIME_STYLE[key]) > 1e-4) {
+      return true;
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(style.sunlightDirection[i] - DEFAULT_ANIME_STYLE.sunlightDirection[i]) > 1e-3) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface ControlGroupProps {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  dimmed?: boolean;
+  children: React.ReactNode;
+}
+
+const ControlGroup: React.FC<ControlGroupProps> = ({
+  title,
+  subtitle,
+  icon,
+  open,
+  onToggle,
+  dimmed = false,
+  children,
+}) => (
+  <div
+    className={cn(
+      'rounded-xl border border-white/[0.08] bg-[#0C0C10] transition-opacity',
+      dimmed && 'opacity-60'
+    )}
+  >
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex w-full items-center justify-between px-3 py-2 text-left transition-colors hover:bg-white/[0.025] cursor-pointer"
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <span className="text-[#E9BA73] shrink-0">{icon}</span>
+        <div className="min-w-0">
+          <div className="text-[10.5px] font-mono-num uppercase tracking-[0.14em] text-[#E4E4EE]">
+            {title}
+          </div>
+          <div className="text-[9px] text-[#747482] truncate">{subtitle}</div>
+        </div>
+      </div>
+      <ChevronDown
+        className={cn(
+          'h-3.5 w-3.5 shrink-0 text-[#7A7A88] transition-transform duration-200',
+          open ? 'rotate-180 text-[#E9BA73]' : ''
+        )}
+      />
+    </button>
+
+    {open && (
+      <div className="space-y-3 border-t border-white/[0.06] px-3 py-3">
+        {children}
+      </div>
+    )}
+  </div>
+);
+
+export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
+  animeStyle,
+  environmentPreviewMode,
+  verificationCamera,
+  hihatStyle,
+  onChangeAnimeStyle,
+  onResetAnimeStyle,
+  onToggleEnvironmentPreview,
+  onSelectVerificationCamera,
+  onChangeHihatStyle,
+}) => {
+  const { locale, tx } = useI18n();
+  const [openGroups, setOpenGroups] = useState<Record<GroupKey, boolean>>({
+    linework: true,
+    shading: true,
+    lighting: true,
+    color: true,
+  });
+
+  const isAnime = animeStyle.renderMode === 'anime';
+  const modified = useMemo(() => isModifiedFromDefault(animeStyle), [animeStyle]);
+  const { azimuthDeg, elevationDeg } = useMemo(
+    () => vectorToSphericalDeg(animeStyle.sunlightDirection),
+    [animeStyle.sunlightDirection]
+  );
+
+  const toggleGroup = (key: GroupKey) => {
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const setRenderMode = (mode: AnimeRenderMode) => {
+    if (animeStyle.renderMode === mode) return;
+    onChangeAnimeStyle((prev) => ({ ...prev, renderMode: mode }));
+  };
+
+  const setNumeric = (key: AnimeStyleNumericKey, value: number) => {
+    onChangeAnimeStyle((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateSunAngles = (nextAzimuth: number, nextElevation: number) => {
+    const unitDir = sphericalDegToUnitVector(nextAzimuth, nextElevation);
+    onChangeAnimeStyle((prev) => ({
+      ...prev,
+      sunlightDirection: unitDir,
+    }));
+  };
+
+  return (
+    <section className="space-y-3 border-t border-white/[0.07] pt-4">
+      {/* Panel Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#9A9AA8]">
+          <Brush className="h-3.5 w-3.5 text-[#E9BA73]" />
+          <span>{tx('ANIME NPR · 90s 动漫风格', 'ANIME NPR · 90s STYLE')}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onResetAnimeStyle}
+          title={tx('重置全部 14 项动漫风格参数为默认值', 'Reset all 14 Anime Style parameters to defaults')}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-mono-num transition-all cursor-pointer',
+            modified
+              ? 'border-[#E9BA73]/40 bg-[#E9BA73]/[0.08] text-[#F5D69E] hover:border-[#E9BA73]/70 hover:text-white'
+              : 'border-white/[0.08] bg-[#0C0C10] text-[#6E6E7A] hover:border-white/[0.18] hover:text-[#B8B8C4]'
+          )}
+        >
+          <RotateCcw className="h-2.5 w-2.5" />
+          <span>{tx('重置默认', 'Reset')}</span>
+        </button>
+      </div>
+
+      {/* 1. Original / Anime Instant A/B Toggle Switch */}
+      <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-mono-num uppercase tracking-[0.14em] text-[#8A8A96]">
+            {tx('A/B RENDER MODE · 即时对照', 'A/B RENDER MODE')}
+          </span>
+          <span
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-mono-num uppercase',
+              isAnime
+                ? 'border-[#E9BA73]/40 bg-[#E9BA73]/[0.12] text-[#F5D69E]'
+                : 'border-white/[0.14] bg-white/[0.05] text-[#C8C8D4]'
+            )}
+          >
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                isAnime ? 'bg-[#E9BA73] shadow-[0_0_8px_#E9BA73]' : 'bg-[#9A9AA8]'
+              )}
+            />
+            {isAnime ? '90s ANIME' : 'ORIGINAL PBR'}
+          </span>
+        </div>
+
+        <div
+          role="radiogroup"
+          aria-label="Render Mode A/B Switch"
+          className="grid grid-cols-2 gap-1 rounded-lg border border-white/[0.07] bg-[#060609] p-1"
+        >
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isAnime}
+            onClick={() => setRenderMode('anime')}
+            className={cn(
+              'flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-all cursor-pointer',
+              isAnime
+                ? 'border border-[#E9BA73]/50 bg-gradient-to-b from-[#E9BA73]/[0.20] to-[#C85A2B]/[0.18] text-white shadow-[0_0_16px_rgba(233,186,115,0.18)]'
+                : 'border border-transparent text-[#8A8A96] hover:text-white'
+            )}
+          >
+            <Sparkles className="h-3 w-3 text-[#E9BA73]" />
+            <span>{tx('Anime 动漫', 'Anime NPR')}</span>
+          </button>
+
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!isAnime}
+            onClick={() => setRenderMode('original')}
+            className={cn(
+              'flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-all cursor-pointer',
+              !isAnime
+                ? 'border border-white/25 bg-white/[0.12] text-white shadow-[0_0_12px_rgba(255,255,255,0.08)]'
+                : 'border border-transparent text-[#8A8A96] hover:text-white'
+            )}
+          >
+            <span>{tx('Original 原始', 'Original PBR')}</span>
+          </button>
+        </div>
+
+        {!isAnime && (
+          <div className="rounded-lg border border-white/[0.06] bg-[#08080C] px-2.5 py-1.5 text-[10px] text-[#8A8A96]">
+            {locale === 'en' ? (
+              <>
+                Previewing Original PBR baseline. Switch back to <span className="text-[#E9BA73]">Anime NPR</span> to adjust the 14 stylization controls live.
+              </>
+            ) : (
+              <>
+                当前处于原始 PBR 写实对照模式；切换回 <span className="text-[#E9BA73]">Anime 动漫</span> 实时预览下方 14 项风格化参数。
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 2. Environment Preview Mode + 4 Camera Angle Selector */}
+      <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5 space-y-2.5">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={environmentPreviewMode}
+          onClick={() => onToggleEnvironmentPreview(!environmentPreviewMode)}
+          className={cn(
+            'flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-left transition-all cursor-pointer',
+            environmentPreviewMode
+              ? 'border-[#FF5A36]/45 bg-[#FF5A36]/[0.10] text-white'
+              : 'border-white/[0.07] bg-[#08080C] text-[#B8B8C4] hover:border-white/[0.16] hover:text-white'
+          )}
+        >
+          <div className="flex items-center gap-2 min-w-0 pr-2">
+            <Eye
+              className={cn(
+                'h-3.5 w-3.5 shrink-0',
+                environmentPreviewMode ? 'text-[#FF5A36]' : 'text-[#8A8A96]'
+              )}
+            />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium leading-tight">
+                {tx('纯球馆环境预览 (Environment Preview)', 'Environment Preview Mode')}
+              </div>
+              <div className="mt-0.5 text-[9px] text-[#747482] truncate">
+                {tx('隐藏音符、光轨与 HUD，专注检视动漫球馆', 'Hide notes, ribbons & HUD to inspect the 3D gym')}
+              </div>
+            </div>
+          </div>
+
+          <span
+            className={cn(
+              'relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border transition-colors',
+              environmentPreviewMode
+                ? 'border-[#FF5A36]/50 bg-[#FF5A36]'
+                : 'border-white/[0.12] bg-[#181822]'
+            )}
+          >
+            <span
+              className={cn(
+                'inline-block h-3 w-3 rounded-full bg-white shadow transition-transform',
+                environmentPreviewMode ? 'translate-x-[16px]' : 'translate-x-[2px]'
+              )}
+            />
+          </span>
+        </button>
+
+        {/* Camera Angle Selector */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.12em] text-[#7A7A88]">
+            <span className="inline-flex items-center gap-1">
+              <Camera className="h-3 w-3 text-[#E9BA73]" />
+              {tx('检视机位 (CAMERA ANGLE)', 'CAMERA ANGLE')}
+            </span>
+            <span className="text-[#9A9AA8]">
+              {CAMERA_ANGLE_OPTIONS.find((c) => c.id === verificationCamera)?.en ?? 'Custom'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            {CAMERA_ANGLE_OPTIONS.map((cam) => {
+              const active = verificationCamera === cam.id;
+              return (
+                <button
+                  key={cam.id}
+                  type="button"
+                  onClick={() => onSelectVerificationCamera(cam.id)}
+                  className={cn(
+                    'flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-left transition-all cursor-pointer',
+                    active
+                      ? 'border-[#E9BA73]/55 bg-[#E9BA73]/[0.12] text-white shadow-[0_0_12px_rgba(233,186,115,0.12)]'
+                      : 'border-white/[0.07] bg-[#08080C] text-[#9A9AA8] hover:border-white/[0.18] hover:text-white'
+                  )}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium leading-tight">
+                      {locale === 'en' ? cam.en : cam.label}
+                    </div>
+                    <div className="text-[9px] font-mono-num text-[#6E6E7A]">
+                      {locale === 'en' ? cam.label : cam.en}
+                    </div>
+                  </div>
+                  <span
+                    className={cn(
+                      'h-1.5 w-1.5 shrink-0 rounded-full transition-colors',
+                      active ? 'bg-[#E9BA73]' : 'bg-white/[0.12]'
+                    )}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Hi-Hat Icon Mode Toggle */}
+      <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5 space-y-1.5">
+        <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.12em] text-[#7A7A88]">
+          <span>{tx('CYMBAL ICON · 镲片音符样式', 'CYMBAL ICON STYLE')}</span>
+          <span className="text-[#E9BA73]">
+            {hihatStyle === 'chibi_shohoku' ? 'CHIBI' : 'TACTICAL'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          {HIHAT_STYLE_OPTIONS.map((opt) => {
+            const active = hihatStyle === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onChangeHihatStyle(opt.id)}
+                className={cn(
+                  'flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-all cursor-pointer',
+                  active
+                    ? 'border-[#E9BA73]/55 bg-[#E9BA73]/[0.12] text-white shadow-[0_0_12px_rgba(233,186,115,0.12)]'
+                    : 'border-white/[0.07] bg-[#08080C] text-[#9A9AA8] hover:border-white/[0.18] hover:text-white'
+                )}
+              >
+                <span className="text-[11px] font-medium leading-tight">
+                  {locale === 'en' ? opt.labelEn : opt.labelZh}
+                </span>
+                <span className="mt-0.5 text-[9px] text-[#747482]">
+                  {locale === 'en' ? opt.subEn : opt.subZh}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 4. Grouped 14 Anime Style Controls */}
+      <div className="space-y-2">
+        {/* Group 1: Linework (3 controls) */}
+        <ControlGroup
+          title="LINEWORK"
+          subtitle={tx('主轮廓描线与建筑内部结构线', 'Outer contours & internal structural ink')}
+          icon={<PenTool className="h-3.5 w-3.5" />}
+          open={openGroups.linework}
+          onToggle={() => toggleGroup('linework')}
+          dimmed={!isAnime}
+        >
+          <ElasticSlider
+            compact
+            label={tx('轮廓描线强度 (Outline Strength)', 'Outline Strength')}
+            value={animeStyle.outlineStrength}
+            min={ANIME_STYLE_RANGES.outlineStrength.min}
+            max={ANIME_STYLE_RANGES.outlineStrength.max}
+            step={ANIME_STYLE_RANGES.outlineStrength.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('outlineStrength', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('轮廓描线宽度 (Outline Width)', 'Outline Width')}
+            value={animeStyle.outlineWidth}
+            min={ANIME_STYLE_RANGES.outlineWidth.min}
+            max={ANIME_STYLE_RANGES.outlineWidth.max}
+            step={ANIME_STYLE_RANGES.outlineWidth.step}
+            precision={2}
+            unit="px"
+            onChange={(v) => setNumeric('outlineWidth', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('内部结构线强度 (Internal Edge)', 'Internal Edge Strength')}
+            value={animeStyle.internalEdgeStrength}
+            min={ANIME_STYLE_RANGES.internalEdgeStrength.min}
+            max={ANIME_STYLE_RANGES.internalEdgeStrength.max}
+            step={ANIME_STYLE_RANGES.internalEdgeStrength.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('internalEdgeStrength', v)}
+          />
+        </ControlGroup>
+
+        {/* Group 2: Shading & Texture (3 controls) */}
+        <ControlGroup
+          title="SHADING & TEXTURE"
+          subtitle={tx('赛璐璐色阶、木地板细节与手绘质感', 'Cel levels, surface detail & gouache wash')}
+          icon={<Layers className="h-3.5 w-3.5" />}
+          open={openGroups.shading}
+          onToggle={() => toggleGroup('shading')}
+          dimmed={!isAnime}
+        >
+          {/* Toon Shading Levels (3-5) */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="text-[#9A9AA8] font-medium">
+                {tx('赛璐璐色阶 (Toon Levels)', 'Toon Shading Levels')}
+              </span>
+              <span className="font-mono-num text-[11px] text-[#E9BA73]">
+                {Math.round(animeStyle.toonShadingLevels)} {tx('阶', 'Levels')}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1 rounded-lg border border-white/[0.07] bg-[#060609] p-1">
+              {TOON_LEVEL_OPTIONS.map((lvl) => {
+                const active = Math.round(animeStyle.toonShadingLevels) === lvl;
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setNumeric('toonShadingLevels', lvl)}
+                    className={cn(
+                      'rounded-md py-1 text-[10.5px] font-mono-num transition-all cursor-pointer',
+                      active
+                        ? 'border border-[#E9BA73]/50 bg-[#E9BA73]/[0.16] text-white'
+                        : 'border border-transparent text-[#7A7A88] hover:text-white'
+                    )}
+                  >
+                    {lvl} {tx('阶', 'Lv')}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <ElasticSlider
+            compact
+            label={tx('表面材质细节 (Texture Detail)', 'Texture Detail')}
+            value={animeStyle.textureDetail}
+            min={ANIME_STYLE_RANGES.textureDetail.min}
+            max={ANIME_STYLE_RANGES.textureDetail.max}
+            step={ANIME_STYLE_RANGES.textureDetail.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('textureDetail', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('手绘笔触强度 (Painterly Texture)', 'Painterly Texture Strength')}
+            value={animeStyle.painterlyTextureStrength}
+            min={ANIME_STYLE_RANGES.painterlyTextureStrength.min}
+            max={ANIME_STYLE_RANGES.painterlyTextureStrength.max}
+            step={ANIME_STYLE_RANGES.painterlyTextureStrength.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('painterlyTextureStrength', v)}
+          />
+        </ControlGroup>
+
+        {/* Group 3: Lighting (5 controls, Sunlight Direction uses Azimuth + Elevation -> unit [x,y,z]) */}
+        <ControlGroup
+          title="LIGHTING"
+          subtitle={tx('午后阳光方向、柔影与环境光遮蔽', 'Afternoon sun, soft shadows & subtle AO')}
+          icon={<Sun className="h-3.5 w-3.5" />}
+          open={openGroups.lighting}
+          onToggle={() => toggleGroup('lighting')}
+          dimmed={!isAnime}
+        >
+          <ElasticSlider
+            compact
+            label={tx('环境光强度 (Ambient Light)', 'Ambient Light Intensity')}
+            value={animeStyle.ambientLightIntensity}
+            min={ANIME_STYLE_RANGES.ambientLightIntensity.min}
+            max={ANIME_STYLE_RANGES.ambientLightIntensity.max}
+            step={ANIME_STYLE_RANGES.ambientLightIntensity.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('ambientLightIntensity', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('日光主光强度 (Sunlight Intensity)', 'Sunlight Intensity')}
+            value={animeStyle.sunlightIntensity}
+            min={ANIME_STYLE_RANGES.sunlightIntensity.min}
+            max={ANIME_STYLE_RANGES.sunlightIntensity.max}
+            step={ANIME_STYLE_RANGES.sunlightIntensity.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('sunlightIntensity', v)}
+          />
+
+          {/* Sunlight Direction: Azimuth + Elevation mapped to unit [x, y, z] */}
+          <div className="space-y-2 rounded-lg border border-white/[0.06] bg-[#08080C] p-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#B8B8C4]">
+                <Compass className="h-3 w-3 text-[#E9BA73]" />
+                {tx('日光方向 (Sunlight Direction)', 'Sunlight Direction')}
+              </span>
+              <span className="font-mono-num text-[9.5px] text-[#7A7A88]">
+                [{animeStyle.sunlightDirection[0].toFixed(2)}, {animeStyle.sunlightDirection[1].toFixed(2)},{' '}
+                {animeStyle.sunlightDirection[2].toFixed(2)}]
+              </span>
+            </div>
+
+            <ElasticSlider
+              compact
+              label={tx('水平方位角 (Azimuth)', 'Azimuth')}
+              value={azimuthDeg}
+              min={-180}
+              max={180}
+              step={1}
+              unit="°"
+              onChange={(az) => updateSunAngles(az, elevationDeg)}
+            />
+
+            <ElasticSlider
+              compact
+              label={tx('日光仰角 (Elevation)', 'Elevation')}
+              value={elevationDeg}
+              min={5}
+              max={85}
+              step={1}
+              unit="°"
+              onChange={(el) => updateSunAngles(azimuthDeg, el)}
+            />
+          </div>
+
+          <ElasticSlider
+            compact
+            label={tx('阴影柔和度 (Shadow Softness)', 'Shadow Softness')}
+            value={animeStyle.shadowSoftness}
+            min={ANIME_STYLE_RANGES.shadowSoftness.min}
+            max={ANIME_STYLE_RANGES.shadowSoftness.max}
+            step={ANIME_STYLE_RANGES.shadowSoftness.step}
+            precision={2}
+            onChange={(v) => setNumeric('shadowSoftness', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('环境光遮蔽 (AO Strength)', 'Ambient Occlusion Strength')}
+            value={animeStyle.ambientOcclusionStrength}
+            min={ANIME_STYLE_RANGES.ambientOcclusionStrength.min}
+            max={ANIME_STYLE_RANGES.ambientOcclusionStrength.max}
+            step={ANIME_STYLE_RANGES.ambientOcclusionStrength.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('ambientOcclusionStrength', v)}
+          />
+        </ControlGroup>
+
+        {/* Group 4: Color & Film (3 controls) */}
+        <ControlGroup
+          title="COLOR & FILM"
+          subtitle={tx('暖金午后色温、饱和度与 35mm 胶片颗粒', 'Afternoon warmth, saturation & 35mm grain')}
+          icon={<Film className="h-3.5 w-3.5" />}
+          open={openGroups.color}
+          onToggle={() => toggleGroup('color')}
+          dimmed={!isAnime}
+        >
+          <ElasticSlider
+            compact
+            label={tx('色彩暖度 (Color Warmth)', 'Color Warmth')}
+            value={animeStyle.colorWarmth}
+            min={ANIME_STYLE_RANGES.colorWarmth.min}
+            max={ANIME_STYLE_RANGES.colorWarmth.max}
+            step={ANIME_STYLE_RANGES.colorWarmth.step}
+            precision={2}
+            onChange={(v) => setNumeric('colorWarmth', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('色彩饱和度 (Saturation)', 'Saturation')}
+            value={animeStyle.saturation}
+            min={ANIME_STYLE_RANGES.saturation.min}
+            max={ANIME_STYLE_RANGES.saturation.max}
+            step={ANIME_STYLE_RANGES.saturation.step}
+            precision={2}
+            unit="x"
+            onChange={(v) => setNumeric('saturation', v)}
+          />
+
+          <ElasticSlider
+            compact
+            label={tx('胶片颗粒 (Film Grain)', 'Film Grain')}
+            value={animeStyle.filmGrain}
+            min={ANIME_STYLE_RANGES.filmGrain.min}
+            max={ANIME_STYLE_RANGES.filmGrain.max}
+            step={ANIME_STYLE_RANGES.filmGrain.step}
+            precision={3}
+            onChange={(v) => setNumeric('filmGrain', v)}
+          />
+        </ControlGroup>
+      </div>
+    </section>
+  );
+};

@@ -23,6 +23,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   theme,
   qualityMode = 'production',
   clipStartSec = 0,
+  animeStyleOverride,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -74,6 +75,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
           theme={theme}
           qualityMode={qualityMode}
           clipStartSec={safeClipStart}
+          animeStyleOverride={animeStyleOverride}
         />
       ) : (
         <>

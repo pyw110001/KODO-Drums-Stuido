@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Cpu, KeyRound, Save, Server, Sparkles, X } from 'lucide-react';
 import type { AIProviderConfig } from '@kodo/shared';
 import { kodoApi, type ServerHealth } from '../lib/api';
+import { useI18n } from '../lib/i18n';
 import { SpecularButton } from '../components/ui';
 
 interface AISettingsModalProps {
@@ -47,6 +48,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
   health,
   onSaved,
 }) => {
+  const { tx } = useI18n();
   const [config, setConfig] = useState<AIProviderConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
@@ -113,9 +115,14 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           <div className="flex items-center gap-2.5">
             <KeyRound className="h-4 w-4" style={{ color: 'var(--accent)' }} />
             <div>
-              <h2 className="text-sm font-semibold text-white">AI 引擎与本地工作节点配置</h2>
+              <h2 className="text-sm font-semibold text-white">
+                {tx('AI 引擎与本地工作节点配置', 'AI Engine & Local Worker Settings')}
+              </h2>
               <p className="text-[11px] text-[#8A8A96]">
-                配置大模型 Vision 识谱、AI 主题导演与 RTX 5080 Python 提鼓服务
+                {tx(
+                  '配置大模型 Vision 识谱、AI 主题导演与 RTX 5080 Python 提鼓服务',
+                  'Configure LLM Vision OCR, AI Theme Director, and local Python audio extraction worker'
+                )}
               </p>
             </div>
           </div>
@@ -201,7 +208,9 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-[#8A8A96]">API Key（留空仍可用内置程序化主题）</span>
+                <span className="text-[11px] text-[#8A8A96]">
+                  {tx('API Key（留空仍可用内置程序化主题）', 'API Key (optional — built-in procedural themes work offline)')}
+                </span>
                 <input
                   type="password"
                   value={config.apiKey}
@@ -211,7 +220,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-[#8A8A96]">Vision 识谱模型</span>
+                <span className="text-[11px] text-[#8A8A96]">{tx('Vision 识谱模型', 'Vision OCR Model')}</span>
                 <input
                   type="text"
                   value={config.visionModel}
@@ -220,7 +229,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-[#8A8A96]">AI 主题导演模型</span>
+                <span className="text-[11px] text-[#8A8A96]">{tx('AI 主题导演模型', 'AI Theme Director Model')}</span>
                 <input
                   type="text"
                   value={config.directorModel}
@@ -238,7 +247,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="space-y-1">
-                <span className="text-[11px] text-[#8A8A96]">生图引擎</span>
+                <span className="text-[11px] text-[#8A8A96]">{tx('生图引擎', 'Image Provider')}</span>
                 <select
                   value={config.imageProvider}
                   onChange={(e) =>
@@ -246,15 +255,17 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   }
                   className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
                 >
-                  <option value="none">none（使用高燃程序化 16:9 背景 / 手动上传）</option>
+                  <option value="none">
+                    {tx('none（使用高燃程序化 16:9 背景 / 手动上传）', 'none (use 3D scene / manual upload)')}
+                  </option>
                   <option value="openai-compatible">openai-compatible</option>
                   <option value="gemini">gemini</option>
-                  <option value="comfyui">comfyui (本地)</option>
+                  <option value="comfyui">{tx('comfyui (本地)', 'comfyui (local)')}</option>
                 </select>
               </label>
 
               <label className="space-y-1">
-                <span className="text-[11px] text-[#8A8A96]">生图模型 / Endpoint</span>
+                <span className="text-[11px] text-[#8A8A96]">{tx('生图模型 / Endpoint', 'Image Model / Endpoint')}</span>
                 <input
                   type="text"
                   value={config.imageModel}
@@ -282,7 +293,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                 />
               </label>
               <label className="space-y-1">
-                <span className="text-[11px] text-[#8A8A96]">提鼓模式</span>
+                <span className="text-[11px] text-[#8A8A96]">{tx('提鼓模式', 'Drum Transcription Mode')}</span>
                 <select
                   value={config.drumTranscriberMode}
                   onChange={(e) =>
@@ -293,8 +304,12 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   }
                   className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3 py-2 text-xs text-white focus:border-white/30 focus:outline-none"
                 >
-                  <option value="local_demucs_adt">本地 RTX 5080 Demucs + 5件套 ADT</option>
-                  <option value="external_api">外部商业 API (Klangio / Moises)</option>
+                  <option value="local_demucs_adt">
+                    {tx('本地 RTX 5080 Demucs + 5件套 ADT', 'Local CUDA Demucs + 5-Piece ADT')}
+                  </option>
+                  <option value="external_api">
+                    {tx('外部商业 API (Klangio / Moises)', 'External Commercial API (Klangio / Moises)')}
+                  </option>
                 </select>
               </label>
             </div>
@@ -306,13 +321,13 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           <div className="flex items-center gap-2 text-xs">
             {savedFlag && (
               <span className="inline-flex items-center gap-1.5 text-emerald-400">
-                <CheckCircle2 className="h-3.5 w-3.5" /> 已保存配置
+                <CheckCircle2 className="h-3.5 w-3.5" /> {tx('已保存配置', 'Settings Saved')}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2.5">
             <SpecularButton variant="ghost" size="sm" onClick={onClose}>
-              关闭
+              {tx('关闭', 'Close')}
             </SpecularButton>
             <SpecularButton
               variant="accent"
@@ -321,7 +336,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
               icon={<Save className="h-3.5 w-3.5" />}
               onClick={handleSave}
             >
-              {saving ? '保存中...' : '保存配置'}
+              {saving ? tx('保存中...', 'Saving...') : tx('保存配置', 'Save Settings')}
             </SpecularButton>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import type { Scene3DConfig, ThemePackageJSON } from '../types.js';
+import { DEFAULT_ANIME_STYLE, getResolvedAnimeStyle } from './animeStyle.js';
 import { SLAM_DUNK_GOLDEN_FLOW } from './rhythmThemes.js';
 
 export const DEFAULT_SCENE_3D: Scene3DConfig = {
@@ -43,12 +44,19 @@ export const DEFAULT_SCENE_3D: Scene3DConfig = {
   rhythmTheme: {
     ...SLAM_DUNK_GOLDEN_FLOW,
   },
+  animeStyle: {
+    ...DEFAULT_ANIME_STYLE,
+    sunlightDirection: [...DEFAULT_ANIME_STYLE.sunlightDirection],
+  },
+  hihatStyle: 'chibi_shohoku',
 };
 
 export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
+  const resolvedAnimeStyle = getResolvedAnimeStyle(theme);
   if (!theme.scene3d) {
     return {
       ...DEFAULT_SCENE_3D,
+      hihatStyle: theme.id === 'slam-dunk-shohoku' ? 'chibi_shohoku' : 'tactical',
       noteMaterial: {
         ...DEFAULT_SCENE_3D.noteMaterial,
         hitEmissiveColor: theme.palette.accentPrimary,
@@ -58,6 +66,7 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
         ...SLAM_DUNK_GOLDEN_FLOW,
         ...theme.rhythmTheme,
       },
+      animeStyle: resolvedAnimeStyle,
     };
   }
   return {
@@ -80,6 +89,7 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
       ...theme.rhythmTheme,
       ...theme.scene3d.rhythmTheme,
     },
+    animeStyle: resolvedAnimeStyle,
   };
 }
 
@@ -93,6 +103,11 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
     tags: ['3D 篮球馆', '灌篮高手', 'PBR 篮球音符', '浅景深光弧'],
     scene3d: {
       ...DEFAULT_SCENE_3D,
+      animeStyle: {
+        ...DEFAULT_ANIME_STYLE,
+        sunlightDirection: [...DEFAULT_ANIME_STYLE.sunlightDirection],
+      },
+      hihatStyle: 'chibi_shohoku',
     },
     palette: {
       bgBase: '#09060B',
@@ -220,6 +235,7 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
     tags: ['日漫剑戟', '炎珠音符', '绯红光弧', '浅景深'],
     scene3d: {
       ...DEFAULT_SCENE_3D,
+      hihatStyle: 'tactical',
       noteStyle: 'flame_orb',
       noteMaterial: {
         restColor: '#8B1A1A',
@@ -374,6 +390,7 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
     tags: ['赛博朋克', '晶体音符', '青黄光弧', '3D 浅景深'],
     scene3d: {
       ...DEFAULT_SCENE_3D,
+      hihatStyle: 'tactical',
       noteStyle: 'cyber_core',
       noteMaterial: {
         restColor: '#164E63',

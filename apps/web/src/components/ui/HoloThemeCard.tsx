@@ -4,6 +4,7 @@ import { useGSAP } from '@gsap/react';
 import { Check, Box, Sparkles } from 'lucide-react';
 import { getResolvedScene3D, type ThemePackageJSON } from '@kodo/shared';
 import { cn } from '../../lib/cn';
+import { useI18n } from '../../lib/i18n';
 
 gsap.registerPlugin(useGSAP);
 
@@ -64,15 +65,16 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
     setSheen((prev) => ({ ...prev, opacity: 0 }));
   });
 
+  const { tx } = useI18n();
   const accent = theme.palette.accentPrimary;
   const secondary = theme.palette.accentSecondary;
   const scene3d = getResolvedScene3D(theme);
   const noteStyleLabel =
     scene3d.noteStyle === 'basketball'
-      ? 'PBR 3D 篮球符头'
+      ? tx('PBR 3D 篮球符头', 'PBR 3D Basketball Note')
       : scene3d.noteStyle === 'flame_orb'
-        ? '炎珠晶球符头'
-        : '赛博晶体符头';
+        ? tx('炎珠晶球符头', 'Flame Orb Note')
+        : tx('赛博晶体符头', 'Cyber Core Note');
 
   return (
     <div ref={scopeRef} className={cn('perspective-[900px]', className)}>

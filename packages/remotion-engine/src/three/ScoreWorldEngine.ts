@@ -9,9 +9,11 @@ import {
   computeTimedHits,
   getBeatsPerMeasure,
   getEnergyAtBeat,
+  getResolvedAnimeStyle,
   getResolvedRhythmTheme,
   getResolvedScene3D,
   timeSecToGlobalBeat,
+  type AnimeStyleConfig,
   type DrumScoreJSON,
   type RhythmThemeConfig,
   type Scene3DConfig,
@@ -25,6 +27,9 @@ import { FlowingStaff } from '../rhythm/FlowingStaff.js';
 import { BasketballNoteLayer } from '../rhythm/BasketballNoteLayer.js';
 import { TacticalMarkerLayer } from '../rhythm/TacticalMarkerLayer.js';
 import { HitEffectsLayer } from '../rhythm/HitEffectsLayer.js';
+import { buildAnimeEnvMaterialRig, type AnimeEnvMaterialRig } from './AnimeEnvMaterials.js';
+import { buildAnimeStructuralEdgeRig, type AnimeStructuralEdgeRig } from './AnimeLinework.js';
+import { AnimePostPipeline } from './AnimePostPipeline.js';
 
 // --- Verification Camera Specs ---
 interface StaticCameraPose {
@@ -135,6 +140,7 @@ export class ScoreWorldEngine {
   private bloomPass: UnrealBloomPass;
   private bokehPass: BokehPass;
   private outputPass: OutputPass;
+  private animePipeline: AnimePostPipeline;
 
   // =========================================================================
   // 6-LAYER DECOUPLED ARCHITECTURE
@@ -177,6 +183,9 @@ export class ScoreWorldEngine {
   private lightmappedMaterials: THREE.MeshStandardMaterial[] = [];
   private nprEdgeMaterial: THREE.LineBasicMaterial;
   private nprEdgeLines: THREE.LineSegments[] = [];
+  private animeMaterialRig: AnimeEnvMaterialRig | null = null;
+  private animeEdgeRig: AnimeStructuralEdgeRig | null = null;
+  private tempSunDir = new THREE.Vector3();
   private glbCameras = new Map<Exclude<VerificationCameraId, 'game_orbit'>, CachedGlbCamera>();
 
   private loadedNoteUrl: string | null = null;
@@ -325,6 +334,17 @@ export class ScoreWorldEngine {
     // Single Tone Mapping (AgX / ACESFilmic) + Linear->sRGB pass (NEVER double tone-maps!)
     this.outputPass = new OutputPass();
     this.composer.addPass(this.outputPass);
+
+    // Isolated 8-Stage 90s Anime Environment Post-Processing & Clean Foreground Compositing Pipeline
+    this.animePipeline = new AnimePostPipeline(
+      this.renderer,
+      this.scene,
+      this.camera,
+      width,
+      height,
+      dpr,
+      previewMode
+    );
   }
 
   private buildGymEnvironmentMap(): void {
@@ -575,6 +595,10 @@ export class ScoreWorldEngine {
         m.material = bindMat(m.material);
       }
     });
+
+    if (this.animeMaterialRig) {
+      this.animeMaterialRig.rebindLightmap(lmTex, 1.0);
+    }
   }
 
   private extractGlbCameras(gltfScene: THREE.Object3D, gltfCameras: THREE.Camera[]): void {
@@ -636,6 +660,14 @@ export class ScoreWorldEngine {
               if (this.disposed) {
                 resolve();
                 return;
+              }
+              if (this.animeMaterialRig) {
+                this.animeMaterialRig.dispose();
+                this.animeMaterialRig = null;
+              }
+              if (this.animeEdgeRig) {
+                this.animeEdgeRig.dispose();
+                this.animeEdgeRig = null;
               }
               if (this.loadedArenaScene) {
                 this.environmentLayer.remove(this.loadedArenaScene);
@@ -818,7 +850,20 @@ export class ScoreWorldEngine {
 
     // Re-bind UV2 lightmap whenever either the GLB arena or the lightmap texture changes
     if ((arenaChanged || lightmapChanged) && this.loadedArenaScene) {
-      this.applyLightmapToArena();
+      if (arenaChanged) {
+        // Bind lightmap onto original materials BEFORE snapshotting & cloning anime variants
+        this.applyLightmapToArena();
+        const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+        this.animeMaterialRig = buildAnimeEnvMaterialRig(this.loadedArenaScene, maxAniso);
+        this.animeEdgeRig = buildAnimeStructuralEdgeRig(this.loadedArenaScene);
+        if (this.loadedLightmapTex) {
+          this.animeMaterialRig.rebindLightmap(this.loadedLightmapTex, 1.0);
+        }
+      } else {
+        // Restore original materials briefly so applyLightmapToArena binds onto untouched originals, then rebind anime rig
+        this.animeMaterialRig?.setRenderMode('original');
+        this.applyLightmapToArena();
+      }
     }
   }
 
@@ -846,12 +891,16 @@ export class ScoreWorldEngine {
     fps: number,
     score: DrumScoreJSON,
     theme: ThemePackageJSON,
-    clipStartSec = 0
+    clipStartSec = 0,
+    animeStyleOverride?: Partial<AnimeStyleConfig>
   ): void {
     if (this.disposed) return;
 
     const scene3d = getResolvedScene3D(theme);
     const rhythmTheme = getResolvedRhythmTheme(theme);
+    const animeStyle = getResolvedAnimeStyle(theme, animeStyleOverride);
+    const isAnimeMode = animeStyle.renderMode !== 'original';
+
     const currentTimeSec = clipStartSec + frame / fps;
     const currentBeat = timeSecToGlobalBeat(currentTimeSec, score);
     const beatsPerMeasure = getBeatsPerMeasure(score);
@@ -870,29 +919,87 @@ export class ScoreWorldEngine {
     if (this.renderer.toneMapping !== targetToneMapping) {
       this.renderer.toneMapping = targetToneMapping;
     }
-    this.renderer.toneMappingExposure = 0.98 * gymExposure;
 
-    // 1. Layer 1 (Environment): Update UV2 Lightmap intensity & restrained NPR ink edge opacity
+    // 1. Layer 1 & 2 (Environment Materials, Linework & Afternoon Sunlight) — Instant A/B Mode Switch!
     const hasBakedLightmap = Boolean(this.loadedLightmapTex && this.lightmappedMaterials.length > 0);
-    for (let i = 0; i < this.lightmappedMaterials.length; i++) {
-      this.lightmappedMaterials[i].lightMapIntensity = lightmapIntensity;
-    }
-    this.nprEdgeMaterial.opacity = nprEdgeOpacity;
-    const showEdges = nprEdgeOpacity > 0.005;
-    for (let i = 0; i < this.nprEdgeLines.length; i++) {
-      this.nprEdgeLines[i].visible = showEdges;
-    }
+    this.animeMaterialRig?.setRenderMode(isAnimeMode ? 'anime' : 'original');
 
-    // 2. Layer 2 (Lighting): Anti-double-stacking balance between baked UV2 GI & realtime afternoon sun
-    const fillBalance = hasBakedLightmap
-      ? Math.max(0.38, 1.0 - Math.min(0.6, lightmapIntensity * 0.48))
-      : 1.0;
-    const sunBalance = hasBakedLightmap
-      ? Math.max(0.76, 1.0 - Math.min(0.22, lightmapIntensity * 0.16))
-      : 1.0;
-    this.sunLight.intensity = 2.25 * sunBalance;
-    this.hemiLight.intensity = 0.68 * fillBalance;
-    this.rimLight.intensity = 0.28 * fillBalance;
+    if (isAnimeMode) {
+      this.renderer.toneMappingExposure = 1.18 * gymExposure;
+      (this.scene.background as THREE.Color).set('#EEF4F2');
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.set('#F2ECE0');
+        this.scene.fog.density = 0.0009;
+      }
+
+      // Hide legacy original NPR edge lines; AnimeLinework + screen-space edge pass take over cleanly
+      for (let i = 0; i < this.nprEdgeLines.length; i++) {
+        this.nprEdgeLines[i].visible = false;
+      }
+
+      this.animeMaterialRig?.updateFromStyle(animeStyle, lightmapIntensity);
+      this.animeEdgeRig?.updateFromStyle(animeStyle);
+
+      // Primary afternoon directional sunlight streaming through the side high clerestory windows
+      const [sx, sy, sz] = animeStyle.sunlightDirection;
+      this.tempSunDir.set(sx, sy, sz);
+      if (this.tempSunDir.lengthSq() < 1e-4) {
+        this.tempSunDir.set(-0.32, 0.39, -0.86);
+      }
+      this.tempSunDir.normalize();
+      this.sunLight.position.copy(this.tempSunDir).multiplyScalar(30.0);
+      this.sunLight.color.set('#FFE6B2');
+      this.sunLight.intensity = THREE.MathUtils.clamp(animeStyle.sunlightIntensity, 0.5, 3.5) * 1.42;
+      this.sunLight.shadow.radius = THREE.MathUtils.lerp(
+        1.6,
+        5.8,
+        THREE.MathUtils.clamp(animeStyle.shadowSoftness, 0, 1)
+      );
+
+      // Airy bright 90s anime afternoon sky fill + warm honey hardwood floor upward bounce
+      const ambMul = THREE.MathUtils.clamp(animeStyle.ambientLightIntensity, 0.3, 2.2);
+      this.hemiLight.color.set('#DCEEFB');
+      this.hemiLight.groundColor.set('#F0B96B');
+      this.hemiLight.intensity = 0.78 * ambMul;
+
+      this.rimLight.color.set('#C4DEF2');
+      this.rimLight.intensity = 0.28 * ambMul;
+    } else {
+      // Exact pre-upgrade 'original' PBR/Cycles-matched lighting & materials for clean A/B comparison
+      this.renderer.toneMappingExposure = 0.98 * gymExposure;
+      (this.scene.background as THREE.Color).set('#CFDCD8');
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.set('#E4DFD2');
+        this.scene.fog.density = 0.0016;
+      }
+
+      this.animeEdgeRig?.setVisible(false);
+
+      for (let i = 0; i < this.lightmappedMaterials.length; i++) {
+        this.lightmappedMaterials[i].lightMapIntensity = lightmapIntensity;
+      }
+      this.nprEdgeMaterial.opacity = nprEdgeOpacity;
+      const showEdges = nprEdgeOpacity > 0.005;
+      for (let i = 0; i < this.nprEdgeLines.length; i++) {
+        this.nprEdgeLines[i].visible = showEdges;
+      }
+
+      const fillBalance = hasBakedLightmap
+        ? Math.max(0.38, 1.0 - Math.min(0.6, lightmapIntensity * 0.48))
+        : 1.0;
+      const sunBalance = hasBakedLightmap
+        ? Math.max(0.76, 1.0 - Math.min(0.22, lightmapIntensity * 0.16))
+        : 1.0;
+      this.sunLight.position.set(-9.6, 11.7, -25.8);
+      this.sunLight.color.set('#FFE0A8');
+      this.sunLight.intensity = 2.25 * sunBalance;
+      this.sunLight.shadow.radius = 2.6;
+      this.hemiLight.color.set('#CEE2F0');
+      this.hemiLight.groundColor.set('#C88B40');
+      this.hemiLight.intensity = 0.68 * fillBalance;
+      this.rimLight.color.set('#C2D9EB');
+      this.rimLight.intensity = 0.28 * fillBalance;
+    }
 
     // Gentle afternoon dust drift (below bloom threshold, zero washout)
     if (this.dustPoints) {
@@ -934,9 +1041,15 @@ export class ScoreWorldEngine {
         rhythmTheme
       );
 
-      // Layer 4: Update stylized anime rim-lit basketballs, curved trails, hold ribbons & tactical cards
+      // Layer 4: Update stylized anime rim-lit basketballs, curved trails, hold ribbons & Shohoku 5 Chibi / tactical markers
       this.basketballNoteLayer.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme);
-      this.tacticalMarkerLayer.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme);
+      this.tacticalMarkerLayer.update(
+        this.timedHits,
+        currentBeat,
+        currentTimeSec,
+        rhythmTheme,
+        scene3d.hihatStyle
+      );
     }
 
     // 4. Camera (4-Camera Verification Switcher OR Silky 360° Orbit with Measure-End-Only Thump!)
@@ -958,29 +1071,49 @@ export class ScoreWorldEngine {
       isEnvPreview
     );
 
-    // 5. Strict Selective Bloom Separation (threshold 1.26):
-    //    - Sunlit gym windows, walls, '全国制霸' banner & orange basketball interiors stay < 1.26 (ZERO washout!)
-    //    - ONLY core silk filament, basketball golden rim highlights, double-ring halos & sparks bloom!
-    this.bloomPass.threshold = 1.26;
-    this.bloomPass.radius = 0.36;
-    this.bloomPass.strength = isEnvPreview
-      ? 0.22
+    // 5. Render synchronously for 100% Remotion frame determinism
+    const gameplayBloomStrength = isEnvPreview
+      ? 0.0
       : THREE.MathUtils.clamp(rhythmTheme.bloomIntensity, 0.0, 1.5) *
         (0.92 + sectionEnergy * 0.12);
 
-    // Restrained shallow DOF focused cleanly at RHYTHM_TRIGGER_DEPTH (disabled in Environment Preview Mode)
-    const enableBokeh = !isEnvPreview && scene3d.camera3d.dofAperture > 0.01;
-    this.bokehPass.enabled = enableBokeh;
-    if (enableBokeh) {
-      const bokehUniforms = this.bokehPass.uniforms as Record<string, { value: number }>;
-      if (bokehUniforms.focus) bokehUniforms.focus.value = RHYTHM_TRIGGER_DEPTH;
-      if (bokehUniforms.aperture) {
-        bokehUniforms.aperture.value = scene3d.camera3d.dofAperture * 0.00012;
-      }
-    }
+    if (isAnimeMode) {
+      // Isolated 8-Stage Anime Environment Post-Processing -> Clean Rhythm Foreground Overlay -> Selective Rhythm Bloom -> AgX
+      this.animePipeline.render({
+        scene: this.scene,
+        camera: this.camera,
+        environmentLayer: this.environmentLayer,
+        scoreRig: this.scoreRig,
+        dustPoints: this.dustPoints,
+        prepassExcludedMeshes: this.animeMaterialRig
+          ? this.animeMaterialRig.getGlassAndHiddenPrepassMeshes()
+          : [],
+        setStructuralEdgesVisible: (vis: boolean) => {
+          this.animeEdgeRig?.setVisible(vis);
+        },
+        style: animeStyle,
+        frame,
+        isEnvPreview,
+        bloomStrength: gameplayBloomStrength,
+      });
+    } else {
+      // Exact pre-upgrade 'original' EffectComposer path
+      this.bloomPass.threshold = 1.26;
+      this.bloomPass.radius = 0.36;
+      this.bloomPass.strength = isEnvPreview ? 0.22 : gameplayBloomStrength;
 
-    // Render synchronously for 100% Remotion frame determinism
-    this.composer.render();
+      const enableBokeh = !isEnvPreview && scene3d.camera3d.dofAperture > 0.01;
+      this.bokehPass.enabled = enableBokeh;
+      if (enableBokeh) {
+        const bokehUniforms = this.bokehPass.uniforms as Record<string, { value: number }>;
+        if (bokehUniforms.focus) bokehUniforms.focus.value = RHYTHM_TRIGGER_DEPTH;
+        if (bokehUniforms.aperture) {
+          bokehUniforms.aperture.value = scene3d.camera3d.dofAperture * 0.00012;
+        }
+      }
+
+      this.composer.render();
+    }
   }
 
   private updateCinemaCamera(
@@ -1067,7 +1200,16 @@ export class ScoreWorldEngine {
       this.loadedLightmapTex.dispose();
       this.loadedLightmapTex = null;
     }
+    if (this.animeMaterialRig) {
+      this.animeMaterialRig.dispose();
+      this.animeMaterialRig = null;
+    }
+    if (this.animeEdgeRig) {
+      this.animeEdgeRig.dispose();
+      this.animeEdgeRig = null;
+    }
     this.nprEdgeMaterial.dispose();
+    this.animePipeline.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

@@ -19,6 +19,7 @@ import {
   Stepper,
 } from '../components/ui';
 import { cn } from '../lib/cn';
+import { useI18n } from '../lib/i18n';
 
 interface ImportWizardViewProps {
   onImported: (project: ProjectRecord, notice?: string) => void;
@@ -27,33 +28,17 @@ interface ImportWizardViewProps {
 
 type SourceMode = 'sheet' | 'audio';
 
-const STEPS = [
-  { id: 'source', title: '选择素材来源', subtitle: '鼓谱文件或纯音频' },
-  { id: 'meta', title: '曲目与 IP 设定', subtitle: 'BPM / 原曲伴奏挂载' },
-  { id: 'process', title: 'AI 提取与构谱', subtitle: '自动化解析管线' },
-];
-
-const SHEET_LOGS = [
-  'INITIALIZING KODO SHEET INGESTION PIPELINE...',
-  'PREPROCESSING PDF WATERMARK & CROPPING APP SIDEBAR...',
-  'SLICING HORIZONTAL 5-LINE PERCUSSION STAFF SYSTEMS...',
-  'MAPPING DRUM NOTEHEADS -> CANONICAL 12-PIECE KIT...',
-  'BUILDING 16TH-NOTE MEASURE GRID & SECTION ENERGY...',
-];
-
-const AUDIO_LOGS = [
-  'CONNECTING LOCAL RTX 5080 CUDA AUDIO WORKER...',
-  'DEMUCS V4 HTDEMUCS DRUM STEM SEPARATION (CUDA)...',
-  'TRACKING TEMPO & MEASURE DOWNBEAT WARP MARKERS...',
-  'MULTI-BAND TRANSIENT 5-PIECE DRUM CLASSIFICATION...',
-  'QUANTIZING DRUM HITS -> KODO SCORE JSON...',
-];
-
 export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
   onImported,
   onCancel,
 }) => {
+  const { tx } = useI18n();
   const [step, setStep] = useState(0);
+  const steps = [
+    { id: 'source', title: tx('选择素材来源', 'Select Source'), subtitle: tx('鼓谱文件或纯音频', 'Drum sheet or audio') },
+    { id: 'meta', title: tx('曲目与 IP 设定', 'Track & IP Setup'), subtitle: tx('BPM / 原曲伴奏挂载', 'BPM & audio pairing') },
+    { id: 'process', title: tx('AI 提取与构谱', 'AI Extraction'), subtitle: tx('自动化解析管线', 'Automated pipeline') },
+  ];
   const [mode, setMode] = useState<SourceMode>('sheet');
   const [primaryFile, setPrimaryFile] = useState<File | null>(null);
   const [pairedAudioFile, setPairedAudioFile] = useState<File | null>(null);
@@ -71,7 +56,22 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
 
-  const logs = mode === 'sheet' ? SHEET_LOGS : AUDIO_LOGS;
+  const logs =
+    mode === 'sheet'
+      ? [
+          'INITIALIZING KODO SHEET INGESTION PIPELINE...',
+          'PREPROCESSING PDF WATERMARK & CROPPING APP SIDEBAR...',
+          'SLICING HORIZONTAL 5-LINE PERCUSSION STAFF SYSTEMS...',
+          'MAPPING DRUM NOTEHEADS -> CANONICAL 12-PIECE KIT...',
+          'BUILDING 16TH-NOTE MEASURE GRID & SECTION ENERGY...',
+        ]
+      : [
+          'CONNECTING LOCAL RTX 5080 CUDA AUDIO WORKER...',
+          'DEMUCS V4 HTDEMUCS DRUM STEM SEPARATION (CUDA)...',
+          'TRACKING TEMPO & MEASURE DOWNBEAT WARP MARKERS...',
+          'MULTI-BAND TRANSIENT 5-PIECE DRUM CLASSIFICATION...',
+          'QUANTIZING DRUM HITS -> KODO SCORE JSON...',
+        ];
 
   useEffect(() => {
     if (!processing) return;
@@ -131,7 +131,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
       }, 480);
     } catch (err) {
       setProcessing(false);
-      setErrorMsg(err instanceof Error ? err.message : '导入解析失败');
+      setErrorMsg(err instanceof Error ? err.message : tx('导入解析失败', 'Import extraction failed'));
     }
   };
 
@@ -145,18 +145,18 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
               IMPORT &amp; AUDIO EXTRACTION WIZARD
             </div>
             <h1 className="mt-1 font-display text-2xl font-bold text-[#F4F4F6]">
-              导入鼓谱 / RTX 5080 音频提鼓
+              {tx('导入鼓谱 / RTX 5080 音频提鼓', 'Import Drum Sheet / Audio Extraction')}
             </h1>
           </div>
           <SpecularButton variant="ghost" size="sm" icon={<ArrowLeft className="h-3.5 w-3.5" />} onClick={onCancel}>
-            返回工作台
+            {tx('返回工作台', 'Back to Hub')}
           </SpecularButton>
         </div>
 
         {/* Stepper */}
         <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] px-6 py-4">
           <Stepper
-            steps={STEPS}
+            steps={steps}
             currentIndex={step}
             onStepClick={(idx) => {
               if (!processing) setStep(idx);
@@ -181,9 +181,14 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                       SCORE INPUT
                     </span>
                   </div>
-                  <h3 className="mt-4 text-sm font-semibold text-white">导入鼓谱文件</h3>
+                  <h3 className="mt-4 text-sm font-semibold text-white">
+                    {tx('导入鼓谱文件', 'Import Drum Score')}
+                  </h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#8A8A96]">
-                    支持 PDF / PNG 扫描鼓谱（自动去水印与切行）、MIDI (.mid)、MusicXML (.xml/.mxl) 或 Guitar Pro。
+                    {tx(
+                      '支持 PDF / PNG 扫描鼓谱（自动去水印与切行）、MIDI (.mid)、MusicXML (.xml/.mxl) 或 Guitar Pro。',
+                      'Supports PDF / PNG scanned sheets (auto watermark cleanup), MIDI (.mid), MusicXML (.xml/.mxl), and Guitar Pro.'
+                    )}
                   </p>
                 </SpotlightCard>
               </BorderGlow>
@@ -201,9 +206,14 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                       <Cpu className="h-3 w-3" /> RTX 5080 DEMUCS
                     </span>
                   </div>
-                  <h3 className="mt-4 text-sm font-semibold text-white">无谱原曲音频提鼓</h3>
+                  <h3 className="mt-4 text-sm font-semibold text-white">
+                    {tx('无谱原曲音频提鼓', 'Extract Drums from Audio')}
+                  </h3>
                   <p className="mt-1 text-xs leading-relaxed text-[#8A8A96]">
-                    直接上传 MP3 / WAV / FLAC 原曲，本地 CUDA Demucs 自动分轨提取纯鼓声并识别五件套鼓点与节拍网格。
+                    {tx(
+                      '直接上传 MP3 / WAV / FLAC 原曲，本地 CUDA Demucs 自动分轨提取纯鼓声并识别五件套鼓点与节拍网格。',
+                      'Upload MP3 / WAV / FLAC / M4A audio for local Demucs stem separation, 5-piece drum transcription, and beat tracking.'
+                    )}
                   </p>
                 </SpotlightCard>
               </BorderGlow>
@@ -248,16 +258,18 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                 <div className="mt-4 space-y-1">
                   <div className="text-sm font-semibold text-white">{primaryFile.name}</div>
                   <div className="text-xs font-mono-num text-[#8A8A96]">
-                    {(primaryFile.size / 1024 / 1024).toFixed(2)} MB · 点击可替换文件
+                    {(primaryFile.size / 1024 / 1024).toFixed(2)} MB · {tx('点击可替换文件', 'Click to replace file')}
                   </div>
                 </div>
               ) : (
                 <div className="mt-4 space-y-1.5">
                   <div className="text-sm font-medium text-[#F4F4F6]">
-                    拖拽{mode === 'sheet' ? '鼓谱文件 (PDF / PNG / MIDI / MusicXML)' : '音频文件 (MP3 / WAV / FLAC)'}至此，或点击选择
+                    {mode === 'sheet'
+                      ? tx('拖拽鼓谱文件 (PDF / PNG / MIDI / MusicXML)至此，或点击选择', 'Drop drum sheet (PDF / PNG / MIDI / MusicXML) here, or click to browse')
+                      : tx('拖拽音频文件 (MP3 / WAV / FLAC)至此，或点击选择', 'Drop audio file (MP3 / WAV / FLAC / M4A) here, or click to browse')}
                   </div>
                   <div className="text-xs text-[#747482]">
-                    也可跳过文件上传，直接创建空白或模板鼓谱进入编辑器
+                    {tx('也可跳过文件上传，直接创建空白或模板鼓谱进入编辑器', 'Or skip file upload to start with a blank/template score in the editor')}
                   </div>
                 </div>
               )}
@@ -270,7 +282,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                 onClick={() => setStep(1)}
                 icon={<ArrowRight className="h-4 w-4" />}
               >
-                下一步：填写曲目与 IP 信息
+                {tx('下一步：填写曲目与 IP 信息', 'Next: Track & IP Metadata')}
               </SpecularButton>
             </div>
           </div>
@@ -281,23 +293,23 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
           <div className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="space-y-1.5">
-                <span className="text-xs text-[#9A9AA8]">曲目标题 *</span>
+                <span className="text-xs text-[#9A9AA8]">{tx('曲目标题 *', 'Track Title *')}</span>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="例如：好想大声说爱你 / 红莲华"
+                  placeholder={tx('例如：好想大声说爱你 / 红莲华', 'e.g. Kimi ga Suki da to Sakebitai / Gurenge')}
                   className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3.5 py-2.5 text-sm text-white placeholder:text-[#525260] focus:border-white/30 focus:outline-none"
                 />
               </label>
 
               <label className="space-y-1.5">
-                <span className="text-xs text-[#9A9AA8]">演唱 / 乐队</span>
+                <span className="text-xs text-[#9A9AA8]">{tx('演唱 / 乐队', 'Artist / Band')}</span>
                 <input
                   type="text"
                   value={artist}
                   onChange={(e) => setArtist(e.target.value)}
-                  placeholder="例如：BAAD / LiSA"
+                  placeholder={tx('例如：BAAD / LiSA', 'e.g. BAAD / LiSA')}
                   className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3.5 py-2.5 text-sm text-white placeholder:text-[#525260] focus:border-white/30 focus:outline-none"
                 />
               </label>
@@ -305,19 +317,19 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
               <label className="space-y-1.5">
                 <span className="text-xs text-[#9A9AA8] flex items-center gap-1.5">
                   <Sparkles className="h-3 w-3" style={{ color: 'var(--accent)' }} />
-                  关联动漫 / 游戏 IP（供 AI 主题导演定制光轨与剪影）
+                  {tx('关联动漫 / 游戏 IP（供 AI 主题导演定制光轨与剪影）', 'Anime / Game IP (guides AI Theme Director)')}
                 </span>
                 <input
                   type="text"
                   value={animeOrGame}
                   onChange={(e) => setAnimeOrGame(e.target.value)}
-                  placeholder="例如：灌篮高手 / 鬼灭之刃 / 赛博朋克边缘行者"
+                  placeholder={tx('例如：灌篮高手 / 鬼灭之刃 / 赛博朋克边缘行者', 'e.g. Slam Dunk / Demon Slayer / Cyberpunk')}
                   className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3.5 py-2.5 text-sm text-white placeholder:text-[#525260] focus:border-white/30 focus:outline-none"
                 />
               </label>
 
               <label className="space-y-1.5">
-                <span className="text-xs text-[#9A9AA8]">初始速度 (BPM)</span>
+                <span className="text-xs text-[#9A9AA8]">{tx('初始速度 (BPM)', 'Initial Tempo (BPM)')}</span>
                 <input
                   type="number"
                   min={40}
@@ -338,12 +350,12 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                     </div>
                     <div>
                       <div className="text-xs font-medium text-white">
-                        配对原曲音频（可选 · MP3 / WAV）
+                        {tx('配对原曲音频（可选 · MP3 / WAV）', 'Pair Original Audio (Optional · MP3 / WAV / M4A)')}
                       </div>
                       <div className="text-[11px] text-[#787886]">
                         {pairedAudioFile
-                          ? `已挂载：${pairedAudioFile.name}`
-                          : '无原曲时也会自动使用高质感内置鼓组合成器伴奏'}
+                          ? `${tx('已挂载：', 'Attached: ')}${pairedAudioFile.name}`
+                          : tx('无原曲时也会自动使用高质感内置鼓组合成器伴奏', 'Built-in drum synthesizer automatically provides playback if no audio is attached')}
                       </div>
                     </div>
                   </div>
@@ -359,7 +371,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                     size="sm"
                     onClick={() => audioInputRef.current?.click()}
                   >
-                    {pairedAudioFile ? '更换音频' : '选择原曲音频'}
+                    {pairedAudioFile ? tx('更换音频', 'Change Audio') : tx('选择原曲音频', 'Select Audio')}
                   </SpecularButton>
                 </div>
               </div>
@@ -372,7 +384,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                 icon={<ArrowLeft className="h-3.5 w-3.5" />}
                 onClick={() => setStep(0)}
               >
-                上一步
+                {tx('上一步', 'Back')}
               </SpecularButton>
               <SpecularButton
                 variant="accent"
@@ -380,7 +392,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                 onClick={startExtraction}
                 icon={<Sparkles className="h-4 w-4" />}
               >
-                启动解析管线并进入编辑器
+                {tx('启动解析管线并进入编辑器', 'Run Pipeline & Open Editor')}
               </SpecularButton>
             </div>
           </div>
@@ -422,7 +434,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                 <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
                   <span>{errorMsg}</span>
                   <SpecularButton variant="obsidian" size="sm" onClick={() => setStep(1)}>
-                    返回重试
+                    {tx('返回重试', 'Back & Retry')}
                   </SpecularButton>
                 </div>
               )}

@@ -12,6 +12,7 @@ import {
 import type { RenderJobRecord } from '@kodo/shared';
 import { RollingCounter, SpecularButton } from '../components/ui';
 import { cn } from '../lib/cn';
+import { useI18n } from '../lib/i18n';
 
 interface RenderQueueDrawerProps {
   open: boolean;
@@ -20,20 +21,20 @@ interface RenderQueueDrawerProps {
   onCancelJob: (id: string) => void;
 }
 
-const MODE_LABELS: Record<RenderJobRecord['mode'], string> = {
-  chorus_preview_10s: '10秒高潮极速预览',
-  full_1080p60: '1080p · 60fps 全曲',
-  full_4k60: '4K UHD · 60fps 全曲',
+const MODE_LABELS: Record<RenderJobRecord['mode'], { zh: string; en: string }> = {
+  chorus_preview_10s: { zh: '10秒高潮极速预览', en: '10s Chorus Preview' },
+  full_1080p60: { zh: '1080p · 60fps 全曲', en: '1080p · 60fps Full' },
+  full_4k60: { zh: '4K UHD · 60fps 全曲', en: '4K UHD · 60fps Full' },
 };
 
-const STATUS_STYLE: Record<RenderJobRecord['status'], { label: string; color: string }> = {
-  queued: { label: '排队中', color: 'text-[#9A9AA8]' },
-  bundling: { label: '打包引擎', color: 'text-sky-400' },
-  rendering: { label: '渲染帧序列', color: 'text-amber-300' },
-  muxing: { label: '混音封装 MP4', color: 'text-purple-300' },
-  completed: { label: '已完成', color: 'text-emerald-400' },
-  failed: { label: '失败', color: 'text-red-400' },
-  cancelled: { label: '已取消', color: 'text-[#686876]' },
+const STATUS_STYLE: Record<RenderJobRecord['status'], { zh: string; en: string; color: string }> = {
+  queued: { zh: '排队中', en: 'Queued', color: 'text-[#9A9AA8]' },
+  bundling: { zh: '打包引擎', en: 'Bundling', color: 'text-sky-400' },
+  rendering: { zh: '渲染帧序列', en: 'Rendering', color: 'text-amber-300' },
+  muxing: { zh: '混音封装 MP4', en: 'Muxing MP4', color: 'text-purple-300' },
+  completed: { zh: '已完成', en: 'Completed', color: 'text-emerald-400' },
+  failed: { zh: '失败', en: 'Failed', color: 'text-red-400' },
+  cancelled: { zh: '已取消', en: 'Cancelled', color: 'text-[#686876]' },
 };
 
 export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
@@ -42,6 +43,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
   jobs,
   onCancelJob,
 }) => {
+  const { locale, tx } = useI18n();
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
 
   if (!open) return null;
@@ -57,7 +59,9 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
           <div className="flex items-center gap-2.5">
             <Film className="h-4 w-4" style={{ color: 'var(--accent)' }} />
             <div>
-              <h2 className="text-sm font-semibold text-white">后台渲染队列 · RENDER QUEUE</h2>
+              <h2 className="text-sm font-semibold text-white">
+                {tx('后台渲染队列 · RENDER QUEUE', 'RENDER QUEUE')}
+              </h2>
               <p className="text-[11px] font-mono-num text-[#7A7A86]">
                 SSE LIVE STREAM · H.264 60FPS MP4
               </p>
@@ -77,9 +81,14 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
           {jobs.length === 0 ? (
             <div className="flex h-60 flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.09] bg-[#07070B] p-6 text-center">
               <Film className="h-7 w-7 text-[#4E4E5C]" />
-              <div className="mt-3 text-xs font-medium text-[#B8B8C4]">暂无渲染任务</div>
+              <div className="mt-3 text-xs font-medium text-[#B8B8C4]">
+                {tx('暂无渲染任务', 'No Render Jobs Yet')}
+              </div>
               <p className="mt-1 text-[11px] text-[#6E6E7C]">
-                在 16:9 光轨舞台底部的悬浮 Dock 中点击「10秒高潮极速预览」或「导出 1080p60」即可发起后台渲染。
+                {tx(
+                  '在 16:9 光轨舞台底部的悬浮 Dock 中点击「10秒高潮极速预览」或「导出 1080p60」即可发起后台渲染。',
+                  'Click "10s Chorus Preview" or "Export 1080p60" in the bottom Stage Dock to start a background render.'
+                )}
               </p>
             </div>
           ) : (
@@ -104,7 +113,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                         {job.projectName}
                       </div>
                       <div className="mt-0.5 flex items-center gap-2 text-[10px] font-mono-num text-[#8A8A96]">
-                        <span>{MODE_LABELS[job.mode]}</span>
+                        <span>{locale === 'en' ? MODE_LABELS[job.mode].en : MODE_LABELS[job.mode].zh}</span>
                         <span>·</span>
                         <span>
                           {job.width}×{job.height}@{job.fps}
@@ -116,7 +125,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                       {active && <Loader2 className="h-3 w-3 animate-spin" />}
                       {job.status === 'completed' && <CheckCircle2 className="h-3.5 w-3.5" />}
                       {job.status === 'failed' && <XCircle className="h-3.5 w-3.5" />}
-                      <span>{st.label}</span>
+                      <span>{locale === 'en' ? st.en : st.zh}</span>
                     </div>
                   </div>
 
@@ -167,7 +176,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                         icon={<Square className="h-3 w-3" />}
                         onClick={() => onCancelJob(job.id)}
                       >
-                        取消任务
+                        {tx('取消任务', 'Cancel')}
                       </SpecularButton>
                     ) : job.status === 'completed' ? (
                       <div className="flex items-center gap-2">
@@ -177,7 +186,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                           icon={<Play className="h-3 w-3" />}
                           onClick={() => setPreviewJobId(showingPreview ? null : job.id)}
                         >
-                          {showingPreview ? '收起预览' : '在线播放'}
+                          {showingPreview ? tx('收起预览', 'Hide Preview') : tx('在线播放', 'Preview')}
                         </SpecularButton>
                         <a
                           href={videoUrl}
@@ -188,7 +197,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                               'linear-gradient(135deg, var(--accent), var(--accent-secondary))',
                           }}
                         >
-                          <Download className="h-3.5 w-3.5" /> 下载 MP4
+                          <Download className="h-3.5 w-3.5" /> {tx('下载 MP4', 'Download MP4')}
                         </a>
                       </div>
                     ) : (
