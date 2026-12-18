@@ -1,0 +1,391 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Clapperboard,
+  FileMusic,
+  Film,
+  FolderKanban,
+  Import,
+  KeyRound,
+  Sparkles,
+} from 'lucide-react';
+import {
+  PRESET_THEMES,
+  type ProjectRecord,
+  type RenderJobMode,
+  type RenderJobRecord,
+  type ThemePackageJSON,
+} from '@kodo/shared';
+import { createBuiltinDemoProject, kodoApi, type ServerHealth } from './lib/api';
+import { hexToRgbString } from './lib/cn';
+import { LineSidebar, PillNav, type LineSidebarItem, type PillNavOption } from './components/ui';
+import { ProjectsHubView } from './views/ProjectsHubView';
+import { ImportWizardView } from './views/ImportWizardView';
+import { ScoreEditorView } from './views/ScoreEditorView';
+import { StudioPreviewView } from './views/StudioPreviewView';
+import { RenderQueueDrawer } from './views/RenderQueueDrawer';
+import { AISettingsModal } from './views/AISettingsModal';
+
+type StudioView = 'hub' | 'import' | 'editor' | 'studio';
+
+const PILL_OPTIONS: PillNavOption<StudioView>[] = [
+  { id: 'hub', label: '工程大厅', icon: <FolderKanban className="h-3.5 w-3.5" /> },
+  { id: 'import', label: '导入 / 提鼓', icon: <Import className="h-3.5 w-3.5" /> },
+  { id: 'editor', label: '鼓谱对轨', icon: <FileMusic className="h-3.5 w-3.5" /> },
+  { id: 'studio', label: '16:9 光轨舞台', icon: <Film className="h-3.5 w-3.5" /> },
+];
+
+export const App: React.FC = () => {
+  const [view, setView] = useState<StudioView>('hub');
+  const [projects, setProjects] = useState<ProjectRecord[]>(() => [createBuiltinDemoProject()]);
+  const [activeProjectId, setActiveProjectId] = useState<string>('slam-dunk-demo');
+  const [themes, setThemes] = useState<ThemePackageJSON[]>(() => PRESET_THEMES);
+  const [renders, setRenders] = useState<RenderJobRecord[]>([]);
+  const [health, setHealth] = useState<ServerHealth>({ ok: false, offline: true });
+
+  const [renderDrawerOpen, setRenderDrawerOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+  };
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3600);
+    return () => window.clearTimeout(t);
+  }, [toast]);
+
+  // Initial hydration + SSE subscription
+  useEffect(() => {
+    let mounted = true;
+    void (async () => {
+      const [h, projRes, themeRes, renderList] = await Promise.all([
+        kodoApi.getHealth(),
+        kodoApi.listProjects(),
+        kodoApi.listThemes(),
+        kodoApi.listRenders(),
+      ]);
+      if (!mounted) return;
+      setHealth(h);
+      if (projRes.projects.length > 0) {
+        setProjects(projRes.projects);
+        setActiveProjectId((curr) =>
+          projRes.projects.some((p) => p.id === curr) ? curr : projRes.projects[0].id
+        );
+      }
+      if (themeRes.themes.length > 0) {
+        setThemes(themeRes.themes);
+      }
+      setRenders(renderList);
+    })();
+
+    const unsubscribe = kodoApi.subscribeRenderStream(
+      (allJobs) => {
+        if (mounted) setRenders(allJobs);
+      },
+      (singleJob) => {
+        if (!mounted) return;
+        setRenders((prev) => {
+          const exists = prev.some((j) => j.id === singleJob.id);
+          if (exists) return prev.map((j) => (j.id === singleJob.id ? singleJob : j));
+          return [singleJob, ...prev];
+        });
+      }
+    );
+
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, []);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
+    [projects, activeProjectId]
+  );
+
+  const activeTheme = useMemo(
+    () => themes.find((t) => t.id === activeProject?.themeId) ?? themes[0] ?? PRESET_THEMES[0],
+    [themes, activeProject?.themeId]
+  );
+
+  // Sync dynamic CSS --accent variables to active Anime/Game theme
+  useEffect(() => {
+    const root = document.documentElement;
+    const primary = activeTheme.palette.accentPrimary || '#FF4D29';
+    const secondary = activeTheme.palette.accentSecondary || '#FFB703';
+    root.style.setProperty('--accent', primary);
+    root.style.setProperty('--accent-secondary', secondary);
+    root.style.setProperty('--accent-rgb', hexToRgbString(primary));
+    root.style.setProperty('--accent-secondary-rgb', hexToRgbString(secondary));
+  }, [activeTheme]);
+
+  const activeRenderCount = useMemo(
+    () =>
+      renders.filter(
+        (j) =>
+          j.status === 'queued' ||
+          j.status === 'bundling' ||
+          j.status === 'rendering' ||
+          j.status === 'muxing'
+      ).length,
+    [renders]
+  );
+
+  const handleOpenProject = (project: ProjectRecord, targetView: 'editor' | 'studio' = 'studio') => {
+    setActiveProjectId(project.id);
+    setView(targetView);
+  };
+
+  const handleUpdateProject = (updated: ProjectRecord) => {
+    setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+  };
+
+  const handleSaveProject = async (proj: ProjectRecord) => {
+    const saved = await kodoApi.updateProject(proj);
+    handleUpdateProject(saved);
+    showToast(`已保存鼓谱工程《${saved.name}》`);
+  };
+
+  const handleDeleteProject = async (id: string) => {
+    await kodoApi.deleteProject(id);
+    setProjects((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      if (activeProjectId === id && next.length > 0) {
+        setActiveProjectId(next[0].id);
+      }
+      return next.length > 0 ? next : [createBuiltinDemoProject()];
+    });
+    showToast('已删除工程');
+  };
+
+  const handleSelectTheme = (theme: ThemePackageJSON) => {
+    if (!activeProject) return;
+    const nextProject: ProjectRecord = {
+      ...activeProject,
+      themeId: theme.id,
+      thumbnailAccent: theme.palette.accentPrimary,
+    };
+    handleUpdateProject(nextProject);
+    void kodoApi.updateProject(nextProject);
+    showToast(`已切换主题：${theme.name}`);
+  };
+
+  const handleUpdateTheme = (updated: ThemePackageJSON) => {
+    setThemes((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    void kodoApi.updateTheme(updated);
+  };
+
+  const handleThemeGenerated = (theme: ThemePackageJSON, notice?: string) => {
+    setThemes((prev) => [theme, ...prev.filter((t) => t.id !== theme.id)]);
+    handleSelectTheme(theme);
+    showToast(notice || `AI 主题导演已生成并应用「${theme.name}」`);
+  };
+
+  const handleImported = (project: ProjectRecord, notice?: string) => {
+    setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
+    setActiveProjectId(project.id);
+    setView('editor');
+    showToast(notice || `已导入工程《${project.name}》，进入鼓谱编辑器`);
+  };
+
+  const handleTriggerRender = async (mode: RenderJobMode) => {
+    if (!activeProject) return;
+    // Save latest edits first so server renders current score
+    await kodoApi.updateProject(activeProject);
+    const job = await kodoApi.enqueueRender({
+      projectId: activeProject.id,
+      projectName: activeProject.name,
+      themeId: activeTheme.id,
+      mode,
+    });
+    setRenders((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
+    setRenderDrawerOpen(true);
+    showToast(`已加入渲染队列：${activeProject.name}`);
+  };
+
+  const handleCancelRender = async (id: string) => {
+    await kodoApi.cancelRender(id);
+    setRenders((prev) =>
+      prev.map((j) => (j.id === id ? { ...j, status: 'cancelled' } : j))
+    );
+  };
+
+  const sidebarItems: LineSidebarItem[] = [
+    { id: 'hub', label: '工程大厅与主题库', icon: <FolderKanban className="h-[18px] w-[18px]" /> },
+    { id: 'import', label: '导入鼓谱 / 音频提鼓', icon: <Import className="h-[18px] w-[18px]" /> },
+    { id: 'editor', label: '鼓谱与对轨编辑器', icon: <FileMusic className="h-[18px] w-[18px]" /> },
+    { id: 'studio', label: 'AI 导演与 16:9 光轨舞台', icon: <Film className="h-[18px] w-[18px]" /> },
+  ];
+
+  const footerItems: LineSidebarItem[] = [
+    {
+      id: 'renders',
+      label: '后台渲染队列 (SSE)',
+      icon: <Clapperboard className="h-[18px] w-[18px]" />,
+      badge: activeRenderCount || undefined,
+    },
+    {
+      id: 'settings',
+      label: 'AI 模型与节点配置',
+      icon: <KeyRound className="h-[18px] w-[18px]" />,
+    },
+  ];
+
+  return (
+    <div className="obsidian-backdrop flex h-screen w-screen overflow-hidden text-[#F4F4F6]">
+      {/* Left Ultra-Minimal Line Sidebar */}
+      <LineSidebar
+        items={sidebarItems}
+        activeId={view}
+        onSelect={(id) => setView(id as StudioView)}
+        footerItems={footerItems}
+        onFooterSelect={(id) => {
+          if (id === 'renders') setRenderDrawerOpen(true);
+          if (id === 'settings') setSettingsOpen(true);
+        }}
+        brandSlot={
+          <button
+            type="button"
+            onClick={() => setView('hub')}
+            title="KODO STUDIO · 鼓动工坊"
+            className="group relative flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.12] bg-[#101018] transition-all hover:border-white/30 cursor-pointer"
+            style={{
+              boxShadow: '0 0 24px -8px rgba(var(--accent-rgb), 0.7)',
+            }}
+          >
+            <Sparkles className="h-4 w-4 transition-transform duration-300 group-hover:rotate-12" style={{ color: 'var(--accent)' }} />
+          </button>
+        }
+      />
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        {/* Top Minimal Header Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#08080C]/85 px-6 backdrop-blur-md">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-display text-sm font-bold tracking-[0.14em] text-white">
+              KODO
+            </span>
+            <span className="text-white/15">/</span>
+            <span className="truncate text-xs text-[#B8B8C4]">
+              {activeProject ? `《${activeProject.name}》` : '无工程'}
+            </span>
+          </div>
+
+          <PillNav
+            options={PILL_OPTIONS}
+            value={view}
+            onChange={setView}
+            size="sm"
+            className="hidden md:inline-flex"
+          />
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[10px] font-mono-num text-[#9A9AA8] transition-colors hover:border-white/[0.18] hover:text-white cursor-pointer"
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  health.ok && !health.offline ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              {health.ok && !health.offline ? 'SERVER ONLINE' : 'STANDALONE DEMO'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setRenderDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#101016] px-3 py-1 text-[11px] font-mono-num text-[#E4E4EE] transition-colors hover:border-white/[0.22] cursor-pointer"
+            >
+              <Clapperboard className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
+              <span>队列</span>
+              {renders.length > 0 && (
+                <span className="rounded-full bg-white/[0.1] px-1.5 text-[10px]">
+                  {renders.length}
+                </span>
+              )}
+            </button>
+          </div>
+        </header>
+
+        {/* Active View Canvas */}
+        <main className="relative flex-1 overflow-hidden">
+          {view === 'hub' && (
+            <ProjectsHubView
+              projects={projects}
+              activeProjectId={activeProject?.id ?? ''}
+              themes={themes}
+              activeThemeId={activeTheme.id}
+              onOpenProject={handleOpenProject}
+              onCreateNew={() => setView('import')}
+              onDeleteProject={handleDeleteProject}
+              onSelectTheme={handleSelectTheme}
+              onOpenAIDirector={() => setView('studio')}
+            />
+          )}
+
+          {view === 'import' && (
+            <ImportWizardView
+              onImported={handleImported}
+              onCancel={() => setView('hub')}
+            />
+          )}
+
+          {view === 'editor' && activeProject && (
+            <ScoreEditorView
+              project={activeProject}
+              onUpdateProject={handleUpdateProject}
+              onSaveProject={handleSaveProject}
+              onOpenStudio={() => setView('studio')}
+            />
+          )}
+
+          {view === 'studio' && activeProject && (
+            <StudioPreviewView
+              project={activeProject}
+              themes={themes}
+              activeTheme={activeTheme}
+              onSelectTheme={handleSelectTheme}
+              onUpdateTheme={handleUpdateTheme}
+              onThemeGenerated={handleThemeGenerated}
+              onTriggerRender={handleTriggerRender}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Render Queue Slide-Over Drawer */}
+      <RenderQueueDrawer
+        open={renderDrawerOpen}
+        onClose={() => setRenderDrawerOpen(false)}
+        jobs={renders}
+        onCancelJob={handleCancelRender}
+      />
+
+      {/* AI Settings Modal */}
+      <AISettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        health={health}
+        onSaved={() => showToast('AI 引擎配置已保存')}
+      />
+
+      {/* Minimalist Floating Toast */}
+      {toast && (
+        <div className="pointer-events-none fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-white/[0.14] bg-[#101018]/95 px-4 py-2.5 text-xs text-[#F4F4F6] shadow-2xl backdrop-blur-xl">
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{ background: 'var(--accent)', boxShadow: '0 0 10px var(--accent)' }}
+          />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default App;

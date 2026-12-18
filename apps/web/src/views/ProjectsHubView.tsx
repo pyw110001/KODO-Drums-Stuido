@@ -1,0 +1,374 @@
+import React, { useRef } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
+import {
+  ArrowUpRight,
+  Disc3,
+  FileAudio,
+  FileMusic,
+  Film,
+  Layers,
+  Plus,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import type { ProjectRecord, ThemePackageJSON } from '@kodo/shared';
+import {
+  BorderGlow,
+  HoloThemeCard,
+  RollingCounter,
+  SpecularButton,
+  SpotlightCard,
+} from '../components/ui';
+
+gsap.registerPlugin(useGSAP);
+
+interface ProjectsHubViewProps {
+  projects: ProjectRecord[];
+  activeProjectId: string;
+  themes: ThemePackageJSON[];
+  activeThemeId: string;
+  onOpenProject: (project: ProjectRecord, targetView?: 'editor' | 'studio') => void;
+  onCreateNew: () => void;
+  onDeleteProject: (id: string) => void;
+  onSelectTheme: (theme: ThemePackageJSON) => void;
+  onOpenAIDirector: () => void;
+}
+
+const SOURCE_LABELS: Record<ProjectRecord['sourceType'], string> = {
+  demo: 'BUILT-IN SHOWCASE',
+  pdf: 'PDF SHEET',
+  image: 'SHEET IMAGE',
+  midi: 'MIDI SCORE',
+  musicxml: 'MUSICXML',
+  gp: 'GUITAR PRO',
+  audio: 'RTX AUDIO EXTRACT',
+};
+
+export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
+  projects,
+  activeProjectId,
+  themes,
+  activeThemeId,
+  onOpenProject,
+  onCreateNew,
+  onDeleteProject,
+  onSelectTheme,
+  onOpenAIDirector,
+}) => {
+  const scopeRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      gsap.from('.hub-reveal', {
+        y: 16,
+        opacity: 0,
+        duration: 0.55,
+        stagger: 0.06,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+    },
+    { scope: scopeRef }
+  );
+
+  const featured = projects[0];
+  const others = projects.slice(1);
+
+  return (
+    <div ref={scopeRef} className="h-full overflow-y-auto px-8 py-7">
+      <div className="mx-auto max-w-[1380px] space-y-10 pb-12">
+        {/* Hero Header */}
+        <section className="hub-reveal flex flex-wrap items-end justify-between gap-6 border-b border-white/[0.07] pb-6">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/[0.09] bg-white/[0.03] px-3 py-1 text-[10px] font-mono-num uppercase tracking-[0.18em] text-[#9A9AA8]">
+              <span
+                className="h-1.5 w-1.5 rounded-full"
+                style={{ background: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
+              />
+              OBSIDIAN DRUM SCORE LIGHT-RAIL STUDIO
+            </div>
+            <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F4F4F6] sm:text-4xl">
+              鼓动工坊 <span className="font-normal text-[#686876]">/ KODO STUDIO</span>
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-[#8A8A96]">
+              将任意鼓谱或原曲音频转化为 16:9 高燃动漫光轨动态鼓谱视频。背景高能爆发，前景谱面稳如磐石。
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <SpecularButton
+              variant="obsidian"
+              size="md"
+              icon={<Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />}
+              onClick={onOpenAIDirector}
+            >
+              AI 主题导演
+            </SpecularButton>
+            <SpecularButton
+              variant="accent"
+              size="md"
+              icon={<Plus className="h-4 w-4" />}
+              onClick={onCreateNew}
+            >
+              导入鼓谱 / 音频新建
+            </SpecularButton>
+          </div>
+        </section>
+
+        {/* Magic Bento Project Grid */}
+        <section className="hub-reveal space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Layers className="h-4 w-4 text-[#8A8A96]" />
+              <h2 className="text-xs font-mono-num uppercase tracking-[0.18em] text-[#B8B8C4]">
+                PROJECTS WORKSPACE · 工程阵列
+              </h2>
+            </div>
+            <span className="text-xs font-mono-num text-[#747482]">
+              <RollingCounter value={projects.length} padLength={2} /> PROJECTS
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            {/* Featured Hero Bento Card */}
+            {featured && (
+              <BorderGlow
+                active={featured.id === activeProjectId}
+                glowColor={featured.thumbnailAccent || 'var(--accent)'}
+                className="lg:col-span-7"
+              >
+                <SpotlightCard
+                  className="h-full border-0 bg-gradient-to-br from-[#101018] via-[#0B0B10] to-[#08080C] p-6"
+                  spotlightColor={`${featured.thumbnailAccent || '#FF4D29'}26`}
+                  spotlightSize={440}
+                >
+                  <div className="flex h-full flex-col justify-between gap-6">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-mono-num font-semibold uppercase tracking-wider text-black"
+                            style={{ background: featured.thumbnailAccent || 'var(--accent)' }}
+                          >
+                            <Disc3 className="h-3 w-3" />
+                            {SOURCE_LABELS[featured.sourceType]}
+                          </span>
+                          <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-0.5 text-[10px] font-mono-num text-[#A0A0AE]">
+                            {featured.animeOrGame}
+                          </span>
+                        </div>
+
+                        <h3 className="font-display text-2xl font-bold tracking-tight text-white">
+                          《{featured.name}》
+                        </h3>
+                        <p className="text-xs text-[#8A8A96]">
+                          {featured.score.meta.artist} · {featured.score.sections.length} 个乐段编排 ·{' '}
+                          {featured.score.hits.length} 个精准鼓点事件
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col items-end font-mono-num">
+                        <span className="text-2xl font-bold text-white">
+                          <RollingCounter value={featured.score.meta.bpm} />
+                        </span>
+                        <span className="text-[10px] uppercase tracking-[0.16em] text-[#747482]">
+                          BPM · {featured.score.meta.timeSignature[0]}/{featured.score.meta.timeSignature[1]}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Minimalist section energy bar strip */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-mono-num text-[#747482]">
+                        <span>ENERGY TIMELINE · {featured.score.meta.totalMeasures} MEASURES</span>
+                        <span>16:9 · 60FPS READY</span>
+                      </div>
+                      <div className="flex h-8 items-end gap-1 rounded-xl border border-white/[0.06] bg-black/50 p-1.5">
+                        {featured.score.sections.map((sec) => {
+                          const span = Math.max(1, sec.endMeasure - sec.startMeasure + 1);
+                          return (
+                            <div
+                              key={sec.id}
+                              style={{ flexGrow: span }}
+                              className="group/sec relative flex h-full flex-col justify-end overflow-hidden rounded-md bg-white/[0.04] px-2 py-1"
+                            >
+                              <div
+                                className="absolute inset-x-0 bottom-0 opacity-35 transition-opacity group-hover/sec:opacity-60"
+                                style={{
+                                  height: `${Math.round(sec.energy * 100)}%`,
+                                  background: `linear-gradient(180deg, ${featured.thumbnailAccent || 'var(--accent)'}, transparent)`,
+                                }}
+                              />
+                              <span className="relative z-10 truncate text-[9px] font-mono-num text-[#D6D6E0]">
+                                {sec.label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                      <div className="flex items-center gap-2">
+                        <SpecularButton
+                          variant="accent"
+                          size="md"
+                          icon={<Film className="h-3.5 w-3.5" />}
+                          onClick={() => onOpenProject(featured, 'studio')}
+                        >
+                          进入 16:9 光轨舞台
+                        </SpecularButton>
+                        <SpecularButton
+                          variant="obsidian"
+                          size="md"
+                          icon={<FileMusic className="h-3.5 w-3.5" />}
+                          onClick={() => onOpenProject(featured, 'editor')}
+                        >
+                          鼓谱与对轨编辑
+                        </SpecularButton>
+                      </div>
+
+                      <span className="text-[11px] font-mono-num text-[#686876]">
+                        THEME: {featured.themeId}
+                      </span>
+                    </div>
+                  </div>
+                </SpotlightCard>
+              </BorderGlow>
+            )}
+
+            {/* Right Bento Column: Quick Create + Secondary Projects */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-5">
+              {/* Quick Import Tile */}
+              <SpotlightCard
+                onClick={onCreateNew}
+                className="group cursor-pointer p-5 border-dashed border-white/[0.14] hover:border-white/[0.28]"
+              >
+                <div className="flex h-full min-h-[168px] flex-col justify-between">
+                  <div className="flex items-center justify-between">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] text-white transition-transform duration-300 group-hover:scale-110">
+                      <Plus className="h-5 w-5" style={{ color: 'var(--accent)' }} />
+                    </span>
+                    <ArrowUpRight className="h-4 w-4 text-[#686876] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-semibold text-[#F4F4F6]">新建鼓谱工程</h4>
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#8A8A96]">
+                      支持 PDF / PNG 鼓谱、MIDI / MusicXML，或无谱原曲 MP3/WAV 通过 RTX 5080 Demucs 自动抽鼓。
+                    </p>
+                  </div>
+                </div>
+              </SpotlightCard>
+
+              {/* Other User Projects */}
+              {others.map((project) => {
+                const isActive = project.id === activeProjectId;
+                return (
+                  <BorderGlow
+                    key={project.id}
+                    active={isActive}
+                    glowColor={project.thumbnailAccent || 'var(--accent)'}
+                  >
+                    <SpotlightCard
+                      onClick={() => onOpenProject(project, 'studio')}
+                      className="group h-full cursor-pointer border-0 p-5"
+                    >
+                      <div className="flex h-full min-h-[168px] flex-col justify-between gap-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9px] font-mono-num uppercase text-[#9A9AA8]">
+                            {project.sourceType === 'audio' ? (
+                              <FileAudio className="h-2.5 w-2.5" />
+                            ) : (
+                              <FileMusic className="h-2.5 w-2.5" />
+                            )}
+                            {SOURCE_LABELS[project.sourceType]}
+                          </span>
+
+                          {project.id !== 'slam-dunk-demo' && (
+                            <button
+                              type="button"
+                              title="删除工程"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteProject(project.id);
+                              }}
+                              className="rounded-lg p-1 text-[#686876] opacity-0 transition-all hover:bg-red-500/15 hover:text-red-400 group-hover:opacity-100 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="truncate text-[10px] font-mono-num text-[#8A8A96]">
+                            {project.animeOrGame}
+                          </div>
+                          <h4 className="mt-0.5 truncate text-sm font-semibold text-[#F4F4F6]">
+                            {project.name}
+                          </h4>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] font-mono-num text-[#8A8A96]">
+                          <span>{project.score.meta.bpm} BPM</span>
+                          <span>{project.score.meta.totalMeasures} BARS</span>
+                          <span className="text-white/80 group-hover:text-white">打开 →</span>
+                        </div>
+                      </div>
+                    </SpotlightCard>
+                  </BorderGlow>
+                );
+              })}
+
+              {others.length === 0 && (
+                <SpotlightCard className="p-5 flex flex-col justify-between min-h-[168px] bg-[#09090D]">
+                  <div className="text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#686876]">
+                    PIPELINE STATUS
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-medium text-[#D6D6E0]">
+                      开箱即用 · 灌篮高手完整 32 小节示例
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[#7E7E8C]">
+                      已内置《好想大声说爱你》标准鼓谱与 3 套动漫光轨主题，可直接进入舞台预览或导出 1080p60 / 4K60 MP4。
+                    </p>
+                  </div>
+                </SpotlightCard>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Anime / Game Theme Library Shelf */}
+        <section className="hub-reveal space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Sparkles className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              <h2 className="text-xs font-mono-num uppercase tracking-[0.18em] text-[#B8B8C4]">
+                ANIME / GAME THEME LIBRARY · 主题视觉资产库
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenAIDirector}
+              className="text-xs text-[#8A8A96] transition-colors hover:text-white cursor-pointer"
+            >
+              定制新动漫 / 游戏主题 →
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {themes.map((theme) => (
+              <HoloThemeCard
+                key={theme.id}
+                theme={theme}
+                active={theme.id === activeThemeId}
+                onSelect={onSelectTheme}
+              />
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};

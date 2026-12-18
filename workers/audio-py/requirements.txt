@@ -1,0 +1,21 @@
+# Core HTTP server & DSP / image processing (always required)
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+pydantic>=2.6.0
+numpy>=1.26.0
+scipy>=1.11.0
+pillow>=10.2.0
+httpx>=0.27.0
+
+# Optional PDF rendering (gracefully skipped if absent)
+pymupdf>=1.24.0
+
+# Optional audio beat tracking & analysis (gracefully falls back to numpy/scipy)
+librosa>=0.10.2
+soundfile>=0.12.1
+
+# Optional CUDA source separation (install PyTorch cu128 for RTX 5080 sm_120 via setup_venv.ps1)
+# torch>=2.7.0
+# torchaudio>=2.7.0
+# demucs>=4.0.1

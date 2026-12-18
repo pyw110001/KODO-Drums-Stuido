@@ -1,0 +1,20 @@
+{
+  "name": "kodo-studio",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @kodo/web --filter @kodo/server dev",
+    "dev:web": "pnpm --filter @kodo/web dev",
+    "dev:server": "pnpm --filter @kodo/server dev",
+    "build": "pnpm --filter @kodo/shared build && pnpm --filter @kodo/remotion-engine build && pnpm --filter @kodo/web build && pnpm --filter @kodo/server build",
+    "typecheck": "pnpm -r typecheck",
+    "render:demo": "pnpm --filter @kodo/remotion-engine render:demo"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}

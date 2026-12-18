@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+:root {
+  --bg-void: #060608;
+  --bg-surface: #0C0C10;
+  --bg-elevated: #121218;
+  --bg-glass: rgba(12, 12, 16, 0.76);
+  --border-hairline: rgba(255, 255, 255, 0.08);
+  --border-subtle: rgba(255, 255, 255, 0.14);
+  --ink-primary: #F4F4F6;
+  --ink-secondary: #B8B8C4;
+  --ink-muted: #8A8A96;
+  --accent: #FF4D29;
+  --accent-secondary: #FFB703;
+  --accent-rgb: 255, 77, 41;
+  --accent-secondary-rgb: 255, 183, 3;
+
+  --font-display: 'Syne', 'Noto Sans SC', sans-serif;
+  --font-sans: 'Inter', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--border-hairline);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-void);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ultra-refined dark obsidian scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Subtle obsidian atmospheric noise + radial ambient glow */
+.obsidian-backdrop {
+  background:
+    radial-gradient(60% 45% at 75% 0%, rgba(var(--accent-rgb), 0.09), transparent 70%),
+    radial-gradient(45% 40% at 10% 100%, rgba(var(--accent-secondary-rgb), 0.05), transparent 70%),
+    var(--bg-void);
+}
+
+/* Hairline dark surface */
+.obsidian-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+}
+
+.obsidian-elevated {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+}
+
+/* Specular sweep animation */
+@keyframes specular-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+.specular-sheen {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.specular-sheen::after {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.04) 35%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.04) 65%,
+    transparent 100%
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  transition: opacity 0.25s ease;
+  opacity: 0;
+}
+
+.group:hover .specular-sheen::after {
+  opacity: 1;
+  animation: specular-sweep 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Pulse indicator */
+@keyframes kodo-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+.animate-kodo-pulse {
+  animation: kodo-pulse 1.8s ease-in-out infinite;
+}

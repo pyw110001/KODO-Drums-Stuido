@@ -1,0 +1,44 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Local runtime data, rendered videos & user-uploaded audio
+data/db.json
+data/renders/
+data/temp/
+data/assets/*.m4a
+data/assets/*.mp3
+data/assets/*.wav
+data/assets/*.flac
+data/assets/*.ogg
+data/assets/*.pdf
+data/assets/*.png
+data/assets/*.jpg
+data/assets/models/
+
+# Backups & Blender scratch renders / auto-saves
+backups/
+packages/remotion-engine/out/
+workers/blender-assets/renders*/
+workers/blender-assets/*.blend1
+workers/blender-assets/*.blend2
+workers/blender-assets/baked/
+workers/blender-assets/shohoku_gym.blend
+
+# Python worker environment & caches
+workers/audio-py/.venv/
+workers/audio-py/venv/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Env, logs & OS files
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+Thumbs.db

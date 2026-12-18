@@ -1,0 +1,183 @@
+import React, { useRef, useState } from 'react';
+import gsap from 'gsap';
+import { useGSAP } from '@gsap/react';
+import { Check, Box, Sparkles } from 'lucide-react';
+import { getResolvedScene3D, type ThemePackageJSON } from '@kodo/shared';
+import { cn } from '../../lib/cn';
+
+gsap.registerPlugin(useGSAP);
+
+interface HoloThemeCardProps {
+  theme: ThemePackageJSON;
+  active?: boolean;
+  onSelect?: (theme: ThemePackageJSON) => void;
+  className?: string;
+}
+
+/**
+ * Ported React Bits Tilted / Holo Card:
+ * 3D cursor-tilt obsidian theme card with holographic light sheen and 3D PBR material preview.
+ */
+export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
+  theme,
+  active = false,
+  onSelect,
+  className,
+}) => {
+  const scopeRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLButtonElement>(null);
+  const [sheen, setSheen] = useState({ x: 50, y: 50, opacity: 0 });
+
+  const { contextSafe } = useGSAP({ scope: scopeRef });
+
+  const handleMouseMove = contextSafe((e: React.MouseEvent<HTMLButtonElement>) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    const rotY = (px - 0.5) * 14;
+    const rotX = (0.5 - py) * 12;
+
+    gsap.to(el, {
+      rotateX: rotX,
+      rotateY: rotY,
+      scale: 1.015,
+      transformPerspective: 900,
+      duration: 0.28,
+      ease: 'power2.out',
+    });
+
+    setSheen({ x: px * 100, y: py * 100, opacity: 1 });
+  });
+
+  const handleMouseLeave = contextSafe(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    gsap.to(el, {
+      rotateX: 0,
+      rotateY: 0,
+      scale: 1,
+      duration: 0.45,
+      ease: 'power3.out',
+    });
+    setSheen((prev) => ({ ...prev, opacity: 0 }));
+  });
+
+  const accent = theme.palette.accentPrimary;
+  const secondary = theme.palette.accentSecondary;
+  const scene3d = getResolvedScene3D(theme);
+  const noteStyleLabel =
+    scene3d.noteStyle === 'basketball'
+      ? 'PBR 3D 篮球符头'
+      : scene3d.noteStyle === 'flame_orb'
+        ? '炎珠晶球符头'
+        : '赛博晶体符头';
+
+  return (
+    <div ref={scopeRef} className={cn('perspective-[900px]', className)}>
+      <button
+        ref={cardRef}
+        type="button"
+        onClick={() => onSelect?.(theme)}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        className={cn(
+          'group relative flex w-full flex-col overflow-hidden rounded-2xl border bg-[#0B0B10] p-4 text-left transition-colors duration-300 cursor-pointer will-change-transform',
+          active ? 'border-white/30' : 'border-white/[0.08] hover:border-white/[0.18]'
+        )}
+        style={{
+          boxShadow: active
+            ? `0 18px 45px -18px ${accent}66, inset 0 1px 0 rgba(255,255,255,0.12)`
+            : '0 14px 36px -22px rgba(0,0,0,0.9)',
+        }}
+      >
+        {/* Top glowing accent strip */}
+        <div
+          className="absolute inset-x-0 top-0 h-[2px]"
+          style={{
+            background: `linear-gradient(90deg, transparent, ${accent}, ${secondary}, transparent)`,
+            boxShadow: `0 0 14px ${accent}`,
+          }}
+        />
+
+        {/* Holographic specular sheen */}
+        <div
+          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+          style={{
+            opacity: sheen.opacity * 0.42,
+            background: `radial-gradient(240px circle at ${sheen.x}% ${sheen.y}%, ${accent}44, ${secondary}18 40%, transparent 72%)`,
+          }}
+        />
+
+        {/* Header */}
+        <div className="relative z-10 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.14em] text-[#8A8A96]">
+              <Sparkles className="h-3 w-3 shrink-0" style={{ color: accent }} />
+              <span className="truncate">{theme.sourceIp}</span>
+            </div>
+            <h4 className="mt-1 truncate text-sm font-semibold text-[#F4F4F6]">{theme.name}</h4>
+          </div>
+
+          {active && (
+            <span
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-black"
+              style={{ background: accent }}
+            >
+              <Check className="h-3.5 w-3.5 stroke-[2.6]" />
+            </span>
+          )}
+        </div>
+
+        <p className="relative z-10 mt-2 line-clamp-2 text-[11px] leading-relaxed text-[#8A8A96]">
+          {theme.description}
+        </p>
+
+        {/* Unified 3D PBR Material & Arena Preview Strip */}
+        <div className="relative z-10 mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-black/50 px-3 py-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="h-8 w-8 shrink-0 rounded-full ring-1 ring-white/20"
+              style={{
+                background: `radial-gradient(circle at 30% 28%, #FFFFFFCC 0%, ${scene3d.noteMaterial.hitEmissiveColor} 38%, ${scene3d.noteMaterial.restColor} 80%, #09070B 100%)`,
+                boxShadow: `0 0 18px ${scene3d.noteMaterial.hitEmissiveColor}88`,
+              }}
+            />
+            <div className="min-w-0">
+              <div className="truncate text-[11px] font-medium text-[#F4F4F6]">{noteStyleLabel}</div>
+              <div className="flex items-center gap-1 text-[10px] font-mono-num text-[#7A7A86] truncate">
+                <Box className="h-3 w-3 shrink-0" style={{ color: accent }} />
+                <span className="truncate">{scene3d.arenaLabel}</span>
+              </div>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[9px] font-mono-num uppercase tracking-wider text-[#B8B8C4]">
+            THREE.JS 3D
+          </span>
+        </div>
+
+        {/* Palette & camera preset footer */}
+        <div className="relative z-10 mt-3 flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            {[
+              scene3d.noteMaterial.restColor,
+              scene3d.noteMaterial.hitEmissiveColor,
+              scene3d.noteMaterial.cymbalHitColor,
+              scene3d.scoreSurface.staffLineColor,
+            ].map((swatch, idx) => (
+              <span
+                key={idx}
+                className="h-2.5 w-2.5 rounded-full ring-1 ring-white/15"
+                style={{ backgroundColor: swatch }}
+              />
+            ))}
+          </div>
+          <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-mono-num text-[#9A9AA8]">
+            DOF {Math.round(scene3d.camera3d.dofAperture * 100)}% · {scene3d.camera3d.pitchDeg}°
+          </span>
+        </div>
+      </button>
+    </div>
+  );
+};

@@ -1,0 +1,32 @@
+{
+  "name": "@kodo/remotion-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/exports.ts",
+  "types": "./src/exports.ts",
+  "exports": {
+    ".": "./src/exports.ts",
+    "./root": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "studio": "remotion studio src/index.ts",
+    "render:demo": "remotion render src/index.ts KodoDrumScore16x9 out/slam-dunk-demo.mp4 --frames=0-300"
+  },
+  "dependencies": {
+    "@kodo/shared": "workspace:*",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "^4.0.300",
+    "three": "^0.176.0"
+  },
+  "devDependencies": {
+    "@remotion/cli": "^4.0.300",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/three": "^0.176.0",
+    "typescript": "^5.8.2"
+  }
+}

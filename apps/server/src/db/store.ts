@@ -1,0 +1,339 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { nanoid } from 'nanoid';
+import {
+  PRESET_THEMES,
+  createSlamDunkDemoScore,
+  type AIProviderConfig,
+  type ProjectRecord,
+  type RenderJobRecord,
+  type ThemePackageJSON,
+} from '@kodo/shared';
+import { ASSETS_DIR, DATA_DIR, DB_FILE, RENDERS_DIR, TEMP_DIR } from '../config.js';
+
+export interface DatabaseSchema {
+  version: number;
+  projects: ProjectRecord[];
+  themes: ThemePackageJSON[];
+  renderJobs: RenderJobRecord[];
+  aiSettings: AIProviderConfig;
+}
+
+export const DEFAULT_AI_CONFIG: AIProviderConfig = {
+  provider: 'openai-compatible',
+  baseUrl: 'https://api.openai.com/v1',
+  apiKey: '',
+  visionModel: 'gpt-4o',
+  directorModel: 'gpt-4o-mini',
+  imageProvider: 'none',
+  imageBaseUrl: '',
+  imageApiKey: '',
+  imageModel: '',
+  audioWorkerUrl: 'http://127.0.0.1:3081',
+  drumTranscriberMode: 'local_demucs_adt',
+  externalAudioApiKey: '',
+};
+
+function cloneDeep<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function createInitialSeed(): DatabaseSchema {
+  const now = new Date().toISOString();
+  const slamDunkProject: ProjectRecord = {
+    id: 'slam-dunk-demo',
+    name: '好想大声说爱你',
+    animeOrGame: '灌篮高手 / SLAM DUNK',
+    themeId: 'slam-dunk-shohoku',
+    score: createSlamDunkDemoScore(),
+    createdAt: now,
+    updatedAt: now,
+    sourceType: 'demo',
+    thumbnailAccent: '#FF4D29',
+  };
+
+  return {
+    version: 1,
+    projects: [slamDunkProject],
+    themes: cloneDeep(PRESET_THEMES),
+    renderJobs: [],
+    aiSettings: cloneDeep(DEFAULT_AI_CONFIG),
+  };
+}
+
+class LocalStore {
+  private state: DatabaseSchema;
+
+  constructor() {
+    this.ensureDirectories();
+    this.state = this.loadOrSeed();
+  }
+
+  private ensureDirectories(): void {
+    for (const dir of [DATA_DIR, ASSETS_DIR, RENDERS_DIR, TEMP_DIR]) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+  }
+
+  private loadOrSeed(): DatabaseSchema {
+    if (!fs.existsSync(DB_FILE)) {
+      const seed = createInitialSeed();
+      this.writeAtomic(seed);
+      return seed;
+    }
+
+    try {
+      const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      const parsed = JSON.parse(raw) as Partial<DatabaseSchema>;
+      const seed = createInitialSeed();
+
+      const merged: DatabaseSchema = {
+        version: 1,
+        projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
+        themes: Array.isArray(parsed.themes) ? parsed.themes : seed.themes,
+        renderJobs: Array.isArray(parsed.renderJobs) ? parsed.renderJobs : [],
+        aiSettings: {
+          ...cloneDeep(DEFAULT_AI_CONFIG),
+          ...(parsed.aiSettings ?? {}),
+        },
+      };
+
+      // Guarantee built-in preset themes are present and upgraded with V2 scene3d defaults
+      let dirty = false;
+      for (const preset of PRESET_THEMES) {
+        const existingIdx = merged.themes.findIndex((t) => t.id === preset.id);
+        if (existingIdx === -1) {
+          merged.themes.unshift(cloneDeep(preset));
+          dirty = true;
+        } else if (
+          (!merged.themes[existingIdx].scene3d ||
+            merged.themes[existingIdx].scene3d?.camera3d?.orbitSpeed === undefined) &&
+          preset.scene3d
+        ) {
+          merged.themes[existingIdx] = {
+            ...merged.themes[existingIdx],
+            name: preset.name,
+            description: preset.description,
+            tags: preset.tags,
+            scene3d: cloneDeep(preset.scene3d),
+          };
+          dirty = true;
+        }
+      }
+
+      // Guarantee at least the demo showcase project exists if projects array is empty
+      if (merged.projects.length === 0) {
+        merged.projects.push(seed.projects[0]);
+        dirty = true;
+      }
+
+      // Recover any stale in-flight render jobs from a previous crash/restart
+      for (const job of merged.renderJobs) {
+        if (
+          job.status === 'queued' ||
+          job.status === 'bundling' ||
+          job.status === 'rendering' ||
+          job.status === 'muxing'
+        ) {
+          job.status = 'failed';
+          job.errorMessage = 'Server restarted before render completed';
+          job.updatedAt = new Date().toISOString();
+          dirty = true;
+        }
+      }
+
+      if (dirty) {
+        this.writeAtomic(merged);
+      }
+      return merged;
+    } catch {
+      const seed = createInitialSeed();
+      this.writeAtomic(seed);
+      return seed;
+    }
+  }
+
+  private writeAtomic(data: DatabaseSchema): void {
+    const serialized = JSON.stringify(data, null, 2);
+    const tmpPath = `${DB_FILE}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmpPath, serialized, 'utf-8');
+      try {
+        fs.renameSync(tmpPath, DB_FILE);
+      } catch {
+        // Windows rename can occasionally fail with EPERM if AV scans the file
+        fs.writeFileSync(DB_FILE, serialized, 'utf-8');
+        if (fs.existsSync(tmpPath)) {
+          fs.unlinkSync(tmpPath);
+        }
+      }
+    } catch {
+      fs.writeFileSync(DB_FILE, serialized, 'utf-8');
+    }
+  }
+
+  private persist(): void {
+    this.writeAtomic(this.state);
+  }
+
+  // --- Projects ---
+  listProjects(): ProjectRecord[] {
+    return cloneDeep(this.state.projects).sort(
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    );
+  }
+
+  getProject(id: string): ProjectRecord | undefined {
+    const found = this.state.projects.find((p) => p.id === id);
+    return found ? cloneDeep(found) : undefined;
+  }
+
+  createProject(
+    input: Omit<ProjectRecord, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+  ): ProjectRecord {
+    const now = new Date().toISOString();
+    const record: ProjectRecord = {
+      ...cloneDeep(input),
+      id: input.id || `proj-${nanoid(8)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.state.projects.unshift(record);
+    this.persist();
+    return cloneDeep(record);
+  }
+
+  updateProject(
+    id: string,
+    patch: Partial<Omit<ProjectRecord, 'id' | 'createdAt'>>
+  ): ProjectRecord | undefined {
+    const idx = this.state.projects.findIndex((p) => p.id === id);
+    if (idx === -1) return undefined;
+    const existing = this.state.projects[idx];
+    const updated: ProjectRecord = {
+      ...existing,
+      ...cloneDeep(patch),
+      id: existing.id,
+      createdAt: existing.createdAt,
+      updatedAt: new Date().toISOString(),
+    };
+    this.state.projects[idx] = updated;
+    this.persist();
+    return cloneDeep(updated);
+  }
+
+  deleteProject(id: string): boolean {
+    const prevLen = this.state.projects.length;
+    this.state.projects = this.state.projects.filter((p) => p.id !== id);
+    if (this.state.projects.length === prevLen) return false;
+    this.persist();
+    return true;
+  }
+
+  // --- Themes ---
+  listThemes(): ThemePackageJSON[] {
+    return cloneDeep(this.state.themes);
+  }
+
+  getTheme(id: string): ThemePackageJSON | undefined {
+    const found = this.state.themes.find((t) => t.id === id);
+    return found ? cloneDeep(found) : undefined;
+  }
+
+  upsertTheme(theme: ThemePackageJSON): ThemePackageJSON {
+    const copy = cloneDeep(theme);
+    const idx = this.state.themes.findIndex((t) => t.id === copy.id);
+    if (idx >= 0) {
+      this.state.themes[idx] = copy;
+    } else {
+      this.state.themes.unshift(copy);
+    }
+    this.persist();
+    return cloneDeep(copy);
+  }
+
+  deleteTheme(id: string): boolean {
+    const prevLen = this.state.themes.length;
+    this.state.themes = this.state.themes.filter((t) => t.id !== id);
+    if (this.state.themes.length === prevLen) return false;
+    this.persist();
+    return true;
+  }
+
+  // --- Render Jobs ---
+  listRenderJobs(): RenderJobRecord[] {
+    return cloneDeep(this.state.renderJobs).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  getRenderJob(id: string): RenderJobRecord | undefined {
+    const found = this.state.renderJobs.find((j) => j.id === id);
+    return found ? cloneDeep(found) : undefined;
+  }
+
+  createRenderJob(job: RenderJobRecord): RenderJobRecord {
+    const copy = cloneDeep(job);
+    this.state.renderJobs.unshift(copy);
+    // Cap history to 100 jobs
+    if (this.state.renderJobs.length > 100) {
+      this.state.renderJobs = this.state.renderJobs.slice(0, 100);
+    }
+    this.persist();
+    return cloneDeep(copy);
+  }
+
+  updateRenderJob(
+    id: string,
+    patch: Partial<Omit<RenderJobRecord, 'id' | 'createdAt'>>,
+    persistNow = true
+  ): RenderJobRecord | undefined {
+    const idx = this.state.renderJobs.findIndex((j) => j.id === id);
+    if (idx === -1) return undefined;
+    const existing = this.state.renderJobs[idx];
+    const updated: RenderJobRecord = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      createdAt: existing.createdAt,
+      updatedAt: new Date().toISOString(),
+    };
+    this.state.renderJobs[idx] = updated;
+    if (persistNow) {
+      this.persist();
+    }
+    return cloneDeep(updated);
+  }
+
+  deleteRenderJob(id: string): boolean {
+    const existing = this.state.renderJobs.find((j) => j.id === id);
+    if (!existing) return false;
+    this.state.renderJobs = this.state.renderJobs.filter((j) => j.id !== id);
+    this.persist();
+    if (existing.outputPath && fs.existsSync(existing.outputPath)) {
+      try {
+        fs.unlinkSync(existing.outputPath);
+      } catch {
+        // ignore file lock
+      }
+    }
+    return true;
+  }
+
+  // --- AI Settings ---
+  getAISettings(): AIProviderConfig {
+    return cloneDeep(this.state.aiSettings);
+  }
+
+  updateAISettings(patch: Partial<AIProviderConfig>): AIProviderConfig {
+    this.state.aiSettings = {
+      ...this.state.aiSettings,
+      ...patch,
+    };
+    this.persist();
+    return cloneDeep(this.state.aiSettings);
+  }
+}
+
+export const store = new LocalStore();
+export { path };
