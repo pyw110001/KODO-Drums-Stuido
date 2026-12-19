@@ -10,9 +10,14 @@ import {
   Layers,
   Plus,
   Sparkles,
+  TrainFront,
   Trash2,
 } from 'lucide-react';
-import type { ProjectRecord, ThemePackageJSON } from '@kodo/shared';
+import {
+  resolveScene3DId,
+  type ProjectRecord,
+  type ThemePackageJSON,
+} from '@kodo/shared';
 import {
   BorderGlow,
   HoloThemeCard,
@@ -76,6 +81,11 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
 
   const featured = projects[0];
   const others = projects.slice(1);
+  const themeById = new Map(themes.map((t) => [t.id, t]));
+  const featuredTheme = featured ? themeById.get(featured.themeId) : undefined;
+  const featuredIsKamakura = featuredTheme
+    ? resolveScene3DId(featuredTheme) === 'kamakura_crossing'
+    : featured?.themeId === 'slam-dunk-kamakura';
 
   return (
     <div ref={scopeRef} className="h-full overflow-y-auto px-8 py-7">
@@ -170,6 +180,12 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                           <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-0.5 text-[10px] font-mono-num text-[#A0A0AE]">
                             {featured.animeOrGame}
                           </span>
+                          {featuredIsKamakura && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-[#24B5C8]/40 bg-[#24B5C8]/[0.12] px-2.5 py-0.5 text-[10px] font-mono-num text-[#9EEAF4]">
+                              <TrainFront className="h-3 w-3" />
+                              {tx('镰仓高校前 · 动态 3D', 'Kamakura Crossing · Live 3D')}
+                            </span>
+                          )}
                         </div>
 
                         <h3 className="font-display text-2xl font-bold tracking-tight text-white">
@@ -205,7 +221,8 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                             <div
                               key={sec.id}
                               style={{ flexGrow: span }}
-                              className="group/sec relative flex h-full flex-col justify-end overflow-hidden rounded-md bg-white/[0.04] px-2 py-1"
+                              title={`${sec.label} (M${sec.startMeasure}-M${sec.endMeasure})`}
+                              className="group/sec relative flex h-full min-w-0 flex-col justify-end overflow-hidden rounded-md bg-white/[0.04] px-1.5 py-1"
                             >
                               <div
                                 className="absolute inset-x-0 bottom-0 opacity-35 transition-opacity group-hover/sec:opacity-60"
@@ -244,7 +261,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                       </div>
 
                       <span className="text-[11px] font-mono-num text-[#686876]">
-                        THEME: {featured.themeId}
+                        {featuredTheme ? featuredTheme.name : `THEME: ${featured.themeId}`}
                       </span>
                     </div>
                   </div>
@@ -280,9 +297,13 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                 </div>
               </SpotlightCard>
 
-              {/* Other User Projects */}
+              {/* Other User & Showcase Projects */}
               {others.map((project) => {
                 const isActive = project.id === activeProjectId;
+                const projTheme = themeById.get(project.themeId);
+                const projIsKamakura = projTheme
+                  ? resolveScene3DId(projTheme) === 'kamakura_crossing'
+                  : project.themeId === 'slam-dunk-kamakura';
                 return (
                   <BorderGlow
                     key={project.id}
@@ -295,16 +316,37 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                     >
                       <div className="flex h-full min-h-[168px] flex-col justify-between gap-3">
                         <div className="flex items-start justify-between gap-2">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9px] font-mono-num uppercase text-[#9A9AA8]">
-                            {project.sourceType === 'audio' ? (
-                              <FileAudio className="h-2.5 w-2.5" />
-                            ) : (
-                              <FileMusic className="h-2.5 w-2.5" />
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9px] font-mono-num uppercase text-[#9A9AA8]"
+                              style={
+                                project.sourceType === 'demo'
+                                  ? {
+                                      borderColor: `${project.thumbnailAccent || '#FF4D29'}55`,
+                                      backgroundColor: `${project.thumbnailAccent || '#FF4D29'}1A`,
+                                      color: '#F4F4F6',
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {project.sourceType === 'audio' ? (
+                                <FileAudio className="h-2.5 w-2.5" />
+                              ) : project.sourceType === 'demo' ? (
+                                <Disc3 className="h-2.5 w-2.5" />
+                              ) : (
+                                <FileMusic className="h-2.5 w-2.5" />
+                              )}
+                              {SOURCE_LABELS[project.sourceType]}
+                            </span>
+                            {projIsKamakura && (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-[#24B5C8]/40 bg-[#24B5C8]/[0.12] px-1.5 py-0.5 text-[9px] font-mono-num text-[#9EEAF4]">
+                                <TrainFront className="h-2.5 w-2.5" />
+                                {tx('镰仓 3D', 'Kamakura 3D')}
+                              </span>
                             )}
-                            {SOURCE_LABELS[project.sourceType]}
-                          </span>
+                          </div>
 
-                          {project.id !== 'slam-dunk-demo' && (
+                          {project.sourceType !== 'demo' && project.id !== 'slam-dunk-demo' && (
                             <button
                               type="button"
                               title={tx('删除工程', 'Delete Project')}
@@ -324,16 +366,34 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                             {project.animeOrGame}
                           </div>
                           <h4 className="mt-0.5 truncate text-sm font-semibold text-[#F4F4F6]">
-                            {project.name}
+                            {locale === 'en' ? project.name : `《${project.name}》`}
                           </h4>
+                          {projTheme && (
+                            <div className="mt-1 truncate text-[10px] text-[#7A7A88]">
+                              {projTheme.name}
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] font-mono-num text-[#8A8A96]">
-                          <span>{project.score.meta.bpm} BPM</span>
-                          <span>{project.score.meta.totalMeasures} BARS</span>
-                          <span className="text-white/80 group-hover:text-white">
-                            {tx('打开 →', 'Open →')}
+                          <span>
+                            {project.score.meta.bpm} BPM · {project.score.meta.totalMeasures} BARS
                           </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenProject(project, 'editor');
+                              }}
+                              className="text-[10px] text-[#8A8A96] transition-colors hover:text-white cursor-pointer"
+                            >
+                              {tx('谱面', 'Edit')}
+                            </button>
+                            <span className="text-white/85 group-hover:text-white">
+                              {tx('舞台 →', 'Stage →')}
+                            </span>
+                          </div>
                         </div>
                       </div>
                     </SpotlightCard>
@@ -352,8 +412,8 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                     </div>
                     <p className="text-[11px] leading-relaxed text-[#7E7E8C]">
                       {tx(
-                        '已内置《好想大声说爱你》标准鼓谱与 3 套动漫光轨主题，可直接进入舞台预览或导出 1080p60 / 4K60 MP4。',
-                        'Includes Slam Dunk drum arrangements and 3 anime 3D presets ready for live preview or 1080p60 / 4K60 MP4 export.'
+                        '已内置灌篮高手湘北球馆与镰仓高校前海滨道口 3D 动漫光轨主题，可直接进入舞台预览或导出 1080p60 / 4K60 MP4。',
+                        'Includes Shohoku Gym & Kamakura Crossing 3D anime presets ready for live preview or 1080p60 / 4K60 MP4 export.'
                       )}
                     </p>
                   </div>
@@ -381,7 +441,13 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div
+            className={
+              themes.length === 4
+                ? 'grid grid-cols-1 gap-4 md:grid-cols-2'
+                : 'grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'
+            }
+          >
             {themes.map((theme) => (
               <HoloThemeCard
                 key={theme.id}

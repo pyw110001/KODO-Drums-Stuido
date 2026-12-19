@@ -2,8 +2,10 @@ import React from 'react';
 import { Composition, type CalculateMetadataFunction } from 'remotion';
 import {
   PRESET_THEMES,
+  createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
   getScoreDurationSec,
+  getThemeById,
   type DrumCompositionProps,
 } from '@kodo/shared';
 import { DrumVideoComposition } from './DrumVideoComposition';
@@ -11,6 +13,7 @@ import {
   DEFAULT_FPS,
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
+  KAMAKURA_COMPOSITION_ID,
   KODO_COMPOSITION_ID,
 } from './exports';
 
@@ -18,6 +21,17 @@ type RootCompositionProps = DrumCompositionProps & Record<string, unknown>;
 
 const defaultScore = createSlamDunkDemoScore();
 const defaultTheme = PRESET_THEMES[0];
+const kamakuraBaseScore = createKiramekuTokiFullScore();
+// Clear relative /api/assets URL in standalone Remotion defaultProps so offline `remotion still` never 404s
+// when the Express server isn't running; pass `--props` with an explicit audio URL for muxed video renders.
+const kamakuraDefaultScore = {
+  ...kamakuraBaseScore,
+  audio: {
+    ...kamakuraBaseScore.audio,
+    originalAudioUrl: '',
+  },
+};
+const kamakuraTheme = getThemeById('slam-dunk-kamakura');
 
 const calculateDrumMetadata: CalculateMetadataFunction<RootCompositionProps> = ({ props }) => {
   const score = props.score ?? defaultScore;
@@ -42,22 +56,43 @@ export const RemotionRoot: React.FC = () => {
     60,
     Math.ceil(getScoreDurationSec(defaultScore) * DEFAULT_FPS)
   );
+  const kamakuraDurationFrames = Math.max(
+    60,
+    Math.ceil(getScoreDurationSec(kamakuraDefaultScore) * DEFAULT_FPS)
+  );
 
   return (
-    <Composition
-      id={KODO_COMPOSITION_ID}
-      component={RootCompositionComponent}
-      durationInFrames={defaultDurationFrames}
-      fps={DEFAULT_FPS}
-      width={DEFAULT_WIDTH}
-      height={DEFAULT_HEIGHT}
-      calculateMetadata={calculateDrumMetadata}
-      defaultProps={{
-        score: defaultScore,
-        theme: defaultTheme,
-        qualityMode: 'production',
-        clipStartSec: 0,
-      }}
-    />
+    <>
+      <Composition
+        id={KODO_COMPOSITION_ID}
+        component={RootCompositionComponent}
+        durationInFrames={defaultDurationFrames}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        calculateMetadata={calculateDrumMetadata}
+        defaultProps={{
+          score: defaultScore,
+          theme: defaultTheme,
+          qualityMode: 'production',
+          clipStartSec: 0,
+        }}
+      />
+      <Composition
+        id={KAMAKURA_COMPOSITION_ID}
+        component={RootCompositionComponent}
+        durationInFrames={kamakuraDurationFrames}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        calculateMetadata={calculateDrumMetadata}
+        defaultProps={{
+          score: kamakuraDefaultScore,
+          theme: kamakuraTheme,
+          qualityMode: 'production',
+          clipStartSec: 0,
+        }}
+      />
+    </>
   );
 };

@@ -2,10 +2,12 @@ import React, { useMemo, useState } from 'react';
 import {
   ANIME_STYLE_RANGES,
   DEFAULT_ANIME_STYLE,
+  getVerificationCameraOptions,
   type AnimeRenderMode,
   type AnimeStyleConfig,
   type AnimeStyleNumericKey,
   type HiHatVisualStyle,
+  type Scene3DId,
   type VerificationCameraId,
 } from '@kodo/shared';
 import {
@@ -27,6 +29,8 @@ import { useI18n } from '../lib/i18n';
 
 export interface AnimeStylePanelProps {
   animeStyle: AnimeStyleConfig;
+  defaultAnimeStyle?: AnimeStyleConfig;
+  sceneId?: Scene3DId;
   environmentPreviewMode: boolean;
   verificationCamera: VerificationCameraId;
   hihatStyle: HiHatVisualStyle;
@@ -36,17 +40,6 @@ export interface AnimeStylePanelProps {
   onSelectVerificationCamera: (camera: VerificationCameraId) => void;
   onChangeHihatStyle: (style: HiHatVisualStyle) => void;
 }
-
-const CAMERA_ANGLE_OPTIONS: {
-  id: VerificationCameraId;
-  label: string;
-  en: string;
-}[] = [
-  { id: 'game_orbit', label: '运镜模式', en: 'Orbit' },
-  { id: 'cam01_balcony', label: '二层看台', en: 'Balcony' },
-  { id: 'cam02_courtside', label: '场边平视', en: 'Courtside' },
-  { id: 'cam03_baseline', label: '篮下仰视', en: 'Baseline' },
-];
 
 const HIHAT_STYLE_OPTIONS: {
   id: HiHatVisualStyle;
@@ -58,14 +51,21 @@ const HIHAT_STYLE_OPTIONS: {
   {
     id: 'chibi_shohoku',
     labelZh: '湘北五人 Q 版',
-    labelEn: 'Shohoku 5 Chibi',
-    subZh: '表情切换 · 金边星光',
-    subEn: '3 Expressions · Gold Halo',
+    labelEn: 'Shohoku 5',
+    subZh: '樱木 / 流川 / 赤木 / 三井 / 宫城',
+    subEn: 'Sakuragi · Rukawa · Akagi · Mitsui · Miyagi',
+  },
+  {
+    id: 'chibi_kamakura',
+    labelZh: '镰仓六人 Q 版',
+    labelEn: 'Kamakura 6',
+    subZh: '晴子 / 仙道 / 牧 / 花形 / 藤真等',
+    subEn: 'Haruko · Sendoh · Maki · Hanagata · Fujima',
   },
   {
     id: 'tactical',
     labelZh: '战术线框',
-    labelEn: 'Tactical Wireframe',
+    labelEn: 'Tactical',
     subZh: '教练板 X / O 符号',
     subEn: 'Coach Playbook X / O',
   },
@@ -112,16 +112,19 @@ function sphericalDegToUnitVector(
   ];
 }
 
-function isModifiedFromDefault(style: AnimeStyleConfig): boolean {
-  if (style.renderMode !== DEFAULT_ANIME_STYLE.renderMode) return true;
+function isModifiedFromDefault(
+  style: AnimeStyleConfig,
+  baseline: AnimeStyleConfig = DEFAULT_ANIME_STYLE
+): boolean {
+  if (style.renderMode !== baseline.renderMode) return true;
   const numericKeys = Object.keys(ANIME_STYLE_RANGES) as AnimeStyleNumericKey[];
   for (const key of numericKeys) {
-    if (Math.abs(style[key] - DEFAULT_ANIME_STYLE[key]) > 1e-4) {
+    if (Math.abs(style[key] - baseline[key]) > 1e-4) {
       return true;
     }
   }
   for (let i = 0; i < 3; i++) {
-    if (Math.abs(style.sunlightDirection[i] - DEFAULT_ANIME_STYLE.sunlightDirection[i]) > 1e-3) {
+    if (Math.abs(style.sunlightDirection[i] - baseline.sunlightDirection[i]) > 1e-3) {
       return true;
     }
   }
@@ -186,6 +189,8 @@ const ControlGroup: React.FC<ControlGroupProps> = ({
 
 export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
   animeStyle,
+  defaultAnimeStyle = DEFAULT_ANIME_STYLE,
+  sceneId = 'shohoku_gym',
   environmentPreviewMode,
   verificationCamera,
   hihatStyle,
@@ -204,7 +209,16 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
   });
 
   const isAnime = animeStyle.renderMode === 'anime';
-  const modified = useMemo(() => isModifiedFromDefault(animeStyle), [animeStyle]);
+  const isKamakura = sceneId === 'kamakura_crossing';
+  const cameraAngleOptions = useMemo(() => getVerificationCameraOptions(sceneId), [sceneId]);
+  const activeCameraOption = useMemo(
+    () => cameraAngleOptions.find((c) => c.id === verificationCamera),
+    [cameraAngleOptions, verificationCamera]
+  );
+  const modified = useMemo(
+    () => isModifiedFromDefault(animeStyle, defaultAnimeStyle),
+    [animeStyle, defaultAnimeStyle]
+  );
   const { azimuthDeg, elevationDeg } = useMemo(
     () => vectorToSphericalDeg(animeStyle.sunlightDirection),
     [animeStyle.sunlightDirection]
@@ -355,10 +369,14 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
             />
             <div className="min-w-0">
               <div className="text-[11px] font-medium leading-tight">
-                {tx('纯球馆环境预览 (Environment Preview)', 'Environment Preview Mode')}
+                {isKamakura
+                  ? tx('纯海滨道口预览 (Environment Preview)', 'Environment Preview Mode')
+                  : tx('纯球馆环境预览 (Environment Preview)', 'Environment Preview Mode')}
               </div>
               <div className="mt-0.5 text-[9px] text-[#747482] truncate">
-                {tx('隐藏音符、光轨与 HUD，专注检视动漫球馆', 'Hide notes, ribbons & HUD to inspect the 3D gym')}
+                {isKamakura
+                  ? tx('隐藏音符、光轨与 HUD，专注检视镰仓道口与江之电', 'Hide notes, ribbons & HUD to inspect Kamakura Crossing & Enoden')
+                  : tx('隐藏音符、光轨与 HUD，专注检视动漫球馆', 'Hide notes, ribbons & HUD to inspect the 3D gym')}
               </div>
             </div>
           </div>
@@ -388,12 +406,20 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
               {tx('检视机位 (CAMERA ANGLE)', 'CAMERA ANGLE')}
             </span>
             <span className="text-[#9A9AA8]">
-              {CAMERA_ANGLE_OPTIONS.find((c) => c.id === verificationCamera)?.en ?? 'Custom'}
+              {activeCameraOption
+                ? locale === 'en'
+                  ? activeCameraOption.labelEn
+                  : activeCameraOption.labelZh
+                : verificationCamera === 'cam04_game_still'
+                  ? isKamakura
+                    ? tx('海滨舞台', 'Stage Still')
+                    : tx('音游定格', 'Game Still')
+                  : 'Custom'}
             </span>
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
-            {CAMERA_ANGLE_OPTIONS.map((cam) => {
+            {cameraAngleOptions.map((cam) => {
               const active = verificationCamera === cam.id;
               return (
                 <button
@@ -408,11 +434,11 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
                   )}
                 >
                   <div className="min-w-0">
-                    <div className="text-[11px] font-medium leading-tight">
-                      {locale === 'en' ? cam.en : cam.label}
+                    <div className="text-[11px] font-medium leading-tight truncate">
+                      {locale === 'en' ? cam.labelEn : cam.labelZh}
                     </div>
-                    <div className="text-[9px] font-mono-num text-[#6E6E7A]">
-                      {locale === 'en' ? cam.label : cam.en}
+                    <div className="text-[9px] font-mono-num text-[#6E6E7A] truncate">
+                      {locale === 'en' ? cam.labelZh : cam.labelEn}
                     </div>
                   </div>
                   <span
@@ -433,11 +459,15 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.12em] text-[#7A7A88]">
           <span>{tx('CYMBAL ICON · 镲片音符样式', 'CYMBAL ICON STYLE')}</span>
           <span className="text-[#E9BA73]">
-            {hihatStyle === 'chibi_shohoku' ? 'CHIBI' : 'TACTICAL'}
+            {hihatStyle === 'chibi_kamakura'
+              ? 'KAMAKURA 6'
+              : hihatStyle === 'chibi_shohoku'
+                ? 'SHOHOKU 5'
+                : 'TACTICAL'}
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           {HIHAT_STYLE_OPTIONS.map((opt) => {
             const active = hihatStyle === opt.id;
             return (
@@ -515,7 +545,11 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         {/* Group 2: Shading & Texture (3 controls) */}
         <ControlGroup
           title="SHADING & TEXTURE"
-          subtitle={tx('赛璐璐色阶、木地板细节与手绘质感', 'Cel levels, surface detail & gouache wash')}
+          subtitle={
+            isKamakura
+              ? tx('赛璐璐色阶、海滨路面与手绘笔触', 'Cel levels, coastal road/stone detail & gouache wash')
+              : tx('赛璐璐色阶、木地板细节与手绘质感', 'Cel levels, surface detail & gouache wash')
+          }
           icon={<Layers className="h-3.5 w-3.5" />}
           open={openGroups.shading}
           onToggle={() => toggleGroup('shading')}
@@ -581,7 +615,11 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         {/* Group 3: Lighting (5 controls, Sunlight Direction uses Azimuth + Elevation -> unit [x,y,z]) */}
         <ControlGroup
           title="LIGHTING"
-          subtitle={tx('午后阳光方向、柔影与环境光遮蔽', 'Afternoon sun, soft shadows & subtle AO')}
+          subtitle={
+            isKamakura
+              ? tx('盛夏海岸日光方向、树影与环境光遮蔽', 'Summer coastal sun, dappled shadows & subtle AO')
+              : tx('午后阳光方向、柔影与环境光遮蔽', 'Afternoon sun, soft shadows & subtle AO')
+          }
           icon={<Sun className="h-3.5 w-3.5" />}
           open={openGroups.lighting}
           onToggle={() => toggleGroup('lighting')}
@@ -674,7 +712,11 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         {/* Group 4: Color & Film (3 controls) */}
         <ControlGroup
           title="COLOR & FILM"
-          subtitle={tx('暖金午后色温、饱和度与 35mm 胶片颗粒', 'Afternoon warmth, saturation & 35mm grain')}
+          subtitle={
+            isKamakura
+              ? tx('盛夏海滨色温、饱和度与 35mm 胶片颗粒', 'Coastal summer warmth, saturation & 35mm grain')
+              : tx('暖金午后色温、饱和度与 35mm 胶片颗粒', 'Afternoon warmth, saturation & 35mm grain')
+          }
           icon={<Film className="h-3.5 w-3.5" />}
           open={openGroups.color}
           onToggle={() => toggleGroup('color')}

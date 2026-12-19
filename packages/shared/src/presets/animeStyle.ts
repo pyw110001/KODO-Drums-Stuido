@@ -70,6 +70,29 @@ export const DEFAULT_ANIME_STYLE: AnimeStyleConfig = {
   filmGrain: 0.032,
 };
 
+/**
+ * 90s coastal summer anime daylight preset for Slam Dunk Kamakura Crossing (镰仓高校前):
+ * crisp high summer sun casting dappled tree shadows across the sloped asphalt,
+ * cerulean sky & turquoise Shonan sea, clean architectural ink, and vibrant yet natural gouache warmth.
+ */
+export const KAMAKURA_ANIME_STYLE: AnimeStyleConfig = {
+  renderMode: 'anime',
+  outlineStrength: 0.95,
+  outlineWidth: 1.25,
+  internalEdgeStrength: 0.82,
+  toonShadingLevels: 4,
+  ambientLightIntensity: 1.12,
+  sunlightIntensity: 2.25,
+  sunlightDirection: [0.261, 0.6826, -0.6826],
+  shadowSoftness: 0.38,
+  ambientOcclusionStrength: 0.48,
+  textureDetail: 0.78,
+  painterlyTextureStrength: 0.54,
+  colorWarmth: 0.08,
+  saturation: 1.12,
+  filmGrain: 0.024,
+};
+
 export const ANIME_STYLE_RANGES: Record<AnimeStyleNumericKey, AnimeStyleControlRange> = {
   outlineStrength: { min: 0, max: 2, step: 0.05, defaultValue: DEFAULT_ANIME_STYLE.outlineStrength },
   outlineWidth: { min: 0.5, max: 3.0, step: 0.05, defaultValue: DEFAULT_ANIME_STYLE.outlineWidth },
@@ -98,23 +121,40 @@ function stripUndefined<T extends object>(source?: Partial<T> | null): Partial<T
 }
 
 /**
+ * Returns the default AnimeStyleConfig for a given theme/scene (so UI reset buttons
+ * restore Kamakura's coastal daylight defaults on Kamakura scenes and Shohoku defaults on gym scenes).
+ */
+export function getDefaultAnimeStyleForTheme(theme?: ThemePackageJSON | null): AnimeStyleConfig {
+  const isKamakura =
+    theme?.scene3d?.sceneId === 'kamakura_crossing' ||
+    theme?.id === 'slam-dunk-kamakura' ||
+    Boolean(theme?.scene3d?.arenaModelUrl?.toLowerCase().includes('kamakura'));
+  const base = isKamakura ? KAMAKURA_ANIME_STYLE : DEFAULT_ANIME_STYLE;
+  return {
+    ...base,
+    sunlightDirection: [base.sunlightDirection[0], base.sunlightDirection[1], base.sunlightDirection[2]],
+  };
+}
+
+/**
  * Resolves a complete AnimeStyleConfig.
- * Priority: override -> theme.scene3d.animeStyle -> DEFAULT_ANIME_STYLE.
+ * Priority: override -> theme.scene3d.animeStyle -> scene-appropriate default (KAMAKURA_ANIME_STYLE or DEFAULT_ANIME_STYLE).
  */
 export function getResolvedAnimeStyle(
   theme?: ThemePackageJSON | null,
   override?: Partial<AnimeStyleConfig> | null
 ): AnimeStyleConfig {
+  const baseDefault = getDefaultAnimeStyleForTheme(theme);
   const fromTheme = stripUndefined(theme?.scene3d?.animeStyle);
   const fromOverride = stripUndefined(override);
 
   const rawDir =
     fromOverride.sunlightDirection ??
     fromTheme.sunlightDirection ??
-    DEFAULT_ANIME_STYLE.sunlightDirection;
+    baseDefault.sunlightDirection;
 
   return {
-    ...DEFAULT_ANIME_STYLE,
+    ...baseDefault,
     ...fromTheme,
     ...fromOverride,
     sunlightDirection: [rawDir[0], rawDir[1], rawDir[2]],

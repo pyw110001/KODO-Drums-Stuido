@@ -5,37 +5,53 @@
 # KODŌ Studio
 
 > **Web-Based 2.5D Anime 3D Drum Score Animation & Offline Rendering Studio (Bilingual ZH / EN)**  
-> Built with **Blender 5.1 + Three.js NPR + Remotion + React 19 + Fastify + Python (Demucs / Librosa)** to transform drum sheets or studio audio tracks into 16:9 1080p60 / 4K60 performance animations featuring a **1990s hand-painted anime 3D gymnasium**, **flowing golden silk Rhythm Flow notation**, and **animated Shohoku 5 chibi cymbal sprites**.
+> Built with **Blender 5.1 + Three.js NPR + Remotion + React 19 + Fastify + Python (Demucs / Librosa)** to transform drum sheets or studio audio tracks into 16:9 1080p60 / 4K60 performance animations featuring **hand-painted 1990s anime 3D environments**, **dynamic animated coastal crossings**, **flowing golden silk Rhythm Flow notation**, and **scene-aware chibi cymbal avatars**.
 
-![KODŌ Studio 2.5D Anime NPR & Shohoku Chibi Cymbals — Chorus](docs/images/rhythm_flow_chorus.jpg)
+![KODŌ Studio Kamakura Crossing — Enoden Train & Kamakura 6 Chibi Cymbals](docs/images/kamakura_chibi_verse.jpg)
 
 ---
 
 ## Key Features
 
-### 1. Real-Time 2.5D 90s Anime Gymnasium NPR Pipeline (Blender → Three.js)
-Preserves the complete 3D architectural Shohoku High School Gymnasium model and free 360° camera orbit while rendering with a nostalgic hand-painted 1990s cel-animation background aesthetic:
-- **Dual-Layer Flicker-Free Architectural Ink Linework (`AnimeLinework`)**: Combines 3D structural crease extraction (using a physical `1–4.5 mm` view-space pull-forward to eliminate X-ray wireframe bleed) with an environment-only Normal + Linear Depth contour pass (`1–2px` main contours, `0.5–1px` internal seams in warm slate-blue & umber ink) covering steel roof trusses, gusset plates, roof planks, window mullions, railings, hoops, and wall seams.
-- **Soft 3–5 Level Cel & Painterly Materials (`AnimeEnvMaterials`)**: Suppresses plastic/metallic specular sheen, applies smooth 3–5 level cel shading with cool blue-grey shadow tint vs warm afternoon sunlit bounce, world-space-locked gouache micro-variation, and radiant afternoon window daylight with soft diagonal mullion shadows.
-- **Foreground-Isolated 8-Stage Post-Processing (`AnimePostPipeline`)**: Applies ink contours, paper micro-grain, color grading, and frame-seeded film grain strictly to the 3D environment layer so rhythm notes, chibi sprites, and HUD stay razor-sharp. Includes an instant **`Anime / Original` A/B toggle** and **14 real-time stylization sliders**.
+### 1. Dual Slam Dunk 2.5D Anime 3D Scenes & Live Crossing Animation
+Preserves full Blender-built architectural 3D models and free camera motion while rendering with a nostalgic 1990s hand-painted cel-animation background aesthetic:
+- **Shohoku High School Gymnasium (`shohoku_gym`)**: Detailed steel roof trusses, gusset plates, timber plank decking, radiant afternoon window daylight with diagonal mullion shadows, hanging hoops, and baked UV2 GI/AO lightmaps.
+- **Kamakura Kōkō-mae Coastal Crossing (`kamakura_crossing`)**:
+  - Unified 3D coastal crossing reconstructed from a 3-panel reference: sloped asphalt road & zebra crosswalk, cut-stone retaining wall with hydrangeas & overhanging dappled-shadow tree canopy, Japanese kawara-eave house, orange convex road mirror, yellow-black crossing masts, overhead catenary wires, sparkling Shonan sea, distant Enoshima Island with Sea Candle tower, and summer cumulus sky dome.
+  - **100% Deterministic Crossing Animation (`KamakuraCrossingAnimator`, 16s loop)**: Articulated **Enoden `356 + 305` two-car tram** gliding along the rails (with physical wheel roll & subtle suspension bob), **alternating `1.0 Hz` flashing red crossing lights** + glowing `←` direction arrow, **synchronized yellow-black barrier gates** (lower → hold → raise), custom GLSL **animated Shonan ocean sparkle shader**, breeze-swaying hydrangeas/foliage, and gentle cloud drift.
+  - **Scene-Aware 4-Camera Verification Switcher**: `Slope Wide / Crossing Center / Signal Closeup / Game Orbit` (Shohoku Gym keeps `Balcony / Courtside / Baseline / Game Orbit`).
 
-| Intro — Shohoku 5 Chibi Perfect Hit Star Burst | 2.5D Anime Gymnasium (Balcony Overview) |
+| Kamakura Dynamic Cycle (Gates → Train → Lights → Open) | Chorus — Haruko Perfect Hit & Shonan Sea |
 | :---: | :---: |
-| ![Intro Shohoku Chibi Perfect Hit](docs/images/rhythm_flow_solo.jpg) | ![2.5D Anime Gym Balcony](docs/images/gym_env_balcony.jpg) |
+| ![Kamakura Crossing Dynamic Motion Cycle](docs/images/kamakura_motion_cycle.jpg) | ![Kamakura Chorus Haruko Perfect Hit](docs/images/kamakura_chibi_chorus.jpg) |
 
-### 2. Rhythm Flow Staff & Shohoku 5 Chibi Cymbal System
-- **Unified Curved Spatial Mapping (`RhythmPathMapping`)**: Flowing silk ribbons, basketball notes, curved motion trails, chibi cymbal heads, and hit ripples share a single camera-local curve evaluator with strict musical timing invariance.
-- **Shohoku Starting 5 Chibi Sprites (`ChibiHihatLayer`)**: Clean alpha-cutout 5×3 expression atlas (Sakuragi, Rukawa, Akagi, Mitsui, Miyagi × Default / Hit / Perfect Hit) with zero rectangular card backing, silhouette-hugging warm golden contour, and Remotion frame-deterministic elastic bounce, expanding golden halos, and 4/5-point anime star bursts (switchable back to wireframe coach playbook cards at any time).
-- **Champagne-Gold Silk Ribbons & Rim-Lit Anime Basketballs**: Custom GLSL 4-layer silk ribbons and glossy anime orange leather basketballs with golden Fresnel rims (never washing out white under AgX), plus 3 switchable visual presets (`CLEAN`, `CINEMATIC`, `ENERGETIC`).
-- **Sporty Borderless Anime HUD**: Top-left tapered ribbon title & BPM/section pill, top-right live played-note counter, ultra-thin bottom progress bar, and 24-bar deterministic micro-spectrum.
+### 2. Real-Time 2.5D 90s Anime NPR Pipeline (Blender → Three.js)
+- **Dual-Layer Flicker-Free Architectural Ink Linework (`AnimeLinework`)**: Combines 3D structural crease extraction (physical `1–4.5 mm` view-space pull-forward to prevent X-ray bleed) with an environment-only Normal + Linear Depth contour pass (`1–2px` main contours, `0.5–1px` internal seams in warm slate-blue & umber ink), cleanly excluding alpha-cut foliage cards, ocean, and sky domes (`CV = 0.1187%` across moving frames).
+- **Soft 3–5 Level Cel & Painterly Materials (`AnimeEnvMaterials`)**: Suppresses plastic/metallic specular sheen, applies smooth 3–5 level cel shading with cool shadow tint vs warm sunlit bounce, world-space gouache micro-variation, and luminous AgX sky/window highlights.
+- **Foreground-Isolated 8-Stage Post-Processing (`AnimePostPipeline`)**: Applies ink contours, paper micro-grain, color grading, and frame-seeded film grain strictly to the 3D environment layer so notes, chibi sprites, and HUD stay razor-sharp. Includes an instant **`Anime / Original` A/B toggle** and **14 real-time stylization sliders**.
 
-### 3. Precision Audio Sync & Deterministic Remotion Rendering
-- **Frame-Deterministic Offline Rendering**: Driven purely by `useCurrentFrame()`, `interpolate()`, and seeded hashes—standalone random-seek frames match sequential video frames pixel-for-pixel (`SSIM = 1.000000`).
-- **Piecewise `WarpMarker` Alignment**: Ships with both a full-song 133-measure / 1,347-hit arrangement (18 transient-calibrated `WarpMarker` pins, `7.2 ms` std residual) and a 32-measure demo showcase.
-- **GPU Acceleration & Lossless Audio Muxing**: Renders `1080p60` / `4K60` H.264 video via `--gl=angle` and muxes original audio or built-in synthesized drum WAV tracks via FFmpeg.
+![Kamakura Crossing Original vs Anime A/B](docs/images/kamakura_env_ab.jpg)
 
-### 4. Dark-Obsidian Bilingual Web Studio (中 / EN) & Local Python Worker
-- **Web Studio (`apps/web`)**: One-click **`中 / EN` language switcher** in the top navigation bar (persisted in `localStorage`) covering Projects Hub, Import & Extraction Wizard, 16th-Note Score & WarpMarker Editor, 16:9 Stage with the **14-Parameter Anime Style Panel**, AI Theme Director, and SSE Render Queue.
+### 3. Rhythm Flow Staff & Scene-Aware Chibi Cymbal System
+- **Unified Curved Spatial Mapping (`RhythmPathMapping`)**: Flowing silk ribbons, basketball notes, curved trails, chibi cymbal heads, and hit ripples share a single camera-local curve evaluator with strict musical timing invariance.
+- **Scene-Aware Chibi Cymbal Avatars (`ChibiHihatLayer`)**: Clean alpha-cutout expression atlases with zero rectangular card backing, silhouette-hugging warm golden contours, and frame-deterministic elastic bounce, expanding golden halos, and 4/5-point star bursts (switchable between **Shohoku 5 / Kamakura 6 / Tactical Wireframe**):
+  - **Shohoku Gym default (`chibi_shohoku`, 3×5)**: Sakuragi, Rukawa, Akagi, Mitsui, Miyagi.
+  - **Kamakura Crossing default (`chibi_kamakura`, 3×6)**: Haruko, Sendoh, Shonan rival chibi, Maki, Hanagata, Fujima.
+- **Champagne-Gold Silk Ribbons & Rim-Lit Anime Basketballs**: 3 visual presets (`CLEAN`, `CINEMATIC`, `ENERGETIC`) paired with a borderless sporty anime HUD.
+
+| Shohoku Gym — Shohoku 5 Chibi Cymbals | 2.5D Anime Gymnasium (Balcony Overview) |
+| :---: | :---: |
+| ![Shohoku Chorus Chibi Cymbals](docs/images/rhythm_flow_chorus.jpg) | ![2.5D Anime Gym Balcony](docs/images/gym_env_balcony.jpg) |
+
+### 4. Precision Audio Sync & Deterministic Remotion Rendering
+- **Frame-Deterministic Offline Rendering**: Driven purely by `useCurrentFrame()` and seeded hashes—standalone random-seek frames match sequential video frames pixel-for-pixel (`SSIM = 1.000000`).
+- **Built-in Piecewise `WarpMarker` Full-Song Drum Charts** (no copyrighted audio committed):
+  - *Kirameku Toki ni Torawarete* (`捕捉闪耀的瞬间`) full 138-measure / **1,961-hit** / 13-section chart (`128 BPM`, 18 transient-locked `WarpMarker`s, `5.84 ms` median error).
+  - *Kimi ga Suki da to Sakebitai* (`好想大声说爱你`) full 133-measure / 1,347-hit chart (`7.2 ms` std residual) plus a 32-measure demo.
+- **GPU Acceleration & Lossless Audio Muxing**: Renders `1080p60` / `4K60` H.264 via `--gl=angle` and muxes user-provided audio or synthesized drum WAV tracks via FFmpeg.
+
+### 5. Dark-Obsidian Bilingual Web Studio (中 / EN) & Local Python Worker
+- **Web Studio (`apps/web`)**: One-click **`中 / EN` switcher** covering Projects Hub, Import & Extraction Wizard, 16th-Note Score & WarpMarker Editor, multi-scene 16:9 Stage with the **14-Parameter Anime Style Panel**, AI Theme Director, and SSE Render Queue.
 - **Python Audio Worker (`workers/audio-py`, Optional)**: Local Demucs v4 + Librosa 5-piece drum transcription and PDF/PNG sheet watermark preprocessing.
 
 ---
@@ -48,12 +64,12 @@ kodo-studio/
 │   ├── web/                      # Dark-obsidian bilingual Web Studio (Vite + React 19 + Tailwind v4 + GSAP)
 │   └── server/                   # Fastify API, SSE background render queue & FFmpeg audio muxing
 ├── packages/
-│   ├── shared/                   # Canonical score/theme schemas, AnimeStyleConfig, WarpMarkers & presets
-│   └── remotion-engine/          # Three.js 2.5D Anime NPR engine, Rhythm Flow, Chibi sprites & Remotion root
+│   ├── shared/                   # Canonical score/theme schemas, Scene3DId, AnimeStyleConfig & presets
+│   └── remotion-engine/          # Three.js NPR engine, Kamakura animator, scene-aware Chibi sprites & Remotion root
 ├── workers/
-│   ├── blender-assets/           # Blender 5.1 bpy gym modeling, painterly PBR textures & UV2 lightmap bake
+│   ├── blender-assets/           # Shohoku & Kamakura modeling, PBR textures, UV2 bakes & chibi atlas builder
 │   └── audio-py/                 # Optional Python audio drum extraction & sheet preprocessing worker
-├── docs/images/                  # 2.5D Anime NPR & gameplay showcase captures
+├── docs/images/                  # Showcase renders, motion cycle & A/B verification sheets
 └── start-kodo.ps1                # Windows one-click launch script
 ```
 
@@ -65,7 +81,7 @@ kodo-studio/
 - **Node.js** `>= 20` & **pnpm** `>= 10`
 - **FFmpeg** on system `PATH`
 - **GPU (Recommended)**: ANGLE / WebGL hardware acceleration for fast Remotion 3D rendering
-- **Blender 5.1 / 4.2** & **Python 3.10+** (optional, for rebuilding `.glb` assets or running local Demucs extraction)
+- **Blender 5.1 / 4.2** & **Python 3.10+** (optional, for rebuilding `.glb` assets, chibi atlases, or running local Demucs extraction)
 
 ```powershell
 # 1. Install dependencies
@@ -76,21 +92,21 @@ pnpm install
 # or run: pnpm dev
 
 # 3. Full monorepo typecheck & build
+pnpm -r typecheck
 pnpm build
 
 # 4. Render via Remotion CLI (1080p60 with GPU ANGLE)
-pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KodoDrumScore16x9 out.mp4 `
+# Shohoku Gymnasium
+pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KodoDrumScore16x9 shohoku_out.mp4 `
+  --gl=angle --codec=h264 --crf=18 --pixel-format=yuv420p --concurrency=4
+
+# Kamakura Crossing (moving Enoden train + flashing signals + gates + Kamakura 6 chibi)
+pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KamakuraCrossing16x9 kamakura_out.mp4 `
   --gl=angle --codec=h264 --crf=18 --pixel-format=yuv420p --concurrency=4
 ```
 
 ---
 
-## 2.5D Anime Gymnasium Showcase (Courtside — Environment Preview Mode)
-
-![2.5D Anime Gym Courtside](docs/images/gym_env_courtside.jpg)
-
----
-
 ## Notice
 
-This repository contains source code, procedural Blender 3D architecture scripts, texture generators, and drum score data structures only. It does **not** include copyrighted commercial audio recordings or full rendered video exports—import your own local audio inside Web Studio to render full tracks.
+This repository contains source code, procedural Blender 3D architecture scripts, texture generators, chibi sprite atlases, and drum score data structures only. It does **not** include copyrighted commercial audio recordings or full rendered video exports—import your own local audio inside Web Studio to render full tracks.

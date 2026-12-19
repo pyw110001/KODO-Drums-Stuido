@@ -1,9 +1,51 @@
-import type { Scene3DConfig, ThemePackageJSON } from '../types.js';
-import { DEFAULT_ANIME_STYLE, getResolvedAnimeStyle } from './animeStyle.js';
+import type {
+  Scene3DConfig,
+  Scene3DId,
+  ThemePackageJSON,
+  VerificationCameraOption,
+} from '../types.js';
+import { DEFAULT_ANIME_STYLE, KAMAKURA_ANIME_STYLE, getResolvedAnimeStyle } from './animeStyle.js';
 import { SLAM_DUNK_GOLDEN_FLOW } from './rhythmThemes.js';
+
+export const SCENE_CAMERA_OPTIONS: Record<Scene3DId, VerificationCameraOption[]> = {
+  shohoku_gym: [
+    { id: 'game_orbit', labelZh: '运镜模式', labelEn: 'Orbit' },
+    { id: 'cam01_balcony', labelZh: '二层看台', labelEn: 'Balcony' },
+    { id: 'cam02_courtside', labelZh: '场边平视', labelEn: 'Courtside' },
+    { id: 'cam03_baseline', labelZh: '篮下仰视', labelEn: 'Baseline' },
+  ],
+  kamakura_crossing: [
+    { id: 'game_orbit', labelZh: '演奏视角', labelEn: 'Game Orbit' },
+    { id: 'cam01_balcony', labelZh: '坡道全景', labelEn: 'Slope Wide' },
+    { id: 'cam02_courtside', labelZh: '道口正中', labelEn: 'Crossing Center' },
+    { id: 'cam03_baseline', labelZh: '信号灯特写', labelEn: 'Signal Closeup' },
+  ],
+};
+
+export function resolveScene3DId(
+  themeOrScene?: ThemePackageJSON | Scene3DConfig | null
+): Scene3DId {
+  if (!themeOrScene) return 'shohoku_gym';
+  const scene3d =
+    'scene3d' in themeOrScene
+      ? (themeOrScene as ThemePackageJSON).scene3d
+      : (themeOrScene as Scene3DConfig);
+  if (scene3d?.sceneId) return scene3d.sceneId;
+  const url = (scene3d?.arenaModelUrl || '').toLowerCase();
+  if (url.includes('kamakura')) return 'kamakura_crossing';
+  if ('id' in themeOrScene && (themeOrScene as ThemePackageJSON).id === 'slam-dunk-kamakura') {
+    return 'kamakura_crossing';
+  }
+  return 'shohoku_gym';
+}
+
+export function getVerificationCameraOptions(sceneId?: Scene3DId): VerificationCameraOption[] {
+  return SCENE_CAMERA_OPTIONS[sceneId ?? 'shohoku_gym'] ?? SCENE_CAMERA_OPTIONS.shohoku_gym;
+}
 
 export const DEFAULT_SCENE_3D: Scene3DConfig = {
   enabled: true,
+  sceneId: 'shohoku_gym',
   environmentPreviewMode: false,
   verificationCamera: 'game_orbit',
   lightmapUrl: '/models/shohoku_lightmap.png',
@@ -53,10 +95,19 @@ export const DEFAULT_SCENE_3D: Scene3DConfig = {
 
 export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   const resolvedAnimeStyle = getResolvedAnimeStyle(theme);
+  const resolvedSceneId = resolveScene3DId(theme);
+  const isShohoku = resolvedSceneId === 'shohoku_gym' && theme.id === 'slam-dunk-shohoku';
+  const isKamakura = resolvedSceneId === 'kamakura_crossing';
+  const defaultHihatStyle = isKamakura
+    ? 'chibi_kamakura'
+    : isShohoku
+      ? 'chibi_shohoku'
+      : 'tactical';
   if (!theme.scene3d) {
     return {
       ...DEFAULT_SCENE_3D,
-      hihatStyle: theme.id === 'slam-dunk-shohoku' ? 'chibi_shohoku' : 'tactical',
+      sceneId: resolvedSceneId,
+      hihatStyle: defaultHihatStyle,
       noteMaterial: {
         ...DEFAULT_SCENE_3D.noteMaterial,
         hitEmissiveColor: theme.palette.accentPrimary,
@@ -72,6 +123,8 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   return {
     ...DEFAULT_SCENE_3D,
     ...theme.scene3d,
+    sceneId: resolvedSceneId,
+    hihatStyle: theme.scene3d.hihatStyle ?? defaultHihatStyle,
     noteMaterial: {
       ...DEFAULT_SCENE_3D.noteMaterial,
       ...theme.scene3d.noteMaterial,
@@ -213,6 +266,178 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
           'M32 6 C42 18 52 26 52 38 A20 20 0 1 1 12 38 C12 26 22 18 32 6 Z',
         primaryColor: '#FB923C',
         glowColor: '#EF4444',
+        hitVfx: 'spark_burst',
+        hitScale: 1.35,
+        cameraImpulse: 0.55,
+        rotationSpeed: 180,
+      },
+    },
+    hud: {
+      fontFamily: 'Syne, Noto Sans SC, sans-serif',
+      badgeStyle: 'jersey_tag',
+      showSectionBanner: true,
+      showBpmMeter: true,
+    },
+  },
+  {
+    id: 'slam-dunk-kamakura',
+    name: '灌篮高手 · 镰仓高校前海滨道口 3D',
+    sourceIp: '灌篮高手 / SLAM DUNK',
+    description:
+      'Blender 精建 90s 盛夏手绘动漫风镰仓高校前海滨道口：江之电 356 列车穿梭、红灯交替闪烁、道口栏杆自动起落、湘南海面波光粼粼与江之岛远景，搭配湘北五人 Q 版音符与流金谱面。',
+    tags: ['镰仓高校前', '江之电 356', '湘南海景', '动态道口 3D'],
+    scene3d: {
+      ...DEFAULT_SCENE_3D,
+      sceneId: 'kamakura_crossing',
+      lightmapUrl: '/models/kamakura_lightmap.png',
+      lightmapIntensity: 1.05,
+      nprEdgeOpacity: 0.2,
+      toneMapping: 'agx',
+      arenaModelUrl: '/models/kamakura_crossing.glb',
+      arenaLabel: '镰仓高校前 · 湘南海滨电铁道口 (Blender GLB)',
+      noteStyle: 'basketball',
+      noteModelUrl: '/models/basketball_note.glb',
+      noteMaterial: {
+        restColor: '#F59E56',
+        restMetalness: 0.14,
+        restRoughness: 0.28,
+        hitEmissiveColor: '#FF5A36',
+        hitEmissiveIntensity: 2.45,
+        cymbalColor: '#F1F5F9',
+        cymbalHitColor: '#FFE58F',
+      },
+      scoreSurface: {
+        glassOpacity: 0.78,
+        glassRoughness: 0.36,
+        tintColor: '#0A1926',
+        staffLineColor: '#FFF7E8',
+        stemColor: '#E5EEF5',
+      },
+      camera3d: {
+        ...DEFAULT_SCENE_3D.camera3d,
+        preset: 'diagonal_read',
+        pitchDeg: 24,
+        yawDeg: -18,
+        distance: 7.8,
+        dofAperture: 0.35,
+        bloomStrength: 0.56,
+        arcGlowIntensity: 1.22,
+        gymExposure: 1.0,
+        orbitSpeed: 1.0,
+      },
+      rhythmTheme: {
+        ...SLAM_DUNK_GOLDEN_FLOW,
+        id: 'SLAM_DUNK_KAMAKURA_SUMMER',
+        primaryColor: '#FFF6DC',
+        accentColor: '#F2C166',
+        haloColor: '#FF9F43',
+        laneOpacity: 0.84,
+        ribbonOpacity: 0.28,
+        bloomIntensity: 0.5,
+      },
+      animeStyle: {
+        ...KAMAKURA_ANIME_STYLE,
+        sunlightDirection: [...KAMAKURA_ANIME_STYLE.sunlightDirection],
+      },
+      hihatStyle: 'chibi_kamakura',
+    },
+    palette: {
+      bgBase: '#0A1926',
+      bgGradientTop: '#155B96',
+      bgGradientBottom: '#166B7A',
+      railCore: '#F3DE8A',
+      railGlow: '#24B5C8',
+      staffInk: '#FFF9EC',
+      staffBackdrop: 'rgba(10, 25, 38, 0.68)',
+      playheadLaser: '#FFE066',
+      accentPrimary: '#E63946',
+      accentSecondary: '#24B5C8',
+    },
+    backdrop: {
+      type: 'shader_procedural',
+      scenePreset: 'kamakura_crossing',
+      colorGradeFilter: 'contrast(1.06) saturate(1.16)',
+      horizonGlowOpacity: 0.92,
+    },
+    rails: {
+      waveAmplitudePx: 28,
+      waveFrequency: 0.0082,
+      glowBlurPx: 18,
+      trailStyle: 'flame_ribbon',
+      tiltAngleDeg: -4.0,
+      lookAheadBeats: 8,
+      lookBehindBeats: 4.5,
+    },
+    camera: {
+      baseDriftIntensity: 0.6,
+      kickZoomPunch: 0.045,
+      crashShakePx: 12,
+      chorusIntensityMultiplier: 1.5,
+      speedLinesOnChorus: true,
+    },
+    particles: {
+      density: 1.15,
+      ambientStyle: 'starlight',
+    },
+    pieceMotifs: {
+      kick: {
+        label: '炽夏湘南篮球',
+        flyingSvgPath:
+          'M32 6 A26 26 0 1 0 32 58 A26 26 0 1 0 32 6 Z M6 32 H58 M32 6 V58 M14 13 C23 23 23 41 14 51 M50 13 C41 23 41 41 50 51',
+        primaryColor: '#FF5A36',
+        glowColor: '#FFB703',
+        hitVfx: 'shockwave_ring',
+        hitScale: 1.85,
+        cameraImpulse: 0.88,
+        rotationSpeed: 240,
+      },
+      snare: {
+        label: '盛夏碧浪星芒',
+        flyingSvgPath: 'M32 4 L39 24 L60 32 L39 40 L32 60 L25 40 L4 32 L25 24 Z',
+        primaryColor: '#FFF9EC',
+        glowColor: '#24B5C8',
+        hitVfx: 'spark_burst',
+        hitScale: 1.45,
+        cameraImpulse: 0.45,
+        rotationSpeed: 90,
+      },
+      hihat: {
+        label: '江之电青羽光刃',
+        flyingSvgPath: 'M8 36 C20 20 38 14 58 18 C46 28 38 38 30 48 C24 41 16 38 8 36 Z',
+        primaryColor: '#F3DE8A',
+        glowColor: '#2C6E49',
+        hitVfx: 'slash_streak',
+        hitScale: 0.95,
+        cameraImpulse: 0.1,
+        rotationSpeed: 0,
+      },
+      crash: {
+        label: '道口红灯爆闪',
+        flyingSvgPath:
+          'M42 10 L47 24 L62 28 L48 35 L46 50 L36 39 L10 46 L28 30 L16 18 L34 23 Z',
+        primaryColor: '#E63946',
+        glowColor: '#FFB703',
+        hitVfx: 'ember_nova',
+        hitScale: 2.35,
+        cameraImpulse: 1.0,
+        rotationSpeed: 120,
+      },
+      ride: {
+        label: '湘南波光菱晶',
+        flyingSvgPath: 'M32 8 L54 32 L32 56 L10 32 Z M32 18 L44 32 L32 46 L20 32 Z',
+        primaryColor: '#38BDF8',
+        glowColor: '#FFF3B0',
+        hitVfx: 'flare_bloom',
+        hitScale: 1.15,
+        cameraImpulse: 0.2,
+        rotationSpeed: 60,
+      },
+      toms: {
+        label: '海风流光球链',
+        flyingSvgPath:
+          'M32 6 C42 18 52 26 52 38 A20 20 0 1 1 12 38 C12 26 22 18 32 6 Z',
+        primaryColor: '#24B5C8',
+        glowColor: '#FFB703',
         hitVfx: 'spark_burst',
         hitScale: 1.35,
         cameraImpulse: 0.55,

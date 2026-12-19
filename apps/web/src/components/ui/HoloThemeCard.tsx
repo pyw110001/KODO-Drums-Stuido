@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
-import { Check, Box, Sparkles } from 'lucide-react';
-import { getResolvedScene3D, type ThemePackageJSON } from '@kodo/shared';
+import { Check, Box, Sparkles, TrainFront } from 'lucide-react';
+import { getResolvedScene3D, resolveScene3DId, type ThemePackageJSON } from '@kodo/shared';
 import { cn } from '../../lib/cn';
 import { useI18n } from '../../lib/i18n';
 
@@ -69,6 +69,8 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   const accent = theme.palette.accentPrimary;
   const secondary = theme.palette.accentSecondary;
   const scene3d = getResolvedScene3D(theme);
+  const sceneId = resolveScene3DId(theme);
+  const isKamakura = sceneId === 'kamakura_crossing';
   const noteStyleLabel =
     scene3d.noteStyle === 'basketball'
       ? tx('PBR 3D 篮球符头', 'PBR 3D Basketball Note')
@@ -137,7 +139,14 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
         </p>
 
         {/* Unified 3D PBR Material & Arena Preview Strip */}
-        <div className="relative z-10 mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-black/50 px-3 py-2.5">
+        <div
+          className="relative z-10 mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] px-3 py-2.5"
+          style={{
+            background: isKamakura
+              ? `linear-gradient(135deg, ${theme.palette.bgGradientTop}40 0%, rgba(7,12,18,0.72) 55%, ${theme.palette.bgGradientBottom}36 100%)`
+              : 'rgba(0,0,0,0.5)',
+          }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="h-8 w-8 shrink-0 rounded-full ring-1 ring-white/20"
@@ -149,15 +158,40 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
             <div className="min-w-0">
               <div className="truncate text-[11px] font-medium text-[#F4F4F6]">{noteStyleLabel}</div>
               <div className="flex items-center gap-1 text-[10px] font-mono-num text-[#7A7A86] truncate">
-                <Box className="h-3 w-3 shrink-0" style={{ color: accent }} />
+                {isKamakura ? (
+                  <TrainFront className="h-3 w-3 shrink-0" style={{ color: secondary }} />
+                ) : (
+                  <Box className="h-3 w-3 shrink-0" style={{ color: accent }} />
+                )}
                 <span className="truncate">{scene3d.arenaLabel}</span>
               </div>
             </div>
           </div>
-          <span className="shrink-0 rounded-md border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[9px] font-mono-num uppercase tracking-wider text-[#B8B8C4]">
-            THREE.JS 3D
+          <span
+            className={cn(
+              'shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-mono-num uppercase tracking-wider',
+              isKamakura
+                ? 'border-[#24B5C8]/40 bg-[#24B5C8]/[0.14] text-[#9EEAF4]'
+                : 'border-white/[0.08] bg-white/[0.04] text-[#B8B8C4]'
+            )}
+          >
+            {isKamakura ? 'LIVE 3D' : 'THREE.JS 3D'}
           </span>
         </div>
+
+        {/* Tags strip */}
+        {theme.tags && theme.tags.length > 0 && (
+          <div className="relative z-10 mt-2.5 flex flex-wrap gap-1">
+            {theme.tags.slice(0, 4).map((tag) => (
+              <span
+                key={tag}
+                className="rounded-md border border-white/[0.07] bg-white/[0.025] px-1.5 py-0.5 text-[9.5px] text-[#9A9AA8]"
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Palette & camera preset footer */}
         <div className="relative z-10 mt-3 flex items-center justify-between">

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { Flip } from 'gsap/Flip';
 import { useGSAP } from '@gsap/react';
@@ -11,13 +11,14 @@ import {
 } from '@kodo/remotion-engine';
 import {
   applyRhythmPreset,
-  DEFAULT_ANIME_STYLE,
   getBeatsPerMeasure,
+  getDefaultAnimeStyleForTheme,
   getResolvedAnimeStyle,
   getResolvedRhythmTheme,
   getResolvedScene3D,
   getScoreDurationSec,
   globalBeatToTimeSec,
+  resolveScene3DId,
   type AnimeStyleConfig,
   type Camera3DPreset,
   type HiHatVisualStyle,
@@ -27,6 +28,7 @@ import {
   type RhythmThemeConfig,
   type RhythmVisualPreset,
   type Scene3DConfig,
+  type Scene3DId,
   type ThemePackageJSON,
   type ToneMappingMode,
   type VerificationCameraId,
@@ -68,8 +70,10 @@ gsap.registerPlugin(Flip, useGSAP);
 
 interface StudioPreviewViewProps {
   project: ProjectRecord;
+  projects?: ProjectRecord[];
   themes: ThemePackageJSON[];
   activeTheme: ThemePackageJSON;
+  onSwitchProject?: (project: ProjectRecord) => void;
   onSelectTheme: (theme: ThemePackageJSON) => void;
   onUpdateTheme: (theme: ThemePackageJSON) => void;
   onThemeGenerated: (theme: ThemePackageJSON, notice?: string) => void;
@@ -116,18 +120,28 @@ const NOTE_3D_STYLES: { id: Note3DStyle; labelZh: string; labelEn: string; subZh
   { id: 'cyber_core', labelZh: '赛博晶核', labelEn: 'Cyber Core', subZh: '高反光多面晶体', subEn: 'Faceted crystal' },
 ];
 
-const VERIFICATION_CAMERAS: {
+interface VerificationCameraCardItem {
   id: Exclude<VerificationCameraId, 'game_orbit'>;
   labelZh: string;
   labelEn: string;
   subZh: string;
   subEn: string;
-}[] = [
-  { id: 'cam01_balcony', labelZh: 'Cam 01 看台', labelEn: 'Cam 01 Balcony', subZh: '二层俯瞰', subEn: 'High overview' },
-  { id: 'cam02_courtside', labelZh: 'Cam 02 场边', labelEn: 'Cam 02 Courtside', subZh: '平视视角', subEn: 'Eye-level court' },
-  { id: 'cam03_baseline', labelZh: 'Cam 03 篮下', labelEn: 'Cam 03 Baseline', subZh: '底线仰视', subEn: 'Low hoop angle' },
-  { id: 'cam04_game_still', labelZh: 'Cam 04 音游', labelEn: 'Cam 04 Stage', subZh: '默认机位', subEn: 'Default stage' },
-];
+}
+
+const VERIFICATION_CAMERAS_BY_SCENE: Record<Scene3DId, VerificationCameraCardItem[]> = {
+  shohoku_gym: [
+    { id: 'cam01_balcony', labelZh: 'Cam 01 看台', labelEn: 'Cam 01 Balcony', subZh: '二层俯瞰', subEn: 'High overview' },
+    { id: 'cam02_courtside', labelZh: 'Cam 02 场边', labelEn: 'Cam 02 Courtside', subZh: '平视视角', subEn: 'Eye-level court' },
+    { id: 'cam03_baseline', labelZh: 'Cam 03 篮下', labelEn: 'Cam 03 Baseline', subZh: '底线仰视', subEn: 'Low hoop angle' },
+    { id: 'cam04_game_still', labelZh: 'Cam 04 音游', labelEn: 'Cam 04 Stage', subZh: '默认机位', subEn: 'Default stage' },
+  ],
+  kamakura_crossing: [
+    { id: 'cam01_balcony', labelZh: 'Cam 01 坡道全景', labelEn: 'Cam 01 Slope Wide', subZh: '镰仓坡道与海平线', subEn: 'Coastal slope wide' },
+    { id: 'cam02_courtside', labelZh: 'Cam 02 道口正中', labelEn: 'Cam 02 Crossing Center', subZh: '江之电与湘南海面', subEn: 'Enoden & Shonan sea' },
+    { id: 'cam03_baseline', labelZh: 'Cam 03 信号灯特写', labelEn: 'Cam 03 Signal Closeup', subZh: '红灯警报与列车', subEn: 'Signals & train' },
+    { id: 'cam04_game_still', labelZh: 'Cam 04 演奏视角', labelEn: 'Cam 04 Game Orbit', subZh: '海滨舞台定格', subEn: 'Coastal stage view' },
+  ],
+};
 
 const RHYTHM_PRESET_BUTTONS: {
   id: RhythmVisualPreset;
@@ -143,8 +157,10 @@ const RHYTHM_PRESET_BUTTONS: {
 
 export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   project,
+  projects,
   themes,
   activeTheme,
+  onSwitchProject,
   onSelectTheme,
   onUpdateTheme,
   onThemeGenerated,
@@ -165,9 +181,20 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
   // AI Theme Director state
   const [ipPrompt, setIpPrompt] = useState(project.animeOrGame || '');
-  const [moodPrompt, setMoodPrompt] = useState('Blender 动漫篮球馆，暗调磨砂乐谱与质感篮球光弧');
+  const [moodPrompt, setMoodPrompt] = useState(
+    resolveScene3DId(activeTheme) === 'kamakura_crossing'
+      ? 'Blender 镰仓高校前海滨道口，盛夏湘南海岸、江之电 356 与手绘动漫流光谱面'
+      : 'Blender 动漫篮球馆，暗调磨砂乐谱与质感篮球光弧'
+  );
   const [generatingTheme, setGeneratingTheme] = useState(false);
   const [uploadingGlb, setUploadingGlb] = useState(false);
+
+  // Sync local stage state smoothly when switching between projects (e.g. Shohoku <-> Kamakura)
+  useEffect(() => {
+    setPlaying(false);
+    setActiveSectionId(project.score.sections[0]?.id ?? '');
+    setIpPrompt(project.animeOrGame || '');
+  }, [project.id, project.animeOrGame, project.score.sections]);
 
   const { contextSafe } = useGSAP({ scope: scopeRef });
 
@@ -247,8 +274,18 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   };
 
   const scene3d = useMemo(() => getResolvedScene3D(activeTheme), [activeTheme]);
+  const sceneId = useMemo(() => resolveScene3DId(activeTheme), [activeTheme]);
+  const isKamakura = sceneId === 'kamakura_crossing';
+  const verificationCameras = useMemo(
+    () => VERIFICATION_CAMERAS_BY_SCENE[sceneId] ?? VERIFICATION_CAMERAS_BY_SCENE.shohoku_gym,
+    [sceneId]
+  );
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(activeTheme), [activeTheme]);
   const animeStyle = useMemo(() => getResolvedAnimeStyle(activeTheme), [activeTheme]);
+  const defaultAnimeStyle = useMemo(
+    () => getDefaultAnimeStyleForTheme(activeTheme),
+    [activeTheme]
+  );
 
   const patchScene3D = (updater: (s: Scene3DConfig) => Scene3DConfig) => {
     patchTheme((t) => ({
@@ -272,12 +309,13 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   };
 
   const resetAnimeStyle = () => {
+    const presetDefault = getDefaultAnimeStyleForTheme(activeTheme);
     patchAnimeStyle(() => ({
-      ...DEFAULT_ANIME_STYLE,
+      ...presetDefault,
       sunlightDirection: [
-        DEFAULT_ANIME_STYLE.sunlightDirection[0],
-        DEFAULT_ANIME_STYLE.sunlightDirection[1],
-        DEFAULT_ANIME_STYLE.sunlightDirection[2],
+        presetDefault.sunlightDirection[0],
+        presetDefault.sunlightDirection[1],
+        presetDefault.sunlightDirection[2],
       ],
     }));
   };
@@ -333,10 +371,49 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="truncate font-display text-sm font-bold text-white">
-                  {locale === 'en' ? project.name : `《${project.name}》`}
-                </span>
-                <span className="hidden sm:inline-block rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-mono-num text-[#9A9AA8]">
+                {projects && projects.length > 1 && onSwitchProject ? (
+                  <div className="inline-flex items-center gap-1 rounded-xl border border-white/[0.09] bg-[#0B0B10] p-0.5">
+                    {projects.slice(0, 3).map((proj) => {
+                      const active = proj.id === project.id;
+                      return (
+                        <button
+                          key={proj.id}
+                          type="button"
+                          onClick={() => {
+                            if (!active) onSwitchProject(proj);
+                          }}
+                          className={cn(
+                            'inline-flex max-w-[175px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all cursor-pointer',
+                            active
+                              ? 'bg-white/[0.13] text-white shadow-sm'
+                              : 'text-[#8A8A96] hover:text-white'
+                          )}
+                          title={`${proj.name} · ${proj.score.meta.bpm} BPM`}
+                        >
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: proj.thumbnailAccent || '#FF4D29' }}
+                          />
+                          <span className="truncate">
+                            {locale === 'en' ? proj.name : `《${proj.name}》`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <span className="truncate font-display text-sm font-bold text-white">
+                    {locale === 'en' ? project.name : `《${project.name}》`}
+                  </span>
+                )}
+                <span
+                  className={cn(
+                    'hidden xl:inline-block rounded-md border px-2 py-0.5 text-[10px] font-mono-num',
+                    isKamakura
+                      ? 'border-[#24B5C8]/35 bg-[#24B5C8]/[0.1] text-[#9EEAF4]'
+                      : 'border-white/[0.08] bg-white/[0.03] text-[#9A9AA8]'
+                  )}
+                >
                   {activeTheme.name}
                 </span>
               </div>
@@ -344,6 +421,29 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Quick Environment Preview Toggle in Stage Bar */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(scene3d.environmentPreviewMode)}
+              onClick={() =>
+                patchScene3D((s) => ({
+                  ...s,
+                  environmentPreviewMode: !s.environmentPreviewMode,
+                }))
+              }
+              title={tx('切换纯场景环境预览（隐藏音符与 HUD）', 'Toggle Environment-Only Preview Mode')}
+              className={cn(
+                'flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[10px] font-mono-num transition-all cursor-pointer',
+                scene3d.environmentPreviewMode
+                  ? 'border-[#FF5A36]/50 bg-[#FF5A36]/[0.14] text-[#FFD3C7]'
+                  : 'border-white/[0.09] bg-[#0B0B10] text-[#8A8A96] hover:border-white/[0.2] hover:text-white'
+              )}
+            >
+              <Eye className="h-3 w-3" />
+              <span className="hidden sm:inline">{tx('纯环境', 'ENV ONLY')}</span>
+            </button>
+
             {/* Instant Stage-Bar A/B Toggle (Anime vs Original) */}
             <div
               role="radiogroup"
@@ -431,6 +531,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
           >
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
               <Player
+                key={project.id}
                 ref={playerRef}
                 component={DrumVideoComposition}
                 inputProps={inputProps}
@@ -457,13 +558,14 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
             <div className="h-5 w-[1px] bg-white/[0.1]" />
 
-            {/* Section quick jumps */}
-            <div className="flex items-center gap-1">
+            {/* Section quick jumps (horizontally scrollable for full 13-section songs) */}
+            <div className="flex max-w-[340px] items-center gap-1 overflow-x-auto pb-0.5 lg:max-w-[460px] xl:max-w-[560px]">
               {project.score.sections.map((sec) => (
                 <GlassDockItem
                   key={sec.id}
                   active={activeSectionId === sec.id}
                   onClick={() => jumpToSection(sec.id, sec.startMeasure)}
+                  className="shrink-0"
                 >
                   <span>{sec.label}</span>
                 </GlassDockItem>
@@ -543,31 +645,62 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               </SpecularButton>
             </section>
 
-            {/* Theme Selector Pills */}
+            {/* Theme / 3D Scene Selector Cards */}
             <section className="space-y-2">
-              <div className="text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
-                {tx('THEME PRESETS · 主题切换', 'THEME PRESETS')}
+              <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
+                <span>{tx('THEME & 3D SCENE · 主题与场景切换', 'THEME & 3D SCENE PRESETS')}</span>
+                <span className="text-[#747482]">{themes.length}</span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-1 gap-1.5">
                 {themes.map((t) => {
                   const selected = t.id === activeTheme.id;
+                  const tSceneId = resolveScene3DId(t);
+                  const tIsKamakura = tSceneId === 'kamakura_crossing';
+                  const tScene = getResolvedScene3D(t);
                   return (
                     <button
                       key={t.id}
                       type="button"
                       onClick={() => onSelectTheme(t)}
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-all cursor-pointer',
+                        'flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-all cursor-pointer',
                         selected
-                          ? 'border-white/35 bg-white/[0.11] text-white'
-                          : 'border-white/[0.08] bg-[#0C0C12] text-[#8A8A96] hover:text-white'
+                          ? tIsKamakura
+                            ? 'border-[#24B5C8]/55 bg-gradient-to-r from-[#155B96]/25 via-[#0F1B24] to-[#166B7A]/20 text-white shadow-[0_0_16px_rgba(36,181,200,0.16)]'
+                            : 'border-white/35 bg-white/[0.10] text-white'
+                          : 'border-white/[0.07] bg-[#0C0C12] text-[#9A9AA8] hover:border-white/[0.18] hover:text-white'
                       )}
                     >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="flex shrink-0 items-center -space-x-1">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full ring-1 ring-black/60"
+                            style={{ backgroundColor: t.palette.accentPrimary }}
+                          />
+                          <span
+                            className="h-2.5 w-2.5 rounded-full ring-1 ring-black/60"
+                            style={{ backgroundColor: t.palette.accentSecondary }}
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-[11px] font-medium leading-tight">
+                            {t.name}
+                          </div>
+                          <div className="mt-0.5 truncate text-[9px] text-[#747482]">
+                            {tScene.arenaLabel}
+                          </div>
+                        </div>
+                      </div>
                       <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: t.palette.accentPrimary }}
-                      />
-                      <span className="max-w-[140px] truncate">{t.name}</span>
+                        className={cn(
+                          'shrink-0 rounded-md border px-1.5 py-0.5 text-[8.5px] font-mono-num uppercase',
+                          tIsKamakura
+                            ? 'border-[#24B5C8]/40 bg-[#24B5C8]/[0.12] text-[#9EEAF4]'
+                            : 'border-white/[0.08] bg-white/[0.03] text-[#8A8A96]'
+                        )}
+                      >
+                        {tIsKamakura ? tx('海滨动态', 'LIVE') : '3D'}
+                      </span>
                     </button>
                   );
                 })}
@@ -577,9 +710,14 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             {/* Anime NPR Style & A/B Lookdev Panel */}
             <AnimeStylePanel
               animeStyle={animeStyle}
+              defaultAnimeStyle={defaultAnimeStyle}
+              sceneId={sceneId}
               environmentPreviewMode={Boolean(scene3d.environmentPreviewMode)}
               verificationCamera={scene3d.verificationCamera ?? 'game_orbit'}
-              hihatStyle={scene3d.hihatStyle ?? 'chibi_shohoku'}
+              hihatStyle={
+                scene3d.hihatStyle ??
+                (sceneId === 'kamakura_crossing' ? 'chibi_kamakura' : 'chibi_shohoku')
+              }
               onChangeAnimeStyle={patchAnimeStyle}
               onResetAnimeStyle={resetAnimeStyle}
               onToggleEnvironmentPreview={(next) =>
@@ -792,7 +930,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     {tx('纯环境验收模式 (隐藏乐谱/UI)', 'Environment-Only QA Mode')}
                   </div>
                   <div className="mt-0.5 text-[9px] text-[#747482]">
-                    {tx('隐藏节奏谱面、音符特效与 HUD，无景深模糊直出纯球馆', 'Hide staff, notes & HUD for clean 3D gym inspection')}
+                    {isKamakura
+                      ? tx('隐藏节奏谱面、音符特效与 HUD，无景深模糊直出镰仓海滨道口', 'Hide staff, notes & HUD for clean Kamakura Crossing inspection')
+                      : tx('隐藏节奏谱面、音符特效与 HUD，无景深模糊直出纯球馆', 'Hide staff, notes & HUD for clean 3D gym inspection')}
                   </div>
                 </div>
                 <span
@@ -814,7 +954,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
               {/* 4-Camera Verification Switcher */}
               <div className="grid grid-cols-2 gap-1.5">
-                {VERIFICATION_CAMERAS.map((cam) => {
+                {verificationCameras.map((cam) => {
                   const active = scene3d.verificationCamera === cam.id;
                   return (
                     <button
@@ -1037,7 +1177,11 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               />
 
               <ElasticSlider
-                label={tx('3D 球馆采光曝光 (Gym Exposure)', 'Gym Exposure')}
+                label={
+                  isKamakura
+                    ? tx('3D 海滨采光曝光 (Scene Exposure)', 'Scene Exposure')
+                    : tx('3D 球馆采光曝光 (Gym Exposure)', 'Gym Exposure')
+                }
                 value={scene3d.camera3d.gymExposure}
                 min={0.25}
                 max={1.6}

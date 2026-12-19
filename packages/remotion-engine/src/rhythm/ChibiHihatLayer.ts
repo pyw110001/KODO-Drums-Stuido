@@ -10,21 +10,50 @@ import {
 import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/deterministic.js';
 
 /**
- * Shohoku Starting 5 Chibi Atlas Layout (`shohoku_chibi_atlas.png`, 1536×2560, 3 cols × 5 rows):
- *   Row 0: Sakuragi (樱木花道)
- *   Row 1: Rukawa   (流川枫)
- *   Row 2: Akagi    (赤木刚宪)
- *   Row 3: Mitsui   (三井寿)
- *   Row 4: Miyagi   (宫城良田)
+ * Scene-aware Chibi Hi-Hat Atlas Registry:
+ *
+ *  - `shohoku` (`shohoku_chibi_atlas.png`, 1536×2560, 3 cols × 5 rows):
+ *      Row 0: Sakuragi (樱木花道) | Row 1: Rukawa (流川枫) | Row 2: Akagi (赤木刚宪)
+ *      Row 3: Mitsui (三井寿)     | Row 4: Miyagi (宫城良田)
+ *
+ *  - `kamakura` (`kamakura_chibi_atlas.png`, 1536×3072, 3 cols × 6 rows):
+ *      Row 0: Haruko (赤木晴子)   | Row 1: Sendoh (仙道彰) | Row 2: Ryonan/Shonan Chibi
+ *      Row 3: Maki (牧绅一)       | Row 4: Hanagata (花形透) | Row 5: Fujima (藤真健司)
+ *
  *   Col 0: Default  |  Col 1: Hit  |  Col 2: Perfect Hit (with yellow star!)
  *
- * Head center anchor inside each 512×512 cell is (234, 256) so Col 2's star fits cleanly
- * with >= 37px transparent margin on all 4 sides and zero head-position jump across expressions.
+ * Head center anchor inside each 512×512 cell is (234, ~256–262) so Col 2's star fits
+ * cleanly with >= 30px transparent margin on all 4 sides and zero jump across expressions.
  */
-const ATLAS_COLS = 3;
-const ATLAS_ROWS = 5;
-const ATLAS_RELATIVE_PATH = 'sprites/shohoku_chibi_atlas.png';
-const CELL_HEAD_ANCHOR_X_NORM = 234 / 512;
+export type ChibiAtlasId = 'shohoku' | 'kamakura';
+
+interface ChibiAtlasSpec {
+  id: ChibiAtlasId;
+  cols: number;
+  rows: number;
+  relativePath: string;
+  headAnchorXNorm: number;
+  label: string;
+}
+
+const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
+  shohoku: {
+    id: 'shohoku',
+    cols: 3,
+    rows: 5,
+    relativePath: 'sprites/shohoku_chibi_atlas.png',
+    headAnchorXNorm: 234 / 512,
+    label: 'Shohoku 5',
+  },
+  kamakura: {
+    id: 'kamakura',
+    cols: 3,
+    rows: 6,
+    relativePath: 'sprites/kamakura_chibi_atlas.png',
+    headAnchorXNorm: 234 / 512,
+    label: 'Kamakura 6',
+  },
+};
 
 const MAX_CHIBI_POOL = 72;
 const MAX_HALO_POOL = 36;
@@ -351,10 +380,12 @@ export class ChibiHihatLayer {
   public readonly group = new THREE.Group();
 
   private quadGeo: THREE.PlaneGeometry;
-  private atlasTexture: THREE.Texture | null = null;
-  private atlasLoaded = false;
+  private atlasTextures = new Map<ChibiAtlasId, THREE.Texture>();
+  private atlasPromises = new Map<ChibiAtlasId, Promise<void>>();
+  private loadingAtlases = new Set<ChibiAtlasId>();
+  private failedAtlases = new Set<ChibiAtlasId>();
+  private delayHandles = new Map<ChibiAtlasId, number>();
   private disposed = false;
-  private delayHandle: number | null = null;
 
   private spritePool: ChibiSpriteSlot[] = [];
   private haloPool: ChibiHaloSlot[] = [];
@@ -386,7 +417,7 @@ export class ChibiHihatLayer {
   private tmpZAxis = new THREE.Vector3(0, 0, 1);
 
   constructor() {
-    this.group.name = 'ChibiHihatLayer_Shohoku5';
+    this.group.name = 'ChibiHihatLayer';
     this.quadGeo = new THREE.PlaneGeometry(1, 1);
 
     this.initSpritePool();
@@ -400,11 +431,14 @@ export class ChibiHihatLayer {
     this.starHdrAttr = starInit.hdrAttr;
     this.group.add(this.starMesh);
 
-    this.loadAtlasTexture();
+    // Preload both chibi atlases immediately so Remotion & instant scene swaps never miss a frame
+    void this.preloadAtlas('shohoku');
+    void this.preloadAtlas('kamakura');
   }
 
   private initSpritePool(): void {
-    const cellSize = new THREE.Vector2(1 / ATLAS_COLS, 1 / ATLAS_ROWS);
+    const defaultSpec = CHIBI_ATLAS_SPECS.shohoku;
+    const cellSize = new THREE.Vector2(1 / defaultSpec.cols, 1 / defaultSpec.rows);
 
     for (let i = 0; i < MAX_CHIBI_POOL; i++) {
       const material = new THREE.ShaderMaterial({
@@ -412,7 +446,7 @@ export class ChibiHihatLayer {
         fragmentShader: CHIBI_SPRITE_FRAG,
         uniforms: {
           uAtlas: { value: null },
-          uCellMin: { value: new THREE.Vector2(0, 1 - 1 / ATLAS_ROWS) },
+          uCellMin: { value: new THREE.Vector2(0, 1 - 1 / defaultSpec.rows) },
           uCellSize: { value: cellSize.clone() },
           uRimInnerColor: { value: this.rimInnerColor.clone() },
           uRimOuterColor: { value: this.rimOuterColor.clone() },
@@ -502,80 +536,96 @@ export class ChibiHihatLayer {
     return { mesh, material, alphaAttr, kindAttr, hdrAttr };
   }
 
-  private releaseDelayHandle(): void {
-    if (this.delayHandle !== null) {
-      const h = this.delayHandle;
-      this.delayHandle = null;
+  private releaseDelayHandle(atlasId: ChibiAtlasId): void {
+    const handle = this.delayHandles.get(atlasId);
+    if (handle !== undefined) {
+      this.delayHandles.delete(atlasId);
       try {
-        continueRender(h);
+        continueRender(handle);
       } catch {
         // Ignore if already continued or outside Remotion runtime
       }
     }
   }
 
-  private loadAtlasTexture(): void {
-    if (typeof window === 'undefined') return;
+  public preloadAtlas(atlasId: ChibiAtlasId): Promise<void> {
+    if (typeof window === 'undefined' || this.disposed) return Promise.resolve();
+    if (this.atlasTextures.has(atlasId) || this.failedAtlases.has(atlasId)) {
+      return Promise.resolve();
+    }
+    const inflight = this.atlasPromises.get(atlasId);
+    if (inflight) return inflight;
 
-    // Guarantee Remotion CLI/Player waits for shohoku_chibi_atlas.png before frame capture
+    const spec = CHIBI_ATLAS_SPECS[atlasId];
+    this.loadingAtlases.add(atlasId);
+
+    // Guarantee Remotion CLI/Player waits for the chibi atlas before frame capture
     try {
-      this.delayHandle = delayRender('Loading Shohoku 5 chibi hi-hat sprite atlas', {
+      const handle = delayRender(`Loading ${spec.label} chibi hi-hat sprite atlas`, {
         timeoutInMilliseconds: 15000,
       });
+      this.delayHandles.set(atlasId, handle);
     } catch {
-      this.delayHandle = null;
+      // Outside Remotion render runtime
     }
 
-    const loader = new THREE.TextureLoader();
-    const primaryUrl = resolveSpriteAssetUrl(`/${ATLAS_RELATIVE_PATH}`);
-    const fallbackUrl = `/${ATLAS_RELATIVE_PATH}`;
+    const promise = new Promise<void>((resolve) => {
+      const loader = new THREE.TextureLoader();
+      const primaryUrl = resolveSpriteAssetUrl(`/${spec.relativePath}`);
+      const fallbackUrl = `/${spec.relativePath}`;
 
-    const applyTexture = (tex: THREE.Texture) => {
-      if (this.disposed) {
-        tex.dispose();
-        this.releaseDelayHandle();
-        return;
-      }
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.wrapS = THREE.ClampToEdgeWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = 4;
-      tex.generateMipmaps = true;
-      tex.needsUpdate = true;
+      const finish = () => {
+        this.loadingAtlases.delete(atlasId);
+        this.releaseDelayHandle(atlasId);
+        resolve();
+      };
 
-      if (this.atlasTexture) {
-        this.atlasTexture.dispose();
-      }
-      this.atlasTexture = tex;
-      this.atlasLoaded = true;
-
-      for (let i = 0; i < this.spritePool.length; i++) {
-        this.spritePool[i].material.uniforms.uAtlas.value = tex;
-      }
-      this.releaseDelayHandle();
-    };
-
-    loader.load(
-      primaryUrl,
-      applyTexture,
-      undefined,
-      () => {
-        if (this.disposed || primaryUrl === fallbackUrl) {
-          this.releaseDelayHandle();
+      const applyTexture = (tex: THREE.Texture) => {
+        if (this.disposed) {
+          tex.dispose();
+          finish();
           return;
         }
-        loader.load(
-          fallbackUrl,
-          applyTexture,
-          undefined,
-          () => {
-            this.releaseDelayHandle();
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.anisotropy = 4;
+        tex.generateMipmaps = true;
+        tex.needsUpdate = true;
+
+        const prev = this.atlasTextures.get(atlasId);
+        if (prev) prev.dispose();
+        this.atlasTextures.set(atlasId, tex);
+        finish();
+      };
+
+      const handleFailure = () => {
+        this.failedAtlases.add(atlasId);
+        finish();
+      };
+
+      loader.load(
+        primaryUrl,
+        applyTexture,
+        undefined,
+        () => {
+          if (this.disposed || primaryUrl === fallbackUrl) {
+            handleFailure();
+            return;
           }
-        );
-      }
-    );
+          loader.load(fallbackUrl, applyTexture, undefined, handleFailure);
+        }
+      );
+    });
+
+    this.atlasPromises.set(atlasId, promise);
+    return promise;
+  }
+
+  private ensureAtlasLoaded(atlasId: ChibiAtlasId): void {
+    void this.preloadAtlas(atlasId);
   }
 
   private ensureHihatOrdinals(timedHits: TimedDrumHit[]): void {
@@ -607,12 +657,19 @@ export class ChibiHihatLayer {
     timedHits: TimedDrumHit[],
     currentBeat: number,
     currentTimeSec: number,
-    theme: RhythmThemeConfig
+    theme: RhythmThemeConfig,
+    atlasId: ChibiAtlasId = 'shohoku'
   ): void {
-    if (!this.atlasLoaded || !this.atlasTexture) {
+    this.ensureAtlasLoaded(atlasId);
+    const atlasTexture = this.atlasTextures.get(atlasId);
+    if (!atlasTexture) {
       this.hideAll();
       return;
     }
+
+    const spec = CHIBI_ATLAS_SPECS[atlasId];
+    const cellW = 1 / spec.cols;
+    const cellH = 1 / spec.rows;
 
     this.ensureHihatOrdinals(timedHits);
 
@@ -644,9 +701,9 @@ export class ChibiHihatLayer {
       const visibility = sample.alphaFade * stateInfo.releaseFade;
       if (visibility < 0.01) continue;
 
-      // Deterministic Shohoku Starting 5 assignment: Sakuragi -> Rukawa -> Akagi -> Mitsui -> Miyagi
+      // Deterministic chibi cast rotation across the active atlas rows
       const hihatOrd = this.hihatOrdinalMap.get(hit.id) ?? i;
-      const characterRow = hihatOrd % ATLAS_ROWS;
+      const characterRow = hihatOrd % spec.rows;
 
       // Deterministic 3-expression switching purely from dt & musical attributes
       const isTriggered = dt >= TRIGGER_ONSET_SEC;
@@ -702,7 +759,7 @@ export class ChibiHihatLayer {
       const headCenterZ = sample.position.z + sample.normal.z * 0.028 + 0.032;
 
       // Compensate slight leftward head anchor in cell so the chibi face sits dead-center on the lane point
-      const anchorShiftX = (0.5 - CELL_HEAD_ANCHOR_X_NORM) * baseQuadSize * scaleX;
+      const anchorShiftX = (0.5 - spec.headAnchorXNorm) * baseQuadSize * scaleX;
 
       // 1. Place Chibi Sprite Billboard
       if (spriteIdx < MAX_CHIBI_POOL) {
@@ -716,10 +773,12 @@ export class ChibiHihatLayer {
         slot.mesh.quaternion.setFromAxisAngle(this.tmpZAxis, tiltRad);
         slot.mesh.scale.set(baseQuadSize * scaleX, baseQuadSize * scaleY, 1);
 
-        const uMin = expressionCol / ATLAS_COLS;
-        const vMin = 1.0 - (characterRow + 1) / ATLAS_ROWS;
+        const uMin = expressionCol * cellW;
+        const vMin = 1.0 - (characterRow + 1) * cellH;
         const u = slot.material.uniforms;
+        u.uAtlas.value = atlasTexture;
         (u.uCellMin.value as THREE.Vector2).set(uMin, vMin);
+        (u.uCellSize.value as THREE.Vector2).set(cellW, cellH);
         (u.uRimOuterColor.value as THREE.Color).copy(this.rimOuterColor);
         u.uTriggerGlow.value = stateInfo.triggerGlow;
         u.uApproachT.value = stateInfo.approachT;
@@ -818,12 +877,17 @@ export class ChibiHihatLayer {
 
   public dispose(): void {
     this.disposed = true;
-    this.releaseDelayHandle();
-    this.quadGeo.dispose();
-    if (this.atlasTexture) {
-      this.atlasTexture.dispose();
-      this.atlasTexture = null;
+    for (const id of Array.from(this.delayHandles.keys())) {
+      this.releaseDelayHandle(id);
     }
+    this.quadGeo.dispose();
+    for (const tex of this.atlasTextures.values()) {
+      tex.dispose();
+    }
+    this.atlasTextures.clear();
+    this.atlasPromises.clear();
+    this.loadingAtlases.clear();
+    this.failedAtlases.clear();
     for (const slot of this.spritePool) {
       slot.material.dispose();
     }

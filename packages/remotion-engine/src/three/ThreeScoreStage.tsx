@@ -59,6 +59,7 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
   const [assetsReady, setAssetsReady] = useState(false);
 
   const scene3d = getResolvedScene3D(theme);
+  const sceneId = scene3d.sceneId;
   const arenaUrl = scene3d.arenaModelUrl;
   const lightmapUrl = scene3d.lightmapUrl;
   const noteModelUrl = scene3d.noteStyle === 'basketball' ? scene3d.noteModelUrl : undefined;
@@ -85,7 +86,7 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
     });
 
     engine
-      .ensureAssetsLoaded(arenaUrl, noteModelUrl, resolveModelAssetUrl, lightmapUrl)
+      .ensureAssetsLoaded(arenaUrl, noteModelUrl, resolveModelAssetUrl, lightmapUrl, sceneId)
       .then(() => {
         if (!cancelled) {
           setAssetsReady(true);

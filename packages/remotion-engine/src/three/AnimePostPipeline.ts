@@ -3,7 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { Pass, FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import type { AnimeStyleConfig } from '@kodo/shared';
+import type { AnimeStyleConfig, Scene3DId } from '@kodo/shared';
 import { createEnvNormalDepthMaterial } from './AnimeLinework.js';
 
 // ---------------------------------------------------------------------------
@@ -43,6 +43,8 @@ uniform float uSaturation;
 uniform float uFilmGrain;
 uniform float uFrame;
 uniform float uClampForBloom;
+uniform vec3 uHalationTint;
+uniform float uOutdoorScene;
 
 varying vec2 vUv;
 
@@ -131,13 +133,14 @@ void main() {
   float dn4 = 1.0 - dot(nC, unpackNormal(niD.rgb));
   float normalMetric = max(max(dn1, dn2), max(dn3, dn4));
 
-  // Suppress false normal edges on exterior sky backdrop
+  // Suppress false normal edges on exterior sky backdrop (and fade outlines on distant horizon islands in outdoor scenes)
   float notSky = 1.0 - smoothstep(0.92, 0.99, dC);
-  float normalEdge = smoothstep(0.18, 0.56, normalMetric) * notSky;
+  float outdoorFarFade = mix(1.0, 1.0 - smoothstep(45.0, 95.0, viewDist), uOutdoorScene);
+  float normalEdge = smoothstep(0.18, 0.56, normalMetric) * notSky * outdoorFarFade;
 
   // Smooth distance attenuation prevents distant railings/trusses from flickering during 360° orbit
-  float distAttenOuter = mix(1.0, 0.48, smoothstep(10.0, 34.0, viewDist));
-  float distAttenInner = mix(1.0, 0.34, smoothstep(8.0, 28.0, viewDist));
+  float distAttenOuter = mix(1.0, 0.48, smoothstep(10.0, 34.0, viewDist)) * outdoorFarFade;
+  float distAttenInner = mix(1.0, 0.34, smoothstep(8.0, 28.0, viewDist)) * outdoorFarFade;
 
   float outerInk = depthEdge * clamp(uOutlineStrength, 0.0, 2.0) * 0.68 * distAttenOuter;
   float innerInk = normalEdge * clamp(uInternalEdgeStrength, 0.0, 2.0) * 0.48 * distAttenInner;
@@ -181,8 +184,8 @@ void main() {
     max(vec3(0.0), texture2D(tEnvColor, vUv - hD2).rgb - vec3(1.5))
   ) * 0.1667;
 
-  // Soft warm golden afternoon halation spilling gently across window frames & upper walls
-  color += (nearBright * 0.075 + wideBright * 0.055) * vec3(1.06, 0.98, 0.84);
+  // Soft halation spilling gently from bright afternoon windows (gym) or HDR red crossing lights / ocean glints (coastal)
+  color += (nearBright * 0.075 + wideBright * 0.055) * uHalationTint;
 
   // Ultra-subtle cold-press animation background paper tooth in midtones
   if (uPainterlyStrength > 0.001) {
@@ -267,6 +270,8 @@ class AnimeEnvCompositePass extends Pass {
         uFilmGrain: { value: 0.032 },
         uFrame: { value: 0 },
         uClampForBloom: { value: 0.0 },
+        uHalationTint: { value: new THREE.Vector3(1.06, 0.98, 0.84) },
+        uOutdoorScene: { value: 0.0 },
       },
       depthTest: false,
       depthWrite: false,
@@ -283,8 +288,10 @@ class AnimeEnvCompositePass extends Pass {
     cameraFar: number,
     rtWidth: number,
     rtHeight: number,
-    clampForBloom: boolean
+    clampForBloom: boolean,
+    sceneId: Scene3DId = 'shohoku_gym'
   ): void {
+    const isOutdoor = sceneId === 'kamakura_crossing';
     const u = this.material.uniforms;
     u.tEnvColor.value = envColorTex;
     u.tNormalDepth.value = normalDepthTex;
@@ -299,6 +306,12 @@ class AnimeEnvCompositePass extends Pass {
     u.uFilmGrain.value = style.filmGrain;
     u.uFrame.value = frame;
     u.uClampForBloom.value = clampForBloom ? 1.0 : 0.0;
+    (u.uHalationTint.value as THREE.Vector3).set(
+      isOutdoor ? 1.02 : 1.06,
+      isOutdoor ? 1.0 : 0.98,
+      isOutdoor ? 0.98 : 0.84
+    );
+    u.uOutdoorScene.value = isOutdoor ? 1.0 : 0.0;
   }
 
   override render(
@@ -376,6 +389,7 @@ export interface AnimePipelineRenderArgs {
   frame: number;
   isEnvPreview: boolean;
   bloomStrength: number;
+  sceneId?: Scene3DId;
 }
 
 /**
@@ -500,6 +514,7 @@ export class AnimePostPipeline {
       frame,
       isEnvPreview,
       bloomStrength,
+      sceneId = 'shohoku_gym',
     } = args;
 
     const prevScoreVisible = scoreRig.visible;
@@ -572,7 +587,8 @@ export class AnimePostPipeline {
       camera.far,
       this.rtWidth,
       this.rtHeight,
-      useBloom
+      useBloom,
+      sceneId
     );
 
     this.fgOverlayPass.enabled = !isEnvPreview;

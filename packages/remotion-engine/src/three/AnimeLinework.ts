@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AnimeStyleConfig } from '@kodo/shared';
+import type { AnimeStyleConfig, Scene3DId } from '@kodo/shared';
 
 interface EdgeMeshProfile {
   thresholdDeg: number;
@@ -14,8 +14,136 @@ interface EdgeMeshProfile {
 const STEEL_INK = '#35414D'; // Cool warm-slate ink for steel trusses, railings, hoops & teal surfaces
 const WOOD_INK = '#463A31';  // Warm brown-grey ink for wood, cream walls, stage & warm props
 const MIXED_INK = '#3E4042'; // Balanced architectural ink for window mullions & doors
+const COASTAL_SLATE_INK = '#2E3E4E'; // Crisp coastal slate-blue ink for train, poles, crossbucks & railings
+const COASTAL_WARM_INK = '#403832';  // Warm charcoal-brown ink for stone wall, house eaves & timber
 
-function classifyEdgeProfile(meshName: string): EdgeMeshProfile | null {
+function classifyKamakuraEdgeProfile(meshName: string): EdgeMeshProfile | null {
+  const lower = (meshName || '').toLowerCase();
+
+  // Exclude ocean, sky dome, thin catenary wires (avoid shimmer), foliage, distant Enoshima,
+  // glowing signal lenses, flat asphalt/ballast, and transparent glass panes
+  if (
+    lower.includes('ocean') ||
+    lower.includes('water') ||
+    lower.includes('sky') ||
+    lower.includes('catenary') ||
+    lower.includes('wire') ||
+    lower.includes('cable') ||
+    lower.includes('tree') ||
+    lower.includes('hydrangea') ||
+    lower.includes('shrub') ||
+    lower.includes('foliage') ||
+    lower.includes('leaf') ||
+    lower.includes('flower') ||
+    lower.includes('bush') ||
+    lower.includes('enoshima') ||
+    lower.includes('seacandle') ||
+    lower.includes('anim_signalred') ||
+    lower.includes('anim_signalarrow') ||
+    lower.includes('glass') ||
+    lower.includes('asphalt') ||
+    lower.includes('crosswalk') ||
+    lower.includes('ballast') ||
+    lower.includes('staticenv_road')
+  ) {
+    return null;
+  }
+
+  // Hero Enoden 356/305 train body, window frames, doors, pantograph & bogies
+  if (
+    lower.includes('enoden') ||
+    lower.includes('train') ||
+    lower.includes('pantograph') ||
+    lower.includes('bogie')
+  ) {
+    return {
+      thresholdDeg: 20,
+      inkColor: COASTAL_SLATE_INK,
+      weight: 0.82,
+      fadeStart: 10.0,
+      fadeEnd: 38.0,
+      farFade: 0.36,
+      isPrimaryStructure: true,
+    };
+  }
+
+  // Crossing crossbucks, signal poles, gate arms, gate housings, guardrails, convex mirror & signs
+  if (
+    lower.includes('crossbuck') ||
+    lower.includes('gatearm') ||
+    lower.includes('gatehousing') ||
+    lower.includes('signal') ||
+    lower.includes('guardrail') ||
+    lower.includes('wallfence') ||
+    lower.includes('fence') ||
+    lower.includes('mirror') ||
+    lower.includes('noparking') ||
+    lower.includes('utilitypole') ||
+    lower.includes('pole')
+  ) {
+    return {
+      thresholdDeg: 21,
+      inkColor: COASTAL_SLATE_INK,
+      weight: 0.78,
+      fadeStart: 8.5,
+      fadeEnd: 32.0,
+      farFade: 0.32,
+      isPrimaryStructure: true,
+    };
+  }
+
+  // Cut-stone retaining wall, coastal seawall, curbs & Japanese house eaves/roof
+  if (
+    lower.includes('retainingwall') ||
+    lower.includes('stonewall') ||
+    lower.includes('seawall') ||
+    lower.includes('house') ||
+    lower.includes('roof') ||
+    lower.includes('eave') ||
+    lower.includes('curb')
+  ) {
+    return {
+      thresholdDeg: 24,
+      inkColor: COASTAL_WARM_INK,
+      weight: 0.72,
+      fadeStart: 10.0,
+      fadeEnd: 36.0,
+      farFade: 0.34,
+      isPrimaryStructure: false,
+    };
+  }
+
+  // Steel rails & timber sleepers (subtle distance-attenuated ink to prevent moire)
+  if (lower.includes('rail') || lower.includes('sleeper') || lower.includes('plank')) {
+    return {
+      thresholdDeg: 26,
+      inkColor: COASTAL_WARM_INK,
+      weight: 0.54,
+      fadeStart: 7.0,
+      fadeEnd: 24.0,
+      farFade: 0.22,
+      isPrimaryStructure: false,
+    };
+  }
+
+  return {
+    thresholdDeg: 25,
+    inkColor: COASTAL_SLATE_INK,
+    weight: 0.62,
+    fadeStart: 8.5,
+    fadeEnd: 30.0,
+    farFade: 0.28,
+    isPrimaryStructure: false,
+  };
+}
+
+function classifyEdgeProfile(
+  meshName: string,
+  sceneId: Scene3DId = 'shohoku_gym'
+): EdgeMeshProfile | null {
+  if (sceneId === 'kamakura_crossing') {
+    return classifyKamakuraEdgeProfile(meshName);
+  }
   const lower = (meshName || '').toLowerCase();
 
   // Skip transparent glass, exterior sky, glowing bulbs, woven nets, floor decals,
@@ -205,7 +333,10 @@ export interface AnimeStructuralEdgeRig {
  * window mullions, hoop frames, doors, walls, stage & props) with material-matched
  * warm slate / brown-grey ink and smooth distance attenuation for shimmer-free 360° orbit.
  */
-export function buildAnimeStructuralEdgeRig(arenaScene: THREE.Object3D): AnimeStructuralEdgeRig {
+export function buildAnimeStructuralEdgeRig(
+  arenaScene: THREE.Object3D,
+  sceneId: Scene3DId = 'shohoku_gym'
+): AnimeStructuralEdgeRig {
   const edgeLines: THREE.LineSegments[] = [];
   const edgeGeos: THREE.BufferGeometry[] = [];
   const edgeMats: Array<{
@@ -224,7 +355,17 @@ export function buildAnimeStructuralEdgeRig(arenaScene: THREE.Object3D): AnimeSt
     const mesh = meshes[i];
     if (!mesh.geometry) continue;
 
-    const profile = classifyEdgeProfile(mesh.name || '');
+    // Never attach 3D EdgesGeometry wireframes to alpha-cutout / transparent foliage cards!
+    if (sceneId === 'kamakura_crossing' && mesh.material) {
+      const mList = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const isAlphaCard = mList.some((mt) => {
+        const std = mt as THREE.MeshStandardMaterial | undefined;
+        return Boolean(std && (std.alphaTest > 0 || std.alphaMap || std.transparent));
+      });
+      if (isAlphaCard) continue;
+    }
+
+    const profile = classifyEdgeProfile(mesh.name || '', sceneId);
     if (!profile) continue;
 
     const edgesGeo = new THREE.EdgesGeometry(mesh.geometry, profile.thresholdDeg);

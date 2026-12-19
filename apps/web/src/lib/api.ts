@@ -1,5 +1,8 @@
 import {
+  createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
+  getThemeById,
+  KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
   type AIProviderConfig,
   type DrumScoreJSON,
@@ -36,13 +39,28 @@ export const DEFAULT_AI_CONFIG: AIProviderConfig = {
   externalAudioApiKey: '',
 };
 
+export function createKiramekuShowcaseProject(): ProjectRecord {
+  const now = new Date().toISOString();
+  return {
+    id: KIRAMEKU_TOKI_PROJECT_ID,
+    name: '捕捉闪耀的瞬间 (煌めく瞬間に捕われて)',
+    animeOrGame: '灌篮高手 ED3 / SLAM DUNK',
+    themeId: 'slam-dunk-kamakura',
+    score: createKiramekuTokiFullScore(),
+    createdAt: now,
+    updatedAt: now,
+    sourceType: 'demo',
+    thumbnailAccent: '#0EA5E9',
+  };
+}
+
 export function createBuiltinDemoProject(): ProjectRecord {
   const now = new Date().toISOString();
   return {
     id: 'slam-dunk-demo',
     name: '好想大声说爱你',
     animeOrGame: '灌篮高手 / SLAM DUNK',
-    themeId: PRESET_THEMES[0].id,
+    themeId: 'slam-dunk-shohoku',
     score: createSlamDunkDemoScore(),
     createdAt: now,
     updatedAt: now,
@@ -51,9 +69,13 @@ export function createBuiltinDemoProject(): ProjectRecord {
   };
 }
 
+export function createBuiltinDemoProjects(): ProjectRecord[] {
+  return [createKiramekuShowcaseProject(), createBuiltinDemoProject()];
+}
+
 // Local fallback store when backend is offline
 const localState = {
-  projects: [createBuiltinDemoProject()] as ProjectRecord[],
+  projects: createBuiltinDemoProjects() as ProjectRecord[],
   themes: PRESET_THEMES.map((t) => structuredClone(t)) as ThemePackageJSON[],
   renders: [] as RenderJobRecord[],
   aiConfig: { ...DEFAULT_AI_CONFIG } as AIProviderConfig,
@@ -75,13 +97,27 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 function buildOfflineTheme(animeOrGame: string, moodPrompt: string): ThemePackageJSON {
-  const base = structuredClone(PRESET_THEMES[0]);
   const key = `${animeOrGame} ${moodPrompt}`.toLowerCase();
-  let accentPrimary = '#FF4D29';
-  let accentSecondary = '#FFB703';
-  let scenePreset: ThemePackageJSON['backdrop']['scenePreset'] = 'shohoku_sunset';
+  const isKamakura =
+    key.includes('镰仓') ||
+    key.includes('kamakura') ||
+    key.includes('湘南') ||
+    key.includes('江之电') ||
+    key.includes('enoden') ||
+    key.includes('海滨') ||
+    key.includes('道口');
+  const base = structuredClone(
+    isKamakura ? getThemeById('slam-dunk-kamakura') : PRESET_THEMES[0]
+  );
+  let accentPrimary = isKamakura ? '#E63946' : '#FF4D29';
+  let accentSecondary = isKamakura ? '#24B5C8' : '#FFB703';
+  let scenePreset: ThemePackageJSON['backdrop']['scenePreset'] = isKamakura
+    ? 'kamakura_crossing'
+    : 'shohoku_sunset';
   let trailStyle: ThemePackageJSON['rails']['trailStyle'] = 'flame_ribbon';
-  let ambientStyle: ThemePackageJSON['particles']['ambientStyle'] = 'embers';
+  let ambientStyle: ThemePackageJSON['particles']['ambientStyle'] = isKamakura
+    ? 'starlight'
+    : 'embers';
 
   if (key.includes('cyber') || key.includes('赛博') || key.includes('霓虹') || key.includes('miku') || key.includes('初音')) {
     accentPrimary = '#00F5D4';
@@ -154,7 +190,7 @@ export const kodoApi = {
       const data = await requestJson<ProjectRecord[] | { projects: ProjectRecord[] }>('/api/projects');
       const list = Array.isArray(data) ? data : data.projects;
       return {
-        projects: list.length > 0 ? list : [createBuiltinDemoProject()],
+        projects: list.length > 0 ? list : createBuiltinDemoProjects(),
         offline: false,
       };
     } catch {

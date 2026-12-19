@@ -161,6 +161,7 @@ export interface PieceMotifSpec {
 }
 
 export type Note3DStyle = 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
+export type Scene3DId = 'shohoku_gym' | 'kamakura_crossing';
 export type Camera3DPreset = 'diagonal_read' | 'macro_graze' | 'high_overview';
 export type VerificationCameraId =
   | 'game_orbit'
@@ -168,9 +169,15 @@ export type VerificationCameraId =
   | 'cam02_courtside'
   | 'cam03_baseline'
   | 'cam04_game_still';
+
+export interface VerificationCameraOption {
+  id: VerificationCameraId;
+  labelZh: string;
+  labelEn: string;
+}
 export type ToneMappingMode = 'agx' | 'aces';
 export type RhythmVisualPreset = 'CLEAN' | 'CINEMATIC' | 'ENERGETIC';
-export type HiHatVisualStyle = 'chibi_shohoku' | 'tactical';
+export type HiHatVisualStyle = 'chibi_shohoku' | 'chibi_kamakura' | 'tactical';
 
 /**
  * Centralized visual theme configuration for the 3D Rhythm Flow engine.
@@ -230,6 +237,8 @@ export interface RhythmThemeConfig {
 export interface Scene3DConfig {
   /** Whether to render with the Three.js 3D Cinema Engine (default true) */
   enabled: boolean;
+  /** Semantic 3D Blender scene identifier for scene-specific cameras, lighting, NPR & animators */
+  sceneId?: Scene3DId;
   /** Pure Environment Preview Mode: hides Rhythm Track, Gameplay Objects, VFX & AnimeHud for art QA */
   environmentPreviewMode?: boolean;
   /** Active camera mode ('game_orbit' = 360° game orbit; or 4 fixed QA benchmark cameras) */
@@ -319,7 +328,7 @@ export interface ThemePackageJSON {
   };
   backdrop: {
     type: 'parallax_layers' | 'video_loop' | 'shader_procedural';
-    scenePreset: 'shohoku_sunset' | 'hinokami_eclipse' | 'nightcity_grid' | 'custom';
+    scenePreset: 'shohoku_sunset' | 'kamakura_crossing' | 'hinokami_eclipse' | 'nightcity_grid' | 'custom';
     farLayerUrl?: string;
     midLayerUrl?: string;
     videoLoopUrl?: string;

@@ -10,13 +10,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
   type ProjectRecord,
   type RenderJobMode,
   type RenderJobRecord,
   type ThemePackageJSON,
 } from '@kodo/shared';
-import { createBuiltinDemoProject, kodoApi, type ServerHealth } from './lib/api';
+import { createBuiltinDemoProjects, kodoApi, type ServerHealth } from './lib/api';
 import { hexToRgbString } from './lib/cn';
 import { useI18n } from './lib/i18n';
 import { LineSidebar, PillNav, type LineSidebarItem, type PillNavOption } from './components/ui';
@@ -32,8 +33,8 @@ type StudioView = 'hub' | 'import' | 'editor' | 'studio';
 export const App: React.FC = () => {
   const { locale, setLocale, tx } = useI18n();
   const [view, setView] = useState<StudioView>('hub');
-  const [projects, setProjects] = useState<ProjectRecord[]>(() => [createBuiltinDemoProject()]);
-  const [activeProjectId, setActiveProjectId] = useState<string>('slam-dunk-demo');
+  const [projects, setProjects] = useState<ProjectRecord[]>(() => createBuiltinDemoProjects());
+  const [activeProjectId, setActiveProjectId] = useState<string>(KIRAMEKU_TOKI_PROJECT_ID);
   const [themes, setThemes] = useState<ThemePackageJSON[]>(() => PRESET_THEMES);
   const [renders, setRenders] = useState<RenderJobRecord[]>([]);
   const [health, setHealth] = useState<ServerHealth>({ ok: false, offline: true });
@@ -71,7 +72,13 @@ export const App: React.FC = () => {
         );
       }
       if (themeRes.themes.length > 0) {
-        setThemes(themeRes.themes);
+        const mergedThemes = [...themeRes.themes];
+        for (const preset of PRESET_THEMES) {
+          if (!mergedThemes.some((t) => t.id === preset.id)) {
+            mergedThemes.push(preset);
+          }
+        }
+        setThemes(mergedThemes);
       }
       setRenders(renderList);
     })();
@@ -134,6 +141,16 @@ export const App: React.FC = () => {
     setView(targetView);
   };
 
+  const handleSwitchProject = (project: ProjectRecord) => {
+    setActiveProjectId(project.id);
+    showToast(
+      tx(
+        `已切换工程：《${project.name}》`,
+        `Switched project: "${project.name}"`
+      )
+    );
+  };
+
   const handleUpdateProject = (updated: ProjectRecord) => {
     setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
   };
@@ -151,7 +168,7 @@ export const App: React.FC = () => {
       if (activeProjectId === id && next.length > 0) {
         setActiveProjectId(next[0].id);
       }
-      return next.length > 0 ? next : [createBuiltinDemoProject()];
+      return next.length > 0 ? next : createBuiltinDemoProjects();
     });
     showToast(tx('已删除工程', 'Project deleted'));
   };
@@ -388,8 +405,10 @@ export const App: React.FC = () => {
           {view === 'studio' && activeProject && (
             <StudioPreviewView
               project={activeProject}
+              projects={projects}
               themes={themes}
               activeTheme={activeTheme}
+              onSwitchProject={handleSwitchProject}
               onSelectTheme={handleSelectTheme}
               onUpdateTheme={handleUpdateTheme}
               onThemeGenerated={handleThemeGenerated}

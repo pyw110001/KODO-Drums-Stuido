@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import {
+  KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
+  createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
   type AIProviderConfig,
   type ProjectRecord,
@@ -38,8 +40,23 @@ function cloneDeep<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+function createKiramekuProject(timestamp: string): ProjectRecord {
+  return {
+    id: KIRAMEKU_TOKI_PROJECT_ID,
+    name: '捕捉闪耀的瞬间 (煌めく瞬間に捕われて)',
+    animeOrGame: '灌篮高手 ED3 / SLAM DUNK',
+    themeId: 'slam-dunk-kamakura',
+    score: createKiramekuTokiFullScore(),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    sourceType: 'demo',
+    thumbnailAccent: '#0EA5E9',
+  };
+}
+
 function createInitialSeed(): DatabaseSchema {
   const now = new Date().toISOString();
+  const kiramekuProject = createKiramekuProject(now);
   const slamDunkProject: ProjectRecord = {
     id: 'slam-dunk-demo',
     name: '好想大声说爱你',
@@ -54,7 +71,7 @@ function createInitialSeed(): DatabaseSchema {
 
   return {
     version: 1,
-    projects: [slamDunkProject],
+    projects: [kiramekuProject, slamDunkProject],
     themes: cloneDeep(PRESET_THEMES),
     renderJobs: [],
     aiSettings: cloneDeep(DEFAULT_AI_CONFIG),
@@ -119,6 +136,12 @@ class LocalStore {
           };
           dirty = true;
         }
+      }
+
+      // Guarantee the built-in Kamakura Crossing flagship project exists alongside existing projects
+      if (!merged.projects.some((p) => p.id === KIRAMEKU_TOKI_PROJECT_ID)) {
+        merged.projects.unshift(createKiramekuProject(new Date().toISOString()));
+        dirty = true;
       }
 
       // Guarantee at least the demo showcase project exists if projects array is empty

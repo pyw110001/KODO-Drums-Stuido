@@ -12,7 +12,7 @@ import {
   evaluateLanePoint,
   getNoteState,
 } from './RhythmPathMapping.js';
-import { ChibiHihatLayer, isChibiHihatPiece } from './ChibiHihatLayer.js';
+import { ChibiHihatLayer, isChibiHihatPiece, type ChibiAtlasId } from './ChibiHihatLayer.js';
 
 const MAX_MARKER_POOL = 72;
 
@@ -341,7 +341,9 @@ export class TacticalMarkerLayer {
       return;
     }
 
-    const useChibiHihats = hihatStyle === 'chibi_shohoku';
+    const useChibiHihats = hihatStyle === 'chibi_shohoku' || hihatStyle === 'chibi_kamakura';
+    const chibiAtlasId: ChibiAtlasId =
+      hihatStyle === 'chibi_kamakura' ? 'kamakura' : 'shohoku';
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const laneOpacity = THREE.MathUtils.clamp(theme.laneOpacity ?? 0.78, 0.25, 1.0);
     const primaryCol = new THREE.Color(theme.primaryColor || '#FFF0CE');
@@ -417,10 +419,14 @@ export class TacticalMarkerLayer {
     }
 
     if (useChibiHihats) {
-      this.chibiHihatLayer.update(timedHits, currentBeat, currentTimeSec, theme);
+      this.chibiHihatLayer.update(timedHits, currentBeat, currentTimeSec, theme, chibiAtlasId);
     } else {
       this.chibiHihatLayer.hideAll();
     }
+  }
+
+  public preloadChibiAtlas(atlasId: ChibiAtlasId): Promise<void> {
+    return this.chibiHihatLayer.preloadAtlas(atlasId);
   }
 
   public dispose(): void {

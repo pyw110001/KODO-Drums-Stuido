@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AnimeStyleConfig } from '@kodo/shared';
+import type { AnimeStyleConfig, Scene3DId } from '@kodo/shared';
 
 export type AnimeMaterialCategory =
   | 'sky'
@@ -14,7 +14,17 @@ export type AnimeMaterialCategory =
   | 'signage'
   | 'lamp_bulb'
   | 'piano'
-  | 'accent_prop';
+  | 'accent_prop'
+  // Outdoor coastal Kamakura Crossing categories
+  | 'coastal_sky'
+  | 'crossing_signal'
+  | 'enoden_train'
+  | 'coastal_road'
+  | 'coastal_stone'
+  | 'coastal_foliage'
+  | 'coastal_house'
+  | 'coastal_metal'
+  | 'coastal_enoshima';
 
 interface CategorySpec {
   albedoTint: string;
@@ -253,6 +263,160 @@ const CATEGORY_SPECS: Record<AnimeMaterialCategory, CategorySpec> = {
     metalness: 0.0,
     skyMode: 0.0,
   },
+  // --- Kamakura Crossing Outdoor Summer Anime Categories ---
+  coastal_sky: {
+    // Luminous summer cerulean sky dome + sunlit cumulus clouds (AgX-safe, never dull grey!)
+    albedoTint: '#FFFFFF',
+    albedoGain: 1.0,
+    albedoLift: 0.0,
+    albedoDesat: 0.0,
+    celStrength: 0.0,
+    painterlyMode: 0,
+    painterlyScale: 0.0,
+    preserveSharpDetail: 1.0,
+    floorSheen: 0.0,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 1.0,
+    metalness: 0.0,
+    skyMode: 2.0,
+  },
+  crossing_signal: {
+    // Dynamic flashing red crossing lamps & directional arrow box (preserves live HDR emissive!)
+    albedoTint: '#FFFFFF',
+    albedoGain: 1.05,
+    albedoLift: 0.0,
+    albedoDesat: 0.0,
+    celStrength: 0.35,
+    painterlyMode: 0,
+    painterlyScale: 0.0,
+    preserveSharpDetail: 1.0,
+    floorSheen: 0.0,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.28,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  enoden_train: {
+    // Heritage Enoden 356/305 green & sunlit cream painted tram body (crisp numbering + gentle painted sheen)
+    albedoTint: '#FFFDF4',
+    albedoGain: 1.18,
+    albedoLift: 0.022,
+    albedoDesat: 0.0,
+    celStrength: 0.78,
+    painterlyMode: 3,
+    painterlyScale: 0.34,
+    preserveSharpDetail: 0.94,
+    floorSheen: 0.22,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.56,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  coastal_road: {
+    // Weathered Japanese blue-grey asphalt slope + crisp zebra crosswalk & lane borders
+    albedoTint: '#F4F7FC',
+    albedoGain: 1.16,
+    albedoLift: 0.028,
+    albedoDesat: 0.04,
+    celStrength: 0.64,
+    painterlyMode: 1,
+    painterlyScale: 0.56,
+    preserveSharpDetail: 1.0,
+    floorSheen: 0.08,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.88,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  coastal_stone: {
+    // Sloped cut-stone retaining wall, concrete seawall, curbs & granite track ballast
+    albedoTint: '#F9F6EE',
+    albedoGain: 1.18,
+    albedoLift: 0.032,
+    albedoDesat: 0.04,
+    celStrength: 0.74,
+    painterlyMode: 2,
+    painterlyScale: 0.64,
+    preserveSharpDetail: 0.72,
+    floorSheen: 0.0,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.9,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  coastal_foliage: {
+    // Sunlit summer overhanging tree canopy & pastel lavender-blue hydrangea clusters
+    albedoTint: '#FFFDF2',
+    albedoGain: 1.24,
+    albedoLift: 0.026,
+    albedoDesat: 0.0,
+    celStrength: 0.72,
+    painterlyMode: 3,
+    painterlyScale: 0.52,
+    preserveSharpDetail: 0.85,
+    floorSheen: 0.0,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.86,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  coastal_house: {
+    // Traditional dark Japanese kawara roof tiles & warm coastal timber/plaster siding
+    albedoTint: '#FAF6EE',
+    albedoGain: 1.22,
+    albedoLift: 0.03,
+    albedoDesat: 0.04,
+    celStrength: 0.76,
+    painterlyMode: 2,
+    painterlyScale: 0.52,
+    preserveSharpDetail: 0.65,
+    floorSheen: 0.06,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.84,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  coastal_metal: {
+    // Crossing crossbucks, yellow-black gates, guardrails, utility poles, convex mirror, signs & rails
+    albedoTint: '#FFFDF7',
+    albedoGain: 1.18,
+    albedoLift: 0.024,
+    albedoDesat: 0.0,
+    celStrength: 0.8,
+    painterlyMode: 3,
+    painterlyScale: 0.32,
+    preserveSharpDetail: 0.95,
+    floorSheen: 0.14,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.72,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
+  coastal_enoshima: {
+    // Distant Enoshima forested peninsula & Sea Candle softened by coastal summer aerial perspective
+    albedoTint: '#D8ECFA',
+    albedoGain: 1.28,
+    albedoLift: 0.085,
+    albedoDesat: 0.16,
+    celStrength: 0.45,
+    painterlyMode: 0,
+    painterlyScale: 0.25,
+    preserveSharpDetail: 0.6,
+    floorSheen: 0.0,
+    plankCreaseBoost: 0.0,
+    wallSeamBoost: 0.0,
+    roughness: 0.94,
+    metalness: 0.0,
+    skyMode: 0.0,
+  },
 };
 
 export interface AnimeSharedUniforms {
@@ -268,9 +432,99 @@ export interface AnimeSharedUniforms {
   uFloorBounceColor: { value: THREE.Color };
 }
 
-export function classifyArenaMaterial(meshName: string, matName: string): AnimeMaterialCategory {
+export function classifyArenaMaterial(
+  meshName: string,
+  matName: string,
+  sceneId: Scene3DId = 'shohoku_gym'
+): AnimeMaterialCategory {
   const m = (matName || '').toLowerCase();
   const n = (meshName || '').toLowerCase();
+
+  if (sceneId === 'kamakura_crossing') {
+    if (n.includes('skydome') || n.includes('sky') || m.includes('sky')) {
+      return 'coastal_sky';
+    }
+    if (
+      n.includes('anim_signalred') ||
+      n.includes('anim_signalarrow') ||
+      m.includes('signalred') ||
+      m.includes('signal_red') ||
+      m.includes('signalarrow') ||
+      m.includes('signal_arrow')
+    ) {
+      return 'crossing_signal';
+    }
+    if (
+      (m.includes('glass') || n.includes('glass')) &&
+      !n.includes('mirror')
+    ) {
+      return 'glass';
+    }
+    if (
+      n.includes('enoden') ||
+      n.includes('train') ||
+      n.includes('pantograph') ||
+      n.includes('bogie') ||
+      m.includes('enoden') ||
+      m.includes('train')
+    ) {
+      return 'enoden_train';
+    }
+    if (n.includes('enoshima') || m.includes('enoshima') || n.includes('seacandle')) {
+      return 'coastal_enoshima';
+    }
+    if (
+      n.includes('tree') ||
+      n.includes('hydrangea') ||
+      n.includes('shrub') ||
+      n.includes('foliage') ||
+      n.includes('leaf') ||
+      n.includes('bush') ||
+      m.includes('foliage') ||
+      m.includes('tree') ||
+      m.includes('hydrangea') ||
+      m.includes('shrub')
+    ) {
+      return 'coastal_foliage';
+    }
+    if (
+      n.includes('road') ||
+      n.includes('asphalt') ||
+      n.includes('crosswalk') ||
+      n.includes('zebra') ||
+      m.includes('asphalt') ||
+      m.includes('road') ||
+      m.includes('crosswalk')
+    ) {
+      return 'coastal_road';
+    }
+    if (
+      n.includes('retainingwall') ||
+      n.includes('stonewall') ||
+      n.includes('seawall') ||
+      n.includes('ballast') ||
+      n.includes('curb') ||
+      n.includes('sidewalk') ||
+      m.includes('stone') ||
+      m.includes('seawall') ||
+      m.includes('concrete') ||
+      m.includes('ballast')
+    ) {
+      return 'coastal_stone';
+    }
+    if (
+      n.includes('house') ||
+      n.includes('roof') ||
+      n.includes('eave') ||
+      n.includes('kawara') ||
+      m.includes('house') ||
+      m.includes('kawara') ||
+      m.includes('roof')
+    ) {
+      return 'coastal_house';
+    }
+    return 'coastal_metal';
+  }
 
   if (m.includes('exteriorsky') || n.includes('exteriorsky') || n.includes('sky')) {
     return 'sky';
@@ -498,19 +752,21 @@ export interface AnimeEnvMaterialRig {
  */
 export function buildAnimeEnvMaterialRig(
   arenaScene: THREE.Object3D,
-  maxAniso: number
+  maxAniso: number,
+  sceneId: Scene3DId = 'shohoku_gym'
 ): AnimeEnvMaterialRig {
+  const isKamakura = sceneId === 'kamakura_crossing';
   const sharedUniforms: AnimeSharedUniforms = {
     uToonLevels: { value: 4.0 },
-    uShadowSoftness: { value: 0.45 },
-    uAmbientIntensity: { value: 1.15 },
-    uAoStrength: { value: 0.55 },
-    uTextureDetail: { value: 0.72 },
-    uPainterlyStrength: { value: 0.62 },
-    uInternalEdgeStrength: { value: 0.85 },
-    uSunTint: { value: new THREE.Color('#FFF2D4') },
-    uShadowColor: { value: new THREE.Color('#5B707D') },
-    uFloorBounceColor: { value: new THREE.Color('#E3A857') },
+    uShadowSoftness: { value: isKamakura ? 0.38 : 0.45 },
+    uAmbientIntensity: { value: isKamakura ? 1.12 : 1.15 },
+    uAoStrength: { value: isKamakura ? 0.48 : 0.55 },
+    uTextureDetail: { value: isKamakura ? 0.78 : 0.72 },
+    uPainterlyStrength: { value: isKamakura ? 0.54 : 0.62 },
+    uInternalEdgeStrength: { value: isKamakura ? 0.82 : 0.85 },
+    uSunTint: { value: new THREE.Color(isKamakura ? '#FFF5DC' : '#FFF2D4') },
+    uShadowColor: { value: new THREE.Color(isKamakura ? '#4E6E8A' : '#5B707D') },
+    uFloorBounceColor: { value: new THREE.Color(isKamakura ? '#8EBAD8' : '#E3A857') },
   };
 
   interface MeshEntry {
@@ -539,8 +795,12 @@ export function buildAnimeEnvMaterialRig(
       return orig;
     }
 
-    const category = classifyArenaMaterial(meshName, stdOrig.name || '');
-    const cacheKey = `${stdOrig.uuid}|${category}|${hasUv2 ? 'uv2' : 'nouv2'}`;
+    const category = classifyArenaMaterial(meshName, stdOrig.name || '', sceneId);
+    // Keep crossing signals un-shared per mesh so Top/Bot flashing states never collide!
+    const cacheKey =
+      category === 'crossing_signal'
+        ? `${stdOrig.uuid}|${meshName}|${category}`
+        : `${stdOrig.uuid}|${category}|${hasUv2 ? 'uv2' : 'nouv2'}`;
     const cached = cloneCache.get(cacheKey);
     if (cached) return cached;
 
@@ -558,27 +818,54 @@ export function buildAnimeEnvMaterialRig(
       mat.normalMap.anisotropy = maxAniso;
     }
 
-    // Suppress plastic / metallic PBR reflection sheen completely
-    mat.metalness = spec.metalness;
-    mat.metalnessMap = null;
-    mat.roughness = spec.roughness;
-    mat.roughnessMap = null;
-    mat.envMap = null;
-    mat.envMapIntensity = 0.0;
+    // Suppress plastic / metallic PBR reflection sheen completely (except convex mirror)
+    const isConvexMirror =
+      isKamakura &&
+      (meshName.toLowerCase().includes('mirror') ||
+        (stdOrig.name || '').toLowerCase().includes('mirror'));
+    if (isConvexMirror && stdOrig.metalness > 0.5) {
+      mat.metalness = 0.72;
+      mat.roughness = 0.14;
+      mat.envMap = stdOrig.envMap;
+      mat.envMapIntensity = 0.95;
+    } else {
+      mat.metalness = spec.metalness;
+      mat.metalnessMap = null;
+      mat.roughness = spec.roughness;
+      mat.roughnessMap = null;
+      mat.envMap = null;
+      mat.envMapIntensity = 0.0;
+    }
 
-    // Special category tuning matching Reference 2
+    // Special category tuning matching Reference 2 / Kamakura Reference Figure 1
     if (category === 'sky') {
       // Bright luminous warm afternoon sky outside high windows (NEVER flat grey!)
       mat.color.set('#FFFDF6');
       mat.emissive.set('#FFF8E6');
       mat.emissiveMap = mat.map;
       mat.emissiveIntensity = 1.06;
+    } else if (category === 'coastal_sky') {
+      // Bright luminous 90s summer anime blue sky dome with cumulus clouds
+      mat.color.set('#FFFFFF');
+      mat.side = THREE.DoubleSide;
+      mat.fog = false;
+    } else if (category === 'coastal_foliage') {
+      mat.side = THREE.DoubleSide;
+      // Enforce clean alpha-cutout masking so alpha-card leaves never leave transparent quad fringes
+      if (mat.transparent || mat.alphaMap || mat.alphaTest > 0) {
+        mat.alphaTest = Math.max(mat.alphaTest || 0, 0.42);
+        mat.transparent = false;
+        mat.depthWrite = true;
+      }
+    } else if (category === 'crossing_signal') {
+      // Keep dynamic emissive intact (driven live per frame by KamakuraCrossingAnimator)
+      mat.roughness = 0.24;
     } else if (category === 'glass') {
       const isWindowGlass = (stdOrig.name || '').toLowerCase().includes('window');
       mat.transparent = true;
-      mat.opacity = isWindowGlass ? 0.07 : 0.19;
+      mat.opacity = isKamakura ? 0.28 : isWindowGlass ? 0.07 : 0.19;
       mat.depthWrite = false;
-      mat.color.set(isWindowGlass ? '#F8FCFF' : '#EAF4FA');
+      mat.color.set(isKamakura ? '#B8D8EE' : isWindowGlass ? '#F8FCFF' : '#EAF4FA');
       mat.roughness = 0.16;
     } else if (category === 'lamp_bulb') {
       // Soft restrained warm bulb so natural window sunlight carries the mood
@@ -665,7 +952,16 @@ ${ANIME_NOISE_AND_CEL_GLSL}`
         .replace(
           '#include <map_fragment>',
           `#include <map_fragment>
-if ( uSkyMode > 0.5 ) {
+if ( uSkyMode > 1.5 ) {
+  // Luminous 90s anime summer coastal sky dome (calibrated in linear HDR for AgX: vivid cerulean + crisp sunlit clouds!)
+  vec3 skyCol = diffuseColor.rgb;
+  float skyLuma = dot( skyCol, vec3( 0.2126, 0.7152, 0.0722 ) );
+  float blueness = clamp( skyCol.b - skyCol.r, 0.0, 1.0 );
+  float cloudMask = smoothstep( 0.28, 0.72, skyLuma ) * ( 1.0 - smoothstep( 0.08, 0.34, blueness ) );
+  // Keep cerulean rich and clouds luminous warm-white under AgX without clipping into flat grey
+  skyCol = skyCol * mix( 1.24, 1.48, cloudMask ) + vec3( 0.012, 0.035, 0.068 ) * ( 1.0 - cloudMask );
+  diffuseColor.rgb = skyCol;
+} else if ( uSkyMode > 0.5 ) {
   // Radiant afternoon sunlit sky outside clerestory windows (calibrated in linear HDR for AgX -> #FFFDF5 + soft sky blue!)
   float skyH = clamp( ( vAnimeWorldPos.y - 4.7 ) / 2.2, 0.0, 1.0 );
   vec3 warmSunGlow = vec3( 6.6, 6.2, 5.1 );   // Luminous warm afternoon sun-white post-AgX (#FFFDF5)
@@ -764,8 +1060,8 @@ if ( uSkyMode > 0.5 ) {
 #endif`
         );
 
-      // For bright exterior sky, output our calibrated linear HDR afternoon sky directly (for AgX -> #FFFDF5!)
-      if (category === 'sky') {
+      // For bright exterior sky, output calibrated linear HDR sky directly (for AgX!)
+      if (category === 'sky' || category === 'coastal_sky') {
         shader.fragmentShader = shader.fragmentShader.replace(
           'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;',
           'vec3 outgoingLight = diffuseColor.rgb;'
@@ -789,16 +1085,43 @@ if ( uSkyMode > 0.5 ) {
     const lower = (mesh.name || '').toLowerCase();
     const hasUv2 = Boolean(mesh.geometry?.attributes?.uv1);
 
-    // Exclude transparent window/backboard glass, lamp bulbs & woven nets from the Normal+Depth edge prepass
-    // so crisp architectural mullions & trusses behind glass get outlined cleanly!
+    // Exclude transparent window/backboard glass, lamp bulbs, woven nets & coastal sky/ocean/catenary wires/alpha-card foliage
+    // from the Normal+Depth edge prepass so crisp architectural structure behind/around them outlines cleanly
+    // and alpha-cutout foliage cards NEVER draw stray quad outlines across the sky!
+    const origMatsCheck = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const hasAlphaCutout = origMatsCheck.some((mt) => {
+      const std = mt as THREE.MeshStandardMaterial | undefined;
+      return Boolean(std && (std.alphaTest > 0 || std.alphaMap || std.transparent));
+    });
     if (
       lower.includes('windowglass') ||
       lower.includes('backboard_glass') ||
       lower.includes('lampbulb') ||
       lower.includes('woven_net') ||
-      lower.includes('banner_zenkoku_ropes')
+      lower.includes('banner_zenkoku_ropes') ||
+      (isKamakura &&
+        (lower.includes('anim_skydome') ||
+          lower.includes('skydome') ||
+          lower.includes('anim_oceanwater') ||
+          lower.includes('ocean_water') ||
+          lower.includes('catenary') ||
+          lower.includes('wire') ||
+          lower.includes('glass') ||
+          lower.includes('anim_signalred') ||
+          lower.includes('tree') ||
+          lower.includes('hydrangea') ||
+          lower.includes('shrub') ||
+          lower.includes('foliage') ||
+          lower.includes('leaf') ||
+          lower.includes('flower') ||
+          hasAlphaCutout))
     ) {
       prepassExcludedMeshes.push(mesh);
+    }
+
+    // Leave Anim_OceanWater untouched (driven by KamakuraCrossingAnimator's custom Shonan ocean shader!)
+    if (isKamakura && (lower.includes('anim_oceanwater') || lower.includes('ocean_water'))) {
+      return;
     }
 
     const origMat = mesh.material;
@@ -839,11 +1162,19 @@ if ( uSkyMode > 0.5 ) {
 
       // Shift sun tint slightly warmer/cooler with colorWarmth while preserving classic 90s afternoon gold
       const warmth = THREE.MathUtils.clamp(style.colorWarmth, -0.5, 0.5);
-      sharedUniforms.uSunTint.value.setRGB(
-        1.0 + Math.max(0, warmth) * 0.14,
-        0.95 + warmth * 0.04,
-        0.83 - warmth * 0.18
-      );
+      if (isKamakura) {
+        sharedUniforms.uSunTint.value.setRGB(
+          1.0 + Math.max(0, warmth) * 0.12,
+          0.97 + warmth * 0.04,
+          0.88 - warmth * 0.16
+        );
+      } else {
+        sharedUniforms.uSunTint.value.setRGB(
+          1.0 + Math.max(0, warmth) * 0.14,
+          0.95 + warmth * 0.04,
+          0.83 - warmth * 0.18
+        );
+      }
 
       // Scale normal maps smoothly by textureDetail so photo-grit softens cleanly into hand-painted planes
       const normFactor = THREE.MathUtils.lerp(0.16, 1.05, THREE.MathUtils.clamp(style.textureDetail / 1.2, 0, 1));
