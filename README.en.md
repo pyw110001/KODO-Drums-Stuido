@@ -4,6 +4,8 @@
 
 # KODŌ Studio
 
+[Summer scenes and camera guide (Chinese)](docs/summer-scenes.md) · [Avatar size comparison](docs/images/summer-avatars.png)
+
 > **Web-Based 2.5D Anime 3D Drum Score Animation & Offline Rendering Studio (Bilingual ZH / EN)**  
 > Built with **Blender 5.1 + Three.js NPR + Remotion + React 19 + Fastify + Python (Demucs / Librosa)** to transform drum sheets or studio audio tracks into 16:9 1080p60 / 4K60 performance animations featuring **hand-painted 1990s anime 3D environments**, **dynamic animated coastal crossings**, **flowing golden silk Rhythm Flow notation**, and **scene-aware chibi cymbal avatars**.
 
@@ -14,9 +16,9 @@
 ## Key Features
 
 ### 1. Dual Slam Dunk 2.5D Anime 3D Scenes & Live Crossing Animation
-Preserves full Blender-built architectural 3D models and free camera motion while rendering with a nostalgic 1990s hand-painted cel-animation background aesthetic:
-- **Shohoku High School Gymnasium (`shohoku_gym`)**: Detailed steel roof trusses, gusset plates, timber plank decking, radiant afternoon window daylight with diagonal mullion shadows, hanging hoops, and baked UV2 GI/AO lightmaps.
-- **Kamakura Kōkō-mae Coastal Crossing (`kamakura_crossing`)**:
+Both scenes use hand-painted summer materials. Choose section-based shots, continuous camera movement, or manual framing. Hit effects stay on the notes and avatars, keeping the camera steady across drum hits and bar lines.
+- **Shohoku High School Gymnasium (`shohoku_gym_summer.glb`)**: Detailed steel roof trusses, gusset plates, timber plank decking, radiant afternoon window daylight with diagonal mullion shadows, hanging hoops, and baked UV2 GI/AO lightmaps.
+- **Kamakura Kōkō-mae Coastal Crossing (`kamakura_crossing_summer.glb`)**:
   - Unified 3D coastal crossing reconstructed from a 3-panel reference: sloped asphalt road & zebra crosswalk, cut-stone retaining wall with hydrangeas & overhanging dappled-shadow tree canopy, Japanese kawara-eave house, orange convex road mirror, yellow-black crossing masts, overhead catenary wires, sparkling Shonan sea, distant Enoshima Island with Sea Candle tower, and summer cumulus sky dome.
   - **100% Deterministic Crossing Animation (`KamakuraCrossingAnimator`, 16s loop)**: Articulated **Enoden `356 + 305` two-car tram** gliding along the rails (with physical wheel roll & subtle suspension bob), **alternating `1.0 Hz` flashing red crossing lights** + glowing `←` direction arrow, **synchronized yellow-black barrier gates** (lower → hold → raise), custom GLSL **animated Shonan ocean sparkle shader**, breeze-swaying hydrangeas/foliage, and gentle cloud drift.
   - **Scene-Aware 4-Camera Verification Switcher**: `Slope Wide / Crossing Center / Signal Closeup / Game Orbit` (Shohoku Gym keeps `Balcony / Courtside / Baseline / Game Orbit`).
@@ -28,13 +30,11 @@ Preserves full Blender-built architectural 3D models and free camera motion whil
 ### 2. Real-Time 2.5D 90s Anime NPR Pipeline (Blender → Three.js)
 - **Dual-Layer Flicker-Free Architectural Ink Linework (`AnimeLinework`)**: Combines 3D structural crease extraction (physical `1–4.5 mm` view-space pull-forward to prevent X-ray bleed) with an environment-only Normal + Linear Depth contour pass (`1–2px` main contours, `0.5–1px` internal seams in warm slate-blue & umber ink), cleanly excluding alpha-cut foliage cards, ocean, and sky domes (`CV = 0.1187%` across moving frames).
 - **Soft 3–5 Level Cel & Painterly Materials (`AnimeEnvMaterials`)**: Suppresses plastic/metallic specular sheen, applies smooth 3–5 level cel shading with cool shadow tint vs warm sunlit bounce, world-space gouache micro-variation, and luminous AgX sky/window highlights.
-- **Foreground-Isolated 8-Stage Post-Processing (`AnimePostPipeline`)**: Applies ink contours, paper micro-grain, color grading, and frame-seeded film grain strictly to the 3D environment layer so notes, chibi sprites, and HUD stay razor-sharp. Includes an instant **`Anime / Original` A/B toggle** and **14 real-time stylization sliders**.
-
-![Kamakura Crossing Original vs Anime A/B](docs/images/kamakura_env_ab.jpg)
+- **Environment post-processing (`AnimePostPipeline`)** adds ink contours, paper texture, and color grading to the scenery. Notes, avatars, and the HUD stay clear. Adjust the look in the anime style panel.
 
 ### 3. Rhythm Flow Staff & Scene-Aware Chibi Cymbal System
 - **Unified Curved Spatial Mapping (`RhythmPathMapping`)**: Flowing silk ribbons, basketball notes, curved trails, chibi cymbal heads, and hit ripples share a single camera-local curve evaluator with strict musical timing invariance.
-- **Scene-Aware Chibi Cymbal Avatars (`ChibiHihatLayer`)**: Clean alpha-cutout expression atlases with zero rectangular card backing, silhouette-hugging warm golden contours, and frame-deterministic elastic bounce, expanding golden halos, and 4/5-point star bursts (switchable between **Shohoku 5 / Kamakura 6 / Tactical Wireframe**):
+- **Chibi cymbal avatars (`ChibiHihatLayer`)** keep the same visible height across characters and expressions, 75 pixels at 1080p and 150 pixels at 4K. Closely spaced hits use separate rows while keeping their original timing. Choose either cast or tactical symbols.
   - **Shohoku Gym default (`chibi_shohoku`, 3×5)**: Sakuragi, Rukawa, Akagi, Mitsui, Miyagi.
   - **Kamakura Crossing default (`chibi_kamakura`, 3×6)**: Haruko, Sendoh, Shonan rival chibi, Maki, Hanagata, Fujima.
 - **Champagne-Gold Silk Ribbons & Rim-Lit Anime Basketballs**: 3 visual presets (`CLEAN`, `CINEMATIC`, `ENERGETIC`) paired with a borderless sporty anime HUD.

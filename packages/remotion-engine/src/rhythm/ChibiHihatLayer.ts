@@ -22,8 +22,8 @@ import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/det
  *
  *   Col 0: Default  |  Col 1: Hit  |  Col 2: Perfect Hit (with yellow star!)
  *
- * Head center anchor inside each 512×512 cell is (234, ~256–262) so Col 2's star fits
- * cleanly with >= 30px transparent margin on all 4 sides and zero jump across expressions.
+ * Per-cell heights measure the connected head silhouette in the 512px source cell.
+ * Exclude the detached star and transparent padding when normalizing each expression.
  */
 export type ChibiAtlasId = 'shohoku' | 'kamakura';
 
@@ -33,6 +33,8 @@ interface ChibiAtlasSpec {
   rows: number;
   relativePath: string;
   headAnchorXNorm: number;
+  headAnchorYNorm: number;
+  headHeights: ReadonlyArray<readonly [number, number, number]>;
   label: string;
 }
 
@@ -43,6 +45,14 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
     rows: 5,
     relativePath: 'sprites/shohoku_chibi_atlas.png',
     headAnchorXNorm: 234 / 512,
+    headAnchorYNorm: 256 / 512,
+    headHeights: [
+      [309, 309, 309],
+      [314, 315, 314],
+      [288, 288, 288],
+      [302, 302, 302],
+      [315, 315, 317],
+    ],
     label: 'Shohoku 5',
   },
   kamakura: {
@@ -51,10 +61,24 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
     rows: 6,
     relativePath: 'sprites/kamakura_chibi_atlas.png',
     headAnchorXNorm: 234 / 512,
+    headAnchorYNorm: 263.5 / 512,
+    headHeights: [
+      [359, 359, 359],
+      [368, 368, 370],
+      [318, 318, 320],
+      [361, 361, 361],
+      [345, 342, 345],
+      [313, 313, 313],
+    ],
     label: 'Kamakura 6',
   },
 };
 
+// Match the large reference faces in HD. Keep the head size independent of ball presets.
+const HEAD_HEIGHT_FRACTION = 75 / 1080;
+const ROW_PITCH = 1.18;
+// Wider than 42° the projected eighth-note spacing falls below a large face's width.
+const WIDE_LENS_PROJECTION_Y = 1 / Math.tan(THREE.MathUtils.degToRad(42 / 2));
 const MAX_CHIBI_POOL = 72;
 const MAX_HALO_POOL = 36;
 const MAX_STAR_INSTANCES = 240;
@@ -62,6 +86,15 @@ const MAX_STAR_INSTANCES = 240;
 const TRIGGER_ONSET_SEC = -0.015;
 const HALO_LIFE_SEC = 0.48;
 const STAR_LIFE_SEC = 0.58;
+
+// Allocate across the whole score so entering or leaving the viewport and seeking
+// never change a face's row. Hits in different rows keep the same horizontal timing.
+function reserveRow(lastBeats: number[], beat: number, minGapBeats: number): number {
+  let row = 0;
+  while (row < lastBeats.length && beat - lastBeats[row] < minGapBeats) row++;
+  lastBeats[row] = beat;
+  return row;
+}
 
 export function isChibiHihatPiece(piece: DrumPiece): boolean {
   return (
@@ -399,9 +432,15 @@ export class ChibiHihatLayer {
   private starKinds = new Float32Array(MAX_STAR_INSTANCES);
   private starHdrs = new Float32Array(MAX_STAR_INSTANCES);
 
-  // Cached deterministic hi-hat ordinal index per score so Shohoku Starting 5 rotate predictably
+  // Keep the cast order independent of the seek position and the visible window.
   private cachedHitsRef: TimedDrumHit[] | null = null;
-  private hihatOrdinalMap = new Map<string, number>();
+  private cachedWideLens = false;
+  private cymbalHits: {
+    hit: TimedDrumHit;
+    slot: number;
+    stack: number;
+    effectLife: number;
+  }[] = [];
 
   private rimInnerColor = new THREE.Color('#FFE39E');
   private rimOuterColor = new THREE.Color('#E9BA73');
@@ -628,17 +667,41 @@ export class ChibiHihatLayer {
     void this.preloadAtlas(atlasId);
   }
 
-  private ensureHihatOrdinals(timedHits: TimedDrumHit[]): void {
-    if (timedHits === this.cachedHitsRef) return;
+  private cacheCymbals(timedHits: TimedDrumHit[], wideLens: boolean): void {
+    if (timedHits === this.cachedHitsRef && this.cachedWideLens === wideLens) return;
     this.cachedHitsRef = timedHits;
-    this.hihatOrdinalMap.clear();
-
-    let ord = 0;
-    for (let i = 0; i < timedHits.length; i++) {
-      const hit = timedHits[i];
-      if (isChibiHihatPiece(hit.piece)) {
-        this.hihatOrdinalMap.set(hit.id, ord++);
+    this.cachedWideLens = wideLens;
+    const minGapBeats = wideLens ? 0.55 : 0.45;
+    const hits = timedHits.filter((hit) => isChibiHihatPiece(hit.piece));
+    this.cymbalHits = [];
+    const upperRows: number[] = [];
+    const pedalRows: number[] = [];
+    for (let i = 0; i < hits.length;) {
+      // A simultaneous crash pair shares one horizontal anchor. The pedal
+      // already has a separate lane below the staff, so stack it independently.
+      let end = i + 1;
+      while (end < hits.length && Math.abs(hits[end].globalBeat - hits[i].globalBeat) < 1e-6) {
+        end++;
       }
+      const effectLife = end < hits.length
+        ? THREE.MathUtils.clamp((hits[end].timeSec - hits[i].timeSec) * 0.93, 0.105, HALO_LIFE_SEC)
+        : HALO_LIFE_SEC;
+      let topSlot: number | undefined;
+      for (let j = i; j < end; j++) {
+        const hit = hits[j];
+        const pedal = hit.piece === 'hihat_pedal';
+        const slot = pedal
+          ? resolveHihatSlot(hit.piece)
+          : (topSlot ??= resolveHihatSlot(hit.piece));
+        const row = reserveRow(pedal ? pedalRows : upperRows, hit.globalBeat, minGapBeats);
+        this.cymbalHits.push({
+          hit,
+          slot,
+          stack: pedal ? -row : row,
+          effectLife,
+        });
+      }
+      i = end;
     }
   }
 
@@ -658,7 +721,8 @@ export class ChibiHihatLayer {
     currentBeat: number,
     currentTimeSec: number,
     theme: RhythmThemeConfig,
-    atlasId: ChibiAtlasId = 'shohoku'
+    atlasId: ChibiAtlasId,
+    projectionY: number
   ): void {
     this.ensureAtlasLoaded(atlasId);
     const atlasTexture = this.atlasTextures.get(atlasId);
@@ -671,11 +735,12 @@ export class ChibiHihatLayer {
     const cellW = 1 / spec.cols;
     const cellH = 1 / spec.rows;
 
-    this.ensureHihatOrdinals(timedHits);
+    this.cacheCymbals(timedHits, projectionY < WIDE_LENS_PROJECTION_Y);
 
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
+    const heightPerDepth = (2 * HEAD_HEIGHT_FRACTION) / projectionY;
     const accentCol = new THREE.Color(theme.accentColor || '#E9BA73');
-    const haloCol = new THREE.Color(theme.haloColor || '#FFAD55');
+    const haloCol = new THREE.Color(theme.cymbalGlow || theme.haloColor || '#FFAD55');
     this.rimOuterColor.copy(accentCol);
     this.haloOuterColor.copy(haloCol);
 
@@ -683,9 +748,8 @@ export class ChibiHihatLayer {
     let haloIdx = 0;
     let starIdx = 0;
 
-    for (let i = 0; i < timedHits.length; i++) {
-      const hit = timedHits[i];
-      if (!isChibiHihatPiece(hit.piece)) continue;
+    for (let i = 0; i < this.cymbalHits.length; i++) {
+      const { hit, slot: cardSlot, stack, effectLife: maxLife } = this.cymbalHits[i];
 
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
@@ -694,16 +758,14 @@ export class ChibiHihatLayer {
 
       const dt = currentTimeSec - hit.timeSec;
       const stateInfo = getNoteState(dt, deltaBeat);
-      const cardSlot = resolveHihatSlot(hit.piece);
 
-      // Strict spatial & timing invariance: EXACT same evaluateLanePoint as TacticalMarkerLayer!
+      // Keep every face on its hit's horizontal position, including the upper row.
       const sample = evaluateLanePoint(deltaBeat, cardSlot, theme, currentTimeSec);
       const visibility = sample.alphaFade * stateInfo.releaseFade;
       if (visibility < 0.01) continue;
 
       // Deterministic chibi cast rotation across the active atlas rows
-      const hihatOrd = this.hihatOrdinalMap.get(hit.id) ?? i;
-      const characterRow = hihatOrd % spec.rows;
+      const characterRow = i % spec.rows;
 
       // Deterministic 3-expression switching purely from dt & musical attributes
       const isTriggered = dt >= TRIGGER_ONSET_SEC;
@@ -712,66 +774,24 @@ export class ChibiHihatLayer {
 
       const hitHash = hashString(hit.id);
 
-      // Base sprite quad size (head occupies ~64% of 512px cell; crisp readability without 8th-note crowding)
-      const isCrash = hit.piece === 'crash_1' || hit.piece === 'crash_2';
-      const isOpenOrBell =
-        hit.piece === 'hihat_open' || hit.piece === 'ride_bell' || hit.articulation === 'open';
-      const isPedal = hit.piece === 'hihat_pedal';
-      const baseQuadSize =
-        (isCrash ? 0.62 : isOpenOrBell ? 0.58 : isPedal ? 0.42 : 0.54) * noteScale;
+      // Density controls the lifetime of the accents, never the size of a head.
+      const effectLife = theme.adaptiveSpacing ? maxLife : HALO_LIFE_SEC;
 
-      // Pure deterministic elastic squash/stretch & damped harmonic bounce spring
-      let scaleX = 1.0;
-      let scaleY = 1.0;
-      let tiltRad = 0.0;
-      let bounceLiftY = 0.0;
-
-      if (!isTriggered) {
-        const prePop = stateInfo.approachT * 0.05;
-        scaleX = 1.0 + prePop;
-        scaleY = 1.0 + prePop;
-      } else {
-        const t = Math.max(0, dt - TRIGGER_ONSET_SEC);
-        const attack = smoothstep(0.0, 0.028, t);
-        const decay = Math.exp(-t * 6.8);
-        const popAmp = isPerfect ? 0.31 : 0.22;
-        const popBase = popAmp * attack * decay * (0.56 + 0.44 * Math.cos(t * 16.5));
-        const squashWave =
-          Math.sin(t * 28.0) * Math.exp(-t * 8.6) * (isPerfect ? 0.105 : 0.072) * attack;
-
-        scaleX = 1.0 + popBase + squashWave;
-        scaleY = 1.0 + popBase - squashWave * 0.85;
-
-        const tiltDir = (hitHash & 1) === 0 ? 1 : -1;
-        tiltRad =
-          tiltDir *
-          (isPerfect ? 0.125 : 0.075) *
-          attack *
-          Math.exp(-t * 6.4) *
-          Math.cos(t * 14.5);
-
-        bounceLiftY = (isPerfect ? 0.048 : 0.028) * attack * Math.exp(-t * 7.2);
-      }
-
-      // Compute head-centered camera-local world position (camera sits at origin looking down -Z)
+      // The score is in camera space. Counter perspective at this exact depth
+      // and compensate for the atlas padding without stretching the artwork.
       const headCenterX = sample.position.x + sample.normal.x * 0.028;
-      const headCenterY = sample.position.y + sample.normal.y * 0.028 + bounceLiftY;
       const headCenterZ = sample.position.z + sample.normal.z * 0.028 + 0.032;
-
-      // Compensate slight leftward head anchor in cell so the chibi face sits dead-center on the lane point
-      const anchorShiftX = (0.5 - spec.headAnchorXNorm) * baseQuadSize * scaleX;
-
-      // 1. Place Chibi Sprite Billboard
+      const headHeight = -headCenterZ * heightPerDepth;
+      const headCenterY = sample.position.y + sample.normal.y * 0.028 + stack * headHeight * ROW_PITCH;
       if (spriteIdx < MAX_CHIBI_POOL) {
         const slot = this.spritePool[spriteIdx++];
+        const quadSize = (headHeight * 512) / spec.headHeights[characterRow][expressionCol];
         slot.mesh.position.set(
-          headCenterX + Math.cos(tiltRad) * anchorShiftX,
-          headCenterY + Math.sin(tiltRad) * anchorShiftX,
-          headCenterZ + (isTriggered ? 0.014 * stateInfo.triggerGlow : 0)
+          headCenterX + (0.5 - spec.headAnchorXNorm) * quadSize,
+          headCenterY + (spec.headAnchorYNorm - 0.5) * quadSize,
+          headCenterZ
         );
-        // Camera-facing billboard in identity camera-local space + playful bounce tilt
-        slot.mesh.quaternion.setFromAxisAngle(this.tmpZAxis, tiltRad);
-        slot.mesh.scale.set(baseQuadSize * scaleX, baseQuadSize * scaleY, 1);
+        slot.mesh.scale.set(quadSize, quadSize, 1);
 
         const uMin = expressionCol * cellW;
         const vMin = 1.0 - (characterRow + 1) * cellH;
@@ -788,10 +808,10 @@ export class ChibiHihatLayer {
       }
 
       // 2. Expanding Golden Halo Ring behind the chibi head on trigger
-      if (isTriggered && dt <= HALO_LIFE_SEC && haloIdx < MAX_HALO_POOL) {
-        const tHalo = THREE.MathUtils.clamp((dt - TRIGGER_ONSET_SEC) / (HALO_LIFE_SEC - TRIGGER_ONSET_SEC), 0, 1);
+      if (isTriggered && dt <= effectLife && haloIdx < MAX_HALO_POOL) {
+        const tHalo = THREE.MathUtils.clamp((dt - TRIGGER_ONSET_SEC) / (effectLife - TRIGGER_ONSET_SEC), 0, 1);
         const haloSlot = this.haloPool[haloIdx++];
-        const haloSize = baseQuadSize * (isPerfect ? 1.62 : 1.34);
+        const haloSize = headHeight * (isPerfect ? 2.4 : 2.0);
 
         haloSlot.mesh.position.set(headCenterX, headCenterY, headCenterZ - 0.016);
         haloSlot.mesh.quaternion.identity();
@@ -810,8 +830,9 @@ export class ChibiHihatLayer {
         const tStar = Math.max(0, dt - TRIGGER_ONSET_SEC);
         const starLife = STAR_LIFE_SEC - TRIGGER_ONSET_SEC;
         const lifeNorm = THREE.MathUtils.clamp(tStar / starLife, 0, 1);
-        const starCount = isPerfect ? 10 : 6;
-        const burstScale = (isPerfect ? 1.24 : 0.88) * noteScale;
+        const dense = theme.adaptiveSpacing && effectLife < 0.24;
+        const starCount = dense ? (isPerfect ? 5 : 2) : isPerfect ? 10 : 6;
+        const burstScale = (isPerfect ? 1.24 : 0.88) * noteScale * (dense ? 0.65 : 1);
 
         // Smooth air-drag radial travel integral: (1 - exp(-k*t)) / k
         const dragK = 3.6;
@@ -821,7 +842,7 @@ export class ChibiHihatLayer {
           const pSeed = hitHash + k * 7919;
           const baseAngle = (k / starCount) * Math.PI * 2 + seededSigned(pSeed + 11) * 0.34;
           const speed = (0.58 + seededRandom(pSeed + 23) * 0.56) * burstScale;
-          const startR = baseQuadSize * (0.20 + seededRandom(pSeed + 37) * 0.14);
+          const startR = headHeight * (0.32 + seededRandom(pSeed + 37) * 0.2);
 
           const travelR = startR + speed * dragDisp;
           const gravityY = -0.38 * tStar * tStar;

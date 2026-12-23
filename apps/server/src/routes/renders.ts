@@ -43,7 +43,8 @@ export async function registerRenderRoutes(app: FastifyInstance): Promise<void> 
 
     renderQueue.addSseClient(reply);
 
-    request.raw.on('close', () => {
+    // The GET request can complete while the event stream is still open.
+    reply.raw.once('close', () => {
       renderQueue.removeSseClient(reply);
     });
   });

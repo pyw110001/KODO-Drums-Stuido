@@ -4,6 +4,9 @@ import {
   PRESET_THEMES,
   createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
+  createSlamDunkFullScore,
+  SUMMER_GYM,
+  SUMMER_COAST,
   getScoreDurationSec,
   getThemeById,
   type DrumCompositionProps,
@@ -31,7 +34,9 @@ const kamakuraDefaultScore = {
     originalAudioUrl: '',
   },
 };
-const kamakuraTheme = getThemeById('slam-dunk-kamakura');
+const kamakuraTheme = getThemeById(SUMMER_COAST);
+const gymFull = createSlamDunkFullScore();
+const gymDefaultScore = { ...gymFull, audio: { ...gymFull.audio, originalAudioUrl: '' } };
 
 const calculateDrumMetadata: CalculateMetadataFunction<RootCompositionProps> = ({ props }) => {
   const score = props.score ?? defaultScore;
@@ -89,6 +94,21 @@ export const RemotionRoot: React.FC = () => {
         defaultProps={{
           score: kamakuraDefaultScore,
           theme: kamakuraTheme,
+          qualityMode: 'production',
+          clipStartSec: 0,
+        }}
+      />
+      <Composition
+        id="ShohokuGym16x9"
+        component={RootCompositionComponent}
+        durationInFrames={Math.ceil(getScoreDurationSec(gymDefaultScore) * DEFAULT_FPS)}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        calculateMetadata={calculateDrumMetadata}
+        defaultProps={{
+          score: gymDefaultScore,
+          theme: getThemeById(SUMMER_GYM),
           qualityMode: 'production',
           clipStartSec: 0,
         }}

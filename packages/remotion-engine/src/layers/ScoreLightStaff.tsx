@@ -204,10 +204,8 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
   const lookAhead = Math.max(2, rails.lookAheadBeats || 8);
   const lookBehind = Math.max(2, rails.lookBehindBeats || 4.5);
 
-  // Stabilized foreground plane: gentle breathing + subtle 3D tilt,
-  // completely insulated from violent crash camera shake so 16th-note fills stay razor sharp!
+  // Keep foreground movement independent of drum hits.
   const breathY = Math.sin(timeSec * 1.45) * 2.2;
-  const kickMicroPulse = 1 + camera.kickEnergy * 0.005;
   const tiltDeg = clamp(rails.tiltAngleDeg || 0, -12, 12);
 
   // Visible hits window
@@ -299,7 +297,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
           position: 'relative',
           width: STAGE_WIDTH,
           height: STAGE_HEIGHT,
-          transform: `translate3d(0, ${breathY.toFixed(2)}px, 0) scale(${kickMicroPulse.toFixed(4)}) rotateY(${tiltDeg.toFixed(2)}deg)`,
+          transform: `translate3d(0, ${breathY.toFixed(2)}px, 0) rotateY(${tiltDeg.toFixed(2)}deg)`,
           transformOrigin: '36% 52%',
         }}
       >

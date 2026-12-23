@@ -13,6 +13,7 @@ import {
   applyRhythmPreset,
   getBeatsPerMeasure,
   getDefaultAnimeStyleForTheme,
+  PRESET_THEMES,
   getResolvedAnimeStyle,
   getResolvedRhythmTheme,
   getResolvedScene3D,
@@ -90,32 +91,32 @@ const CAMERA_PRESETS: {
 }[] = [
   {
     id: 'diagonal_read',
-    labelZh: '斜角视奏 · 图2',
+    labelZh: '斜角中景',
     labelEn: 'Diagonal Read',
-    descZh: '均衡斜角浅景深',
+    descZh: '场景纵深',
     descEn: 'Balanced oblique DOF',
-    patch: { preset: 'diagonal_read', pitchDeg: 32, yawDeg: -28, distance: 8.2, dofAperture: 0.48 },
+    patch: { preset: 'diagonal_read', pitchDeg: 32, yawDeg: -28, distance: 8.2 },
   },
   {
     id: 'macro_graze',
-    labelZh: '低仰微距 · 图3',
+    labelZh: '低机位',
     labelEn: 'Macro Graze',
-    descZh: '贴面光弧强散景',
+    descZh: '突出近景',
     descEn: 'Low grazing bokeh',
-    patch: { preset: 'macro_graze', pitchDeg: 21, yawDeg: -36, distance: 7.1, dofAperture: 0.72 },
+    patch: { preset: 'macro_graze', pitchDeg: 21, yawDeg: -36, distance: 7.1 },
   },
   {
     id: 'high_overview',
-    labelZh: '高俯全谱',
+    labelZh: '俯视全景',
     labelEn: 'High Overview',
-    descZh: '视野开阔便跟打',
+    descZh: '交代空间',
     descEn: 'Wide readable view',
-    patch: { preset: 'high_overview', pitchDeg: 45, yawDeg: -18, distance: 9.1, dofAperture: 0.28 },
+    patch: { preset: 'high_overview', pitchDeg: 28, yawDeg: -22, distance: 9.1 },
   },
 ];
 
 const NOTE_3D_STYLES: { id: Note3DStyle; labelZh: string; labelEn: string; subZh: string; subEn: string }[] = [
-  { id: 'basketball', labelZh: 'PBR 3D 篮球', labelEn: '3D Basketball', subZh: '灌篮高手皮革光感', subEn: 'Slam Dunk leather' },
+  { id: 'basketball', labelZh: '3D 篮球', labelEn: '3D Basketball', subZh: '灌篮高手皮革光感', subEn: 'Slam Dunk leather' },
   { id: 'flame_orb', labelZh: '炎珠晶球', labelEn: 'Flame Orb', subZh: '炽烈金属光泽', subEn: 'Molten metallic' },
   { id: 'cyber_core', labelZh: '赛博晶核', labelEn: 'Cyber Core', subZh: '高反光多面晶体', subEn: 'Faceted crystal' },
 ];
@@ -173,8 +174,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const glbUploadRef = useRef<HTMLInputElement>(null);
 
   const [theaterMode, setTheaterMode] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(()=>window.innerWidth>=1080);
   const [playing, setPlaying] = useState(false);
+  const [qualityMode, setQualityMode] = useState<'preview' | 'production'>('preview');
   const [activeSectionId, setActiveSectionId] = useState<string>(
     project.score.sections[0]?.id ?? ''
   );
@@ -207,10 +209,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     () => ({
       score: project.score,
       theme: activeTheme,
-      qualityMode: 'preview' as const,
+      qualityMode,
       clipStartSec: 0,
     }),
-    [project.score, activeTheme]
+    [project.score, activeTheme, qualityMode]
   );
 
   // GSAP Flip Theater Mode Toggle
@@ -249,7 +251,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     if (!p) return;
     const beatsPerMeasure = getBeatsPerMeasure(project.score);
     const startSec = globalBeatToTimeSec((startMeasure - 1) * beatsPerMeasure, project.score);
-    const targetFrame = Math.max(0, Math.min(durationInFrames - 1, Math.round(startSec * DEFAULT_FPS)));
+    const targetFrame = Math.max(0, Math.min(durationInFrames - 1, Math.ceil(startSec * DEFAULT_FPS - 1e-7)));
     p.seekTo(targetFrame);
     setActiveSectionId(sectionId);
   };
@@ -276,6 +278,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const scene3d = useMemo(() => getResolvedScene3D(activeTheme), [activeTheme]);
   const sceneId = useMemo(() => resolveScene3DId(activeTheme), [activeTheme]);
   const isKamakura = sceneId === 'kamakura_crossing';
+  const summer = scene3d.edition === 'summer';
+  const fixed = (scene3d.verificationCamera ?? 'game_orbit') !== 'game_orbit';
+  const mode = scene3d.cameraMode ?? 'orbit';
+  const manual = summer && !fixed && mode === 'manual';
   const verificationCameras = useMemo(
     () => VERIFICATION_CAMERAS_BY_SCENE[sceneId] ?? VERIFICATION_CAMERAS_BY_SCENE.shohoku_gym,
     [sceneId]
@@ -283,7 +289,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(activeTheme), [activeTheme]);
   const animeStyle = useMemo(() => getResolvedAnimeStyle(activeTheme), [activeTheme]);
   const defaultAnimeStyle = useMemo(
-    () => getDefaultAnimeStyleForTheme(activeTheme),
+    () => {
+      const preset = PRESET_THEMES.find((t) => t.id === activeTheme.id);
+      return preset ? getResolvedAnimeStyle(preset) : getDefaultAnimeStyleForTheme(activeTheme);
+    },
     [activeTheme]
   );
 
@@ -309,7 +318,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   };
 
   const resetAnimeStyle = () => {
-    const presetDefault = getDefaultAnimeStyleForTheme(activeTheme);
+    const presetDefault = defaultAnimeStyle;
     patchAnimeStyle(() => ({
       ...presetDefault,
       sunlightDirection: [
@@ -330,6 +339,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
         scene3d: {
           ...resolvedScene,
           rhythmTheme: nextRhythm,
+          camera3d:{...resolvedScene.camera3d,bloomStrength:nextRhythm.bloomIntensity},
         },
       };
     });
@@ -343,6 +353,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
         ...s,
         enabled: true,
         arenaModelUrl: uploaded.url,
+        lightmapUrl: '',
         arenaLabel: file.name,
       }));
     } finally {
@@ -355,13 +366,13 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
       {/* Center 16:9 Stage Column */}
       <div
         className={cn(
-          'relative flex flex-1 flex-col items-center justify-between overflow-hidden transition-all duration-300',
-          theaterMode ? 'fixed inset-0 z-40 bg-[#040406] p-5' : 'px-6 py-4'
+          'flex min-w-0 flex-1 flex-col items-center justify-between gap-3 overflow-auto',
+          theaterMode ? 'fixed inset-0 z-40 bg-[#040406] p-5' : 'relative px-5 py-3'
         )}
       >
         {/* Top Minimalist Stage HUD */}
-        <div className="flex w-full max-w-[1280px] items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex w-full shrink-0 max-w-[1280px] flex-wrap items-center justify-between gap-2 whitespace-nowrap">
+          <div className="flex min-w-[165px] flex-1 items-center gap-2">
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{
@@ -372,35 +383,14 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {projects && projects.length > 1 && onSwitchProject ? (
-                  <div className="inline-flex items-center gap-1 rounded-xl border border-white/[0.09] bg-[#0B0B10] p-0.5">
-                    {projects.slice(0, 3).map((proj) => {
-                      const active = proj.id === project.id;
-                      return (
-                        <button
-                          key={proj.id}
-                          type="button"
-                          onClick={() => {
-                            if (!active) onSwitchProject(proj);
-                          }}
-                          className={cn(
-                            'inline-flex max-w-[175px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all cursor-pointer',
-                            active
-                              ? 'bg-white/[0.13] text-white shadow-sm'
-                              : 'text-[#8A8A96] hover:text-white'
-                          )}
-                          title={`${proj.name} · ${proj.score.meta.bpm} BPM`}
-                        >
-                          <span
-                            className="h-1.5 w-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: proj.thumbnailAccent || '#FF4D29' }}
-                          />
-                          <span className="truncate">
-                            {locale === 'en' ? proj.name : `《${proj.name}》`}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <select aria-label={tx('切换演奏工程','Stage project')} value={project.id}
+                    onChange={event=>{
+                      const found=projects.find(item=>item.id===event.target.value);
+                      if(found) onSwitchProject(found);
+                    }}
+                    className="h-8 min-w-0 max-w-[300px] cursor-pointer truncate rounded-lg border border-white/10 bg-[#111116] px-2 text-xs text-white">
+                    {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.score.meta.totalMeasures} {tx('小节','bars')}</option>)}
+                  </select>
                 ) : (
                   <span className="truncate font-display text-sm font-bold text-white">
                     {locale === 'en' ? project.name : `《${project.name}》`}
@@ -408,7 +398,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 )}
                 <span
                   className={cn(
-                    'hidden xl:inline-block rounded-md border px-2 py-0.5 text-[10px] font-mono-num',
+                    'hidden 2xl:inline-block max-w-[170px] truncate rounded-md border px-2 py-0.5 text-[10px] font-mono-num',
                     isKamakura
                       ? 'border-[#24B5C8]/35 bg-[#24B5C8]/[0.1] text-[#9EEAF4]'
                       : 'border-white/[0.08] bg-white/[0.03] text-[#9A9AA8]'
@@ -420,7 +410,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap shrink-0 items-center gap-2">
             {/* Quick Environment Preview Toggle in Stage Bar */}
             <button
               type="button"
@@ -444,43 +434,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               <span className="hidden sm:inline">{tx('纯环境', 'ENV ONLY')}</span>
             </button>
 
-            {/* Instant Stage-Bar A/B Toggle (Anime vs Original) */}
-            <div
-              role="radiogroup"
-              aria-label="Quick Render Mode Switch"
-              className="flex h-8 items-center rounded-xl border border-white/[0.09] bg-[#0B0B10] p-0.5 text-[10px] font-mono-num"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={animeStyle.renderMode === 'anime'}
-                onClick={() => patchAnimeStyle((a) => ({ ...a, renderMode: 'anime' }))}
-                className={cn(
-                  'rounded-lg px-2.5 py-1 transition-all cursor-pointer',
-                  animeStyle.renderMode === 'anime'
-                    ? 'bg-[#E9BA73]/[0.18] text-[#F7DCAA] shadow-[0_0_10px_rgba(233,186,115,0.16)]'
-                    : 'text-[#7A7A88] hover:text-white'
-                )}
-              >
-                ANIME
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={animeStyle.renderMode === 'original'}
-                onClick={() => patchAnimeStyle((a) => ({ ...a, renderMode: 'original' }))}
-                className={cn(
-                  'rounded-lg px-2.5 py-1 transition-all cursor-pointer',
-                  animeStyle.renderMode === 'original'
-                    ? 'bg-white/[0.13] text-white'
-                    : 'text-[#7A7A88] hover:text-white'
-                )}
-              >
-                ORIG
-              </button>
-            </div>
-
-            <div className="hidden md:flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0B0B10] px-3 py-1 text-[11px] font-mono-num text-[#9A9AA8]">
+            <div className="hidden 2xl:flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0B0B10] px-3 py-1 text-[11px] font-mono-num text-[#9A9AA8]">
               <span>
                 <RollingCounter value={project.score.meta.bpm} className="text-white font-semibold" /> BPM
               </span>
@@ -519,7 +473,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
         <div
           ref={stageShellRef}
           className={cn(
-            'my-auto flex w-full items-center justify-center',
+            'flex min-h-[160px] w-full flex-1 items-center justify-center [container-type:size]',
             theaterMode ? 'max-w-[1520px]' : 'max-w-[1160px]'
           )}
         >
@@ -527,7 +481,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             active
             glowColor={activeTheme.palette.accentPrimary}
             roundedClass="rounded-2xl"
-            className="w-full shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
+            className="w-full max-w-[177.777cqh] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
           >
             <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
               <Player
@@ -549,8 +503,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
         </div>
 
         {/* Floating GlassDock Transport & Render Triggers */}
-        <div className="flex w-full justify-center pt-2">
-          <GlassDock className="max-w-full">
+        <div className="flex w-full shrink-0 justify-center">
+          <GlassDock className="w-full max-w-[1160px]">
             <GlassDockItem accent onClick={handleTogglePlay}>
               {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               <span>{playing ? tx('暂停', 'Pause') : tx('播放', 'Play')}</span>
@@ -559,7 +513,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             <div className="h-5 w-[1px] bg-white/[0.1]" />
 
             {/* Section quick jumps (horizontally scrollable for full 13-section songs) */}
-            <div className="flex max-w-[340px] items-center gap-1 overflow-x-auto pb-0.5 lg:max-w-[460px] xl:max-w-[560px]">
+            <div className="flex min-w-[100px] flex-1 items-center gap-1 overflow-x-auto pb-0.5">
               {project.score.sections.map((sec) => (
                 <GlassDockItem
                   key={sec.id}
@@ -577,7 +531,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             {/* Render actions */}
             <GlassDockItem onClick={() => onTriggerRender('chorus_preview_10s')}>
               <Zap className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
-              <span>{tx('10秒高潮极速预览', '10s Chorus Preview')}</span>
+              <span>{summer && project.score.sections.some(s=>s.moodTag==='explosive_chorus') ? tx('首段副歌 10 秒','First chorus 10s') : tx('副歌 10 秒', 'Chorus 10s')}</span>
             </GlassDockItem>
 
             <GlassDockItem onClick={() => onTriggerRender('full_1080p60')}>
@@ -595,7 +549,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
       {/* Collapsible Right Inspector Panel */}
       {!theaterMode && inspectorOpen && (
-        <aside className="flex h-full w-[356px] shrink-0 flex-col border-l border-white/[0.08] bg-[#09090D]/95">
+        <aside className="max-lg:absolute max-lg:right-0 max-lg:z-20 flex h-full w-[356px] shrink-0 flex-col border-l border-white/[0.08] bg-[#09090D]/95">
           <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4" style={{ color: 'var(--accent)' }} />
@@ -661,6 +615,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     <button
                       key={t.id}
                       type="button"
+                      aria-pressed={selected}
                       onClick={() => onSelectTheme(t)}
                       className={cn(
                         'flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-all cursor-pointer',
@@ -699,7 +654,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                             : 'border-white/[0.08] bg-white/[0.03] text-[#8A8A96]'
                         )}
                       >
-                        {tIsKamakura ? tx('海滨动态', 'LIVE') : '3D'}
+                        {selected ? tx('当前场景', 'ACTIVE') : tx('切换', 'SELECT')}
                       </span>
                     </button>
                   );
@@ -707,7 +662,41 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               </div>
             </section>
 
-            {/* Anime NPR Style & A/B Lookdev Panel */}
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[#bdbdc7]">{tx('监看画质', 'Stage quality')}</span>
+              <div className="flex gap-1" role="group" aria-label={tx('监看画质', 'Stage quality')}>
+                {(['preview', 'production'] as const).map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/70 aria-pressed:bg-white/15 aria-pressed:text-white"
+                    aria-pressed={qualityMode === choice}
+                    onClick={() => setQualityMode(choice)}
+                  >
+                    {choice === 'preview' ? tx('流畅', 'Draft') : tx('原生 1080p', 'Native 1080p')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {summer && <section className="space-y-2 rounded-xl border border-[#e9ba73]/20 bg-[#e9ba73]/5 p-3">
+              <h3 className="text-xs font-medium text-[#f4d3a3]">{tx('镜头与乐段','Camera and sections')}</h3>
+              <div className="grid grid-cols-3 gap-1">
+                {(['music','orbit','manual'] as const).map((choice,i)=>
+                  <button key={choice} type="button" aria-pressed={!fixed && mode===choice}
+                    className="rounded-lg border border-white/10 p-2 text-[11px] text-[#cbcbd4] aria-pressed:bg-[#e9ba73] aria-pressed:text-black"
+                    onClick={()=>patchScene3D(s=>({...s,verificationCamera:'game_orbit',cameraMode:choice}))}>
+                    {[tx('音乐分镜','Music'),tx('连续运镜','Drift'),tx('手动机位','Manual')][i]}
+                  </button>)}
+              </div>
+              <p className="text-[10px] leading-relaxed text-[#bdb9b3]">
+                {fixed ? tx('正在查看固定机位。选择上方模式即可退出。','Fixed view. Select a mode above to resume.')
+                  : manual ? tx('在下方相机设置中调整方向和视野。','Set the angle and field of view below.')
+                  : mode==='music' && project.score.sections.length ? tx('按校准拍点切换机位，鼓谱保持稳定。','Cut on calibrated beats while keeping the score stable.')
+                  : tx('镜头连续移动，速度可在下方调整。','Continuous camera movement. Adjust speed below.')}
+              </p>
+            </section>}
+            {/* Anime style */}
             <AnimeStylePanel
               animeStyle={animeStyle}
               defaultAnimeStyle={defaultAnimeStyle}
@@ -827,19 +816,6 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 }
               />
 
-              <ElasticSlider
-                label={tx('小节末镜头震动 (Measure Shake)', 'Measure-End Shake')}
-                value={rhythmTheme.measureEndShakeIntensity}
-                min={0}
-                max={2.0}
-                step={0.05}
-                precision={2}
-                unit="x"
-                onChange={(v) =>
-                  patchRhythmTheme((r) => ({ ...r, measureEndShakeIntensity: v }))
-                }
-              />
-
               {/* Crisp Toggle for Coach Playbook Tactical X/O Markers */}
               <button
                 type="button"
@@ -902,7 +878,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     }
                     className="rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[10px] font-mono-num text-[#B6B6C4] transition-colors hover:border-white/25 hover:text-white cursor-pointer"
                   >
-                    {tx('恢复 360° 环绕', 'Resume 360° Orbit')}
+                    {tx('恢复运镜', 'Resume camera')}
                   </button>
                 )}
               </div>
@@ -998,22 +974,6 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 }
               />
 
-              {/* Restrained NPR Ink Edge Slider */}
-              <ElasticSlider
-                label={tx('NPR 结构描线 (Ink Edge)', 'NPR Structural Ink Edge')}
-                value={Number(((scene3d.nprEdgeOpacity ?? 0.28) * 100).toFixed(0))}
-                min={0}
-                max={80}
-                step={2}
-                unit="%"
-                onChange={(v) =>
-                  patchScene3D((s) => ({
-                    ...s,
-                    nprEdgeOpacity: Number((v / 100).toFixed(2)),
-                  }))
-                }
-              />
-
               {/* Tone Mapping Switcher (AgX / ACES) */}
               <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#0C0C12] px-3 py-2">
                 <div className="flex items-center gap-1.5 text-[11px] text-[#A4A4B2]">
@@ -1048,10 +1008,11 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
                   <Camera className="h-3.5 w-3.5" style={{ color: activeTheme.palette.accentPrimary }} />
-                  <span>{tx('3D 乐谱摆放 & 电影浅景深', '3D STAFF POSE & CINEMATIC DOF')}</span>
+                  <span>{tx('场景相机与演奏光效', 'CAMERA & LIGHT EFFECTS')}</span>
                 </div>
               </div>
 
+              {manual && <>
               <div className="grid grid-cols-3 gap-1.5">
                 {CAMERA_PRESETS.map((cp) => {
                   const isSelected = scene3d.camera3d.preset === cp.id;
@@ -1107,74 +1068,53 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 }
               />
 
-              <ElasticSlider
-                label={tx('浅景深散景光圈 (DOF Bokeh)', 'DOF Bokeh Aperture')}
-                value={Number((scene3d.camera3d.dofAperture * 100).toFixed(0))}
-                min={0}
-                max={100}
-                step={2}
-                unit="%"
-                onChange={(v) =>
-                  patchScene3D((s) => ({
-                    ...s,
-                    camera3d: { ...s.camera3d, dofAperture: Number((v / 100).toFixed(2)) },
-                  }))
-                }
-              />
-
+              <ElasticSlider label={tx('视野范围','Field of view')} min={5.5} max={9.6} step={.1}
+                value={scene3d.camera3d.distance} onChange={distance=>patchScene3D(s=>({...s,camera3d:{...s.camera3d,distance}}))} />
+              </>}
+              {!scene3d.environmentPreviewMode && <>
               <ElasticSlider
                 label={tx('音符跃迁光弧辉光 (Light Arcs)', 'Light Arc Glow')}
                 value={scene3d.camera3d.arcGlowIntensity}
-                min={0.2}
+                min={0}
                 max={2.0}
                 step={0.05}
                 precision={2}
                 unit="x"
                 onChange={(v) =>
-                  patchScene3D((s) => ({ ...s, camera3d: { ...s.camera3d, arcGlowIntensity: v } }))
+                  patchScene3D((s) => ({ ...s, rhythmTheme:{...rhythmTheme,arcGain:v},camera3d: { ...s.camera3d, arcGlowIntensity: v } }))
                 }
               />
 
               <ElasticSlider
                 label={tx('Selective Bloom 辉光', 'Selective Bloom')}
-                value={scene3d.camera3d.bloomStrength}
-                min={0.15}
+                value={rhythmTheme.bloomIntensity}
+                min={0}
                 max={1.4}
                 step={0.05}
                 precision={2}
                 unit="x"
                 onChange={(v) =>
-                  patchScene3D((s) => ({ ...s, camera3d: { ...s.camera3d, bloomStrength: v } }))
+                  patchRhythmTheme((r)=>({...r,bloomIntensity:v}))
                 }
               />
 
-              <ElasticSlider
-                label={tx('暗调磨砂谱面浓度 (Frosted Glass)', 'Staff Surface Opacity')}
-                value={Number((scene3d.scoreSurface.glassOpacity * 100).toFixed(0))}
-                min={35}
-                max={95}
-                step={1}
-                unit="%"
-                onChange={(v) =>
-                  patchScene3D((s) => ({
-                    ...s,
-                    scoreSurface: { ...s.scoreSurface, glassOpacity: Number((v / 100).toFixed(2)) },
-                  }))
-                }
-              />
-
-              <ElasticSlider
-                label={tx('360° 场馆环绕运镜速度 (Orbit Speed)', '360° Orbit Speed')}
+              {summer && <ElasticSlider
+                label={tx('谱面下方底色','Staff shading')} value={Math.round(scene3d.scoreSurface.glassOpacity*100)}
+                min={0} max={100} step={1} unit="%"
+                onChange={v=>patchScene3D(s=>({...s,scoreSurface:{...s.scoreSurface,glassOpacity:v/100}}))} />}
+              </>}
+              {!manual && !fixed && <ElasticSlider
+                label={summer && mode==='music' ? tx('镜头移动幅度','Shot travel') : tx('运镜速度','Camera speed')}
                 value={scene3d.camera3d.orbitSpeed ?? 1.0}
                 min={0}
-                max={2.5}
-                step={0.1}
-                precision={1}
+                max={summer && mode==='music'?1.45:2.5}
+                step={0.05}
+                precision={2}
                 unit="x"
                 onChange={(v) =>
                   patchScene3D((s) => ({ ...s, camera3d: { ...s.camera3d, orbitSpeed: v } }))
                 }
-              />
+              />}
 
               <ElasticSlider
                 label={
@@ -1194,7 +1134,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               />
             </section>
 
-            {/* Unified 3D PBR Notehead Material Inspector (Replaces old 6-icon panel) */}
+            {/* Notehead controls */}
             <section className="space-y-3 border-t border-white/[0.07] pt-4">
               <div className="text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
                 {tx('UNIFIED 3D NOTEHEAD · 统一主题质感音符', 'UNIFIED 3D NOTEHEAD')}
@@ -1241,6 +1181,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     onChange={(e) =>
                       patchScene3D((s) => ({
                         ...s,
+                        rhythmTheme:{...rhythmTheme,hitColor:e.target.value},
                         noteMaterial: { ...s.noteMaterial, hitEmissiveColor: e.target.value },
                       }))
                     }
@@ -1255,6 +1196,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     onChange={(e) =>
                       patchScene3D((s) => ({
                         ...s,
+                        rhythmTheme:{...rhythmTheme,cymbalGlow:e.target.value},
                         noteMaterial: { ...s.noteMaterial, cymbalHitColor: e.target.value },
                       }))
                     }

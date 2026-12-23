@@ -434,7 +434,8 @@ export class HitEffectsLayer {
     timedHits: TimedDrumHit[],
     currentBeat: number,
     currentTimeSec: number,
-    theme: RhythmThemeConfig
+    theme: RhythmThemeConfig,
+    hasChibiHalos: boolean
   ): HitEffectsUpdateResult {
     if (timedHits !== this.cachedHitsRef) {
       this.cachedHitsRef = timedHits;
@@ -505,6 +506,16 @@ export class HitEffectsLayer {
         hit.piece === 'kick' ||
         hit.piece.startsWith('crash');
 
+      const crash = hit.piece.startsWith('crash');
+      const impact = theme.adaptiveSpacing ? (crash ? 1 : isAccent ? .8 : .58) : 1;
+      let life = RIPPLE_LIFE;
+      if (theme.adaptiveSpacing) {
+        life = crash ? .46 : isAccent ? .32 : .21;
+        for (let j=i+1; j<timedHits.length && timedHits[j].timeSec-hit.timeSec<life; j++) {
+          const dt=timedHits[j].timeSec-hit.timeSec;
+          if(dt>.012){life=Math.max(.1,dt);break;}
+        }
+      }
       // Contribute to localized trigger-zone pulse for FlowingStaff
       if (ageSec >= -0.02 && ageSec <= 0.36) {
         const attack = ageSec < 0 ? 1.0 + ageSec / 0.02 : 1.0;
@@ -517,9 +528,9 @@ export class HitEffectsLayer {
       const sample = evaluateLanePoint(deltaBeat, slot, theme, currentTimeSec);
       if (sample.alphaFade < 0.02) continue;
 
-      // 1. Concentric Double-Ring Contact Halo (all drums + crash cymbals for crisp visual punctuation)
-      if ((!isCymbal || hit.piece.startsWith('crash')) && ageSec >= -0.02 && ageSec <= RIPPLE_LIFE) {
-        const progress = THREE.MathUtils.clamp((ageSec + 0.02) / (RIPPLE_LIFE + 0.02), 0, 1);
+      // Chibi sprites draw a separate halo at each face, including simultaneous crashes.
+      if ((!isCymbal || (crash && !hasChibiHalos)) && ageSec >= -0.02 && ageSec <= life) {
+        const progress = THREE.MathUtils.clamp((ageSec + 0.02) / (life + 0.02), 0, 1);
         const pieceRadius = hit.piece.startsWith('crash')
           ? 0.96
           : hit.piece === 'kick'
@@ -534,15 +545,15 @@ export class HitEffectsLayer {
           binormal: sample.binormal,
           normal: sample.normal,
           progress,
-          radius: pieceRadius * rippleRadiusCfg * noteScale * (isAccent ? 1.12 : 1.0),
-          intensity: (0.76 + pulseScale * 0.28) * sample.alphaFade,
+          radius: pieceRadius * impact * rippleRadiusCfg * noteScale * (isAccent ? 1.12 : 1.0),
+          intensity: impact * (0.76 + pulseScale * 0.28) * sample.alphaFade,
           isAccent,
         });
       }
 
       // 2. Restrained Warm Contact Light (subtly illuminates nearby gym floor without washout)
       if (ageSec >= 0 && ageSec <= 0.34) {
-        const lightDecay = Math.exp(-ageSec * 7.5);
+        const lightDecay = impact * Math.exp(-ageSec * 7.5 / impact);
         const lum = lightDecay * hit.velocity * (isAccent ? 1.05 : 0.72) * (0.65 + pulseScale * 0.35);
         if (lum > 0.04) {
           activeLights.push({
@@ -698,7 +709,7 @@ export class HitEffectsLayer {
 
       const s0 = evaluateLanePoint(dBeatFrom, resolveEffectSlot(link.from.piece), theme, currentTimeSec);
       const s1 = evaluateLanePoint(dBeatTo, resolveEffectSlot(link.to.piece), theme, currentTimeSec);
-      const curveAlpha = Math.min(s0.alphaFade, s1.alphaFade);
+      const curveAlpha = Math.min(s0.alphaFade, s1.alphaFade) * (theme.arcGain ?? 1) * (theme.adaptiveSpacing && dur<.17 ? .48 : 1);
       if (curveAlpha < 0.02) continue;
 
       const lift = link.isCymbal ? 0.04 : 0.14;

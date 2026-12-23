@@ -1,14 +1,14 @@
 import type { ThemePackageJSON } from '../types.js';
 
-export type AnimeRenderMode = 'anime' | 'original';
+export type AnimeRenderMode = 'anime';
 
 /**
  * Unified 90s anime-film visual styling contract for the Three.js 3D gym,
  * cel/toon shading, dual-layer structural ink outlines, painterly brushwork,
- * warm sunlit atmosphere, and A/B comparison rendering ('anime' vs 'original').
+ * and warm sunlit atmosphere.
  */
 export interface AnimeStyleConfig {
-  /** Render pipeline A/B switch ('anime' = 90s anime cel/painterly pass, 'original' = legacy PBR/AgX look) */
+  /** Kept for saved presets. All stages use the anime pipeline. */
   renderMode: AnimeRenderMode;
   /** Primary silhouette & outer contour ink opacity/strength (0..2, default 1.0) */
   outlineStrength: number;
@@ -127,7 +127,7 @@ function stripUndefined<T extends object>(source?: Partial<T> | null): Partial<T
 export function getDefaultAnimeStyleForTheme(theme?: ThemePackageJSON | null): AnimeStyleConfig {
   const isKamakura =
     theme?.scene3d?.sceneId === 'kamakura_crossing' ||
-    theme?.id === 'slam-dunk-kamakura' ||
+    theme?.id === 'slam-dunk-kamakura-summer' ||
     Boolean(theme?.scene3d?.arenaModelUrl?.toLowerCase().includes('kamakura'));
   const base = isKamakura ? KAMAKURA_ANIME_STYLE : DEFAULT_ANIME_STYLE;
   return {
@@ -157,6 +157,7 @@ export function getResolvedAnimeStyle(
     ...baseDefault,
     ...fromTheme,
     ...fromOverride,
+    renderMode: 'anime',
     sunlightDirection: [rawDir[0], rawDir[1], rawDir[2]],
   };
 }

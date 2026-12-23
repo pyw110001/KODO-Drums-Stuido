@@ -667,7 +667,7 @@ export const BackdropWorld: React.FC<BackdropWorldProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: palette.bgBase, overflow: 'hidden' }}>
-      {/* Overscanned Camera-Rigged World Container (prevents black edges during shake/zoom) */}
+      {/* Overscan prevents black edges during slow camera drift. */}
       <div
         style={{
           position: 'absolute',

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clapperboard,
   FileMusic,
@@ -32,7 +32,7 @@ type StudioView = 'hub' | 'import' | 'editor' | 'studio';
 
 export const App: React.FC = () => {
   const { locale, setLocale, tx } = useI18n();
-  const [view, setView] = useState<StudioView>('hub');
+  const [view, setView] = useState<StudioView>(() => window.location.hash === '#stage' ? 'studio' : 'hub');
   const [projects, setProjects] = useState<ProjectRecord[]>(() => createBuiltinDemoProjects());
   const [activeProjectId, setActiveProjectId] = useState<string>(KIRAMEKU_TOKI_PROJECT_ID);
   const [themes, setThemes] = useState<ThemePackageJSON[]>(() => PRESET_THEMES);
@@ -53,9 +53,19 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [toast]);
 
+  // A shared #stage link also works when the workbench is already open.
+  useEffect(() => {
+    const followStageLink = () => {
+      if (window.location.hash === '#stage') setView('studio');
+    };
+    window.addEventListener('hashchange', followStageLink);
+    return () => window.removeEventListener('hashchange', followStageLink);
+  }, []);
+
   // Initial hydration + SSE subscription
   useEffect(() => {
     let mounted = true;
+    let hasSnapshot = false;
     void (async () => {
       const [h, projRes, themeRes, renderList] = await Promise.all([
         kodoApi.getHealth(),
@@ -80,11 +90,12 @@ export const App: React.FC = () => {
         }
         setThemes(mergedThemes);
       }
-      setRenders(renderList);
+      if (!hasSnapshot) setRenders(renderList);
     })();
 
     const unsubscribe = kodoApi.subscribeRenderStream(
       (allJobs) => {
+        hasSnapshot = true;
         if (mounted) setRenders(allJobs);
       },
       (singleJob) => {
@@ -136,6 +147,27 @@ export const App: React.FC = () => {
     [renders]
   );
 
+  // Refresh only when an active render hasn't received updates. Ignore stale responses
+  // if a more recent stream event or a newly submitted job has replaced this list.
+  useEffect(() => {
+    if (!activeRenderCount) return;
+    let closed = false;
+    let timer: number;
+    const refresh = async () => {
+      try {
+        const jobs = await kodoApi.listRenders(true);
+        if (!closed) setRenders(prev => prev === renders ? jobs : prev);
+      } catch {
+        if (!closed) timer = window.setTimeout(refresh, 4000);
+      }
+    };
+    timer = window.setTimeout(refresh, 4000);
+    return () => {
+      closed = true;
+      window.clearTimeout(timer);
+    };
+  }, [renders, activeRenderCount]);
+
   const handleOpenProject = (project: ProjectRecord, targetView: 'editor' | 'studio' = 'studio') => {
     setActiveProjectId(project.id);
     setView(targetView);
@@ -155,10 +187,39 @@ export const App: React.FC = () => {
     setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
   };
 
+  // Keep writes in click order. A render is one barrier: subsequent slider
+  // changes cannot reach the server until this exact version is enqueued.
+  const writes = useRef(Promise.resolve());
+  const unsynced = useRef(new Map<string, () => Promise<unknown>>());
+  const [syncFailed, setSyncFailed] = useState(false);
+  const serialize = (task: () => Promise<void>) => {
+    const next = writes.current.then(task);
+    writes.current = next.catch(() => {});
+    return next;
+  };
+  const remember = async (key: string, save: () => Promise<unknown>) => {
+    try {
+      await save();
+      unsynced.current.delete(key);
+    } catch (err) {
+      unsynced.current.set(key, save);
+      throw err;
+    } finally {
+      setSyncFailed(unsynced.current.size > 0);
+    }
+  };
+  const offline = () =>
+    showToast(tx('保存失败，更改保留在当前页面', 'Save failed. Changes remain on this page.'));
+  const saveProject = (p: ProjectRecord) =>
+    remember('project:' + p.id, () => kodoApi.updateProject(p, true));
+  const saveTheme = (t: ThemePackageJSON) =>
+    remember('theme:' + t.id, () => kodoApi.updateTheme(t, true));
   const handleSaveProject = async (proj: ProjectRecord) => {
-    const saved = await kodoApi.updateProject(proj);
-    handleUpdateProject(saved);
-    showToast(tx(`已保存鼓谱工程《${saved.name}》`, `Saved project "${saved.name}"`));
+    handleUpdateProject(proj);
+    await serialize(async () => {
+      await saveProject(proj);
+      showToast(tx(`已保存鼓谱工程《${proj.name}》`, `Saved project "${proj.name}"`));
+    }).catch(offline);
   };
 
   const handleDeleteProject = async (id: string) => {
@@ -181,13 +242,13 @@ export const App: React.FC = () => {
       thumbnailAccent: theme.palette.accentPrimary,
     };
     handleUpdateProject(nextProject);
-    void kodoApi.updateProject(nextProject);
+    void serialize(()=>saveProject(nextProject)).catch(offline);
     showToast(tx(`已切换主题：${theme.name}`, `Switched theme: ${theme.name}`));
   };
 
   const handleUpdateTheme = (updated: ThemePackageJSON) => {
     setThemes((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-    void kodoApi.updateTheme(updated);
+    void serialize(()=>saveTheme(updated)).catch(offline);
   };
 
   const handleThemeGenerated = (theme: ThemePackageJSON, notice?: string) => {
@@ -205,24 +266,47 @@ export const App: React.FC = () => {
 
   const handleTriggerRender = async (mode: RenderJobMode) => {
     if (!activeProject) return;
-    // Save latest edits first so server renders current score
-    await kodoApi.updateProject(activeProject);
-    const job = await kodoApi.enqueueRender({
-      projectId: activeProject.id,
-      projectName: activeProject.name,
-      themeId: activeTheme.id,
-      mode,
-    });
-    setRenders((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
-    setRenderDrawerOpen(true);
-    showToast(tx(`已加入渲染队列：${activeProject.name}`, `Queued render: ${activeProject.name}`));
+    await serialize(async () => {
+      try {
+        await saveTheme(activeTheme);
+        await saveProject(activeProject);
+      } catch {
+        showToast(
+          tx('保存失败，未提交渲染。更改保留在当前页面', 'Save failed. Render was not submitted.')
+        );
+        return;
+      }
+      const job = await kodoApi.enqueueRender({
+        projectId: activeProject.id,
+        projectName: activeProject.name,
+        themeId: activeTheme.id,
+        mode,
+      });
+      setRenders((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev]));
+      setRenderDrawerOpen(true);
+      showToast(
+        tx(`已加入渲染队列 · ${activeProject.name}`, `Queued render · ${activeProject.name}`)
+      );
+    }).catch(() =>
+      showToast(
+        tx('渲染提交失败，请检查服务连接', 'Render submission failed. Check the server connection.')
+      )
+    );
   };
 
   const handleCancelRender = async (id: string) => {
-    await kodoApi.cancelRender(id);
-    setRenders((prev) =>
-      prev.map((j) => (j.id === id ? { ...j, status: 'cancelled' } : j))
-    );
+    try {
+      await kodoApi.cancelRender(id);
+      setRenders((prev) =>
+        prev.map((j) =>
+          j.id === id && j.status !== 'completed' ? { ...j, status: 'cancelled' } : j
+        )
+      );
+    } catch {
+      showToast(
+        tx('取消失败，请检查服务连接', 'Cancellation failed. Check the server connection.')
+      );
+    }
   };
 
   const pillOptions: PillNavOption<StudioView>[] = useMemo(
@@ -435,6 +519,15 @@ export const App: React.FC = () => {
       />
 
       {/* Minimalist Floating Toast */}
+      {syncFailed && (
+        <button type="button" className="fixed top-16 right-6 z-50 rounded-lg border border-amber-400/40 bg-[#221d18] px-4 py-2 text-xs text-amber-200"
+          onClick={()=>void serialize(async()=>{
+            for(const [key,save] of unsynced.current) await remember(key,save);
+            showToast(tx('已同步','Saved'));
+          }).catch(offline)}>
+          {tx('更改尚未同步 · 点击重试','Unsaved changes · Retry')}
+        </button>
+      )}
       {toast && (
         <div className="pointer-events-none fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-white/[0.14] bg-[#101018]/95 px-4 py-2.5 text-xs text-[#F4F4F6] shadow-2xl backdrop-blur-xl">
           <span

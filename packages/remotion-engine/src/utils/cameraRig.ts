@@ -1,17 +1,15 @@
 import type { ThemePackageJSON, TimedDrumHit } from '@kodo/shared';
-import { clamp, seededFbm, seededNoise, smoothstep } from './deterministic';
+import { clamp, smoothstep } from './deterministic';
 
 export interface CameraRigInput {
   timeSec: number;
-  frame: number;
-  fps: number;
   timedHits: TimedDrumHit[];
   camera: ThemePackageJSON['camera'];
   sectionEnergy: number;
 }
 
 export interface CameraRigState {
-  /** Backdrop scale (> 1.0 on kick zoom-punch) */
+  /** Smooth backdrop scale */
   scale: number;
   /** Backdrop horizontal offset in px */
   translateX: number;
@@ -53,17 +51,9 @@ export function findFirstHitIndexAtOrAfter(
   return lo;
 }
 
-/**
- * 100% deterministic virtual camera rig ("背景狂暴、谱面稳中带劲").
- * Kick drives crisp depth zoom-punch (exp(-dt * 12)),
- * Snare drives sharp vertical/tilt snap,
- * Crash drives seeded micro-shake + climax flash,
- * Chorus boosts drift and dynamic punch!
- */
+/** Keep camera movement independent of drum hits. Energies drive local visual effects. */
 export function computeCameraRig({
   timeSec,
-  frame,
-  fps,
   timedHits,
   camera,
   sectionEnergy,
@@ -137,30 +127,11 @@ export function computeCameraRig({
     (Math.cos(timeSec * 0.53) * 10 + Math.sin(timeSec * 0.97) * 5) * driftStrength;
   const driftRot = Math.sin(timeSec * 0.48) * 0.55 * driftStrength;
 
-  // Deterministic seeded micro-shake on Crash & subtle snap on Snare
-  const continuousFrame = timeSec * fps;
-  const shakeFreq = continuousFrame * 0.85;
-  const crashAmp = Math.max(0, camera.crashShakePx) * normCrash * chorusBoost;
-  const shakeX = seededFbm(shakeFreq, 409) * crashAmp;
-  const shakeY = seededFbm(shakeFreq + 37.2, 911) * crashAmp;
-  const shakeRot = seededNoise(shakeFreq * 1.1, 1337) * normCrash * 0.9 * chorusBoost;
-
-  // Crisp vertical & rotational snap on Snare
-  const snareDir = seededNoise(Math.floor(continuousFrame / 2), 2027) >= 0 ? 1 : -1;
-  const snareSnapY = -normSnare * 7.5 * chorusBoost;
-  const snareSnapRot = snareDir * normSnare * 0.45 * chorusBoost;
-
-  // Kick zoom-punch + subtle chorus breathing
-  const baseBreathing = 1.02 + Math.sin(timeSec * 1.2) * 0.008 * chorusBoost;
-  const kickPunchScale = normKick * Math.max(0, camera.kickZoomPunch) * chorusBoost;
-  const snarePunchScale = normSnare * 0.012 * chorusBoost;
-  const scale = clamp(baseBreathing + kickPunchScale + snarePunchScale, 1.0, 1.18);
-
   return {
-    scale,
-    translateX: clamp(driftX + shakeX, -48, 48),
-    translateY: clamp(driftY + shakeY + snareSnapY, -40, 40),
-    rotateDeg: clamp(driftRot + shakeRot + snareSnapRot, -3.2, 3.2),
+    scale: clamp(1.02 + Math.sin(timeSec * 1.2) * 0.008 * chorusBoost, 1.0, 1.18),
+    translateX: clamp(driftX, -48, 48),
+    translateY: clamp(driftY, -40, 40),
+    rotateDeg: clamp(driftRot, -3.2, 3.2),
     kickEnergy: clamp(normKick, 0, 1),
     snareEnergy: clamp(normSnare, 0, 1),
     crashEnergy: clamp(normCrash, 0, 1),

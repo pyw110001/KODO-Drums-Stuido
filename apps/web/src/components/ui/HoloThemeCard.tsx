@@ -4,6 +4,7 @@ import { useGSAP } from '@gsap/react';
 import { Check, Box, Sparkles, TrainFront } from 'lucide-react';
 import { getResolvedScene3D, resolveScene3DId, type ThemePackageJSON } from '@kodo/shared';
 import { cn } from '../../lib/cn';
+import { scenePoster } from '../../lib/scenePoster';
 import { useI18n } from '../../lib/i18n';
 
 gsap.registerPlugin(useGSAP);
@@ -17,7 +18,7 @@ interface HoloThemeCardProps {
 
 /**
  * Ported React Bits Tilted / Holo Card:
- * 3D cursor-tilt obsidian theme card with holographic light sheen and 3D PBR material preview.
+ * 3D cursor-tilt obsidian theme card with holographic light sheen and 3D scene preview.
  */
 export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   theme,
@@ -66,6 +67,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   });
 
   const { tx } = useI18n();
+  const poster = scenePoster(theme.id);
   const accent = theme.palette.accentPrimary;
   const secondary = theme.palette.accentSecondary;
   const scene3d = getResolvedScene3D(theme);
@@ -73,7 +75,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   const isKamakura = sceneId === 'kamakura_crossing';
   const noteStyleLabel =
     scene3d.noteStyle === 'basketball'
-      ? tx('PBR 3D 篮球符头', 'PBR 3D Basketball Note')
+      ? tx('3D 篮球符头', '3D Basketball Note')
       : scene3d.noteStyle === 'flame_orb'
         ? tx('炎珠晶球符头', 'Flame Orb Note')
         : tx('赛博晶体符头', 'Cyber Core Note');
@@ -114,6 +116,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
           }}
         />
 
+        {poster && <img className="mb-3 aspect-[2.8] w-full rounded-lg object-cover" src={poster} alt="" loading="lazy" />}
         {/* Header */}
         <div className="relative z-10 flex items-start justify-between gap-2">
           <div className="min-w-0">
@@ -138,7 +141,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
           {theme.description}
         </p>
 
-        {/* Unified 3D PBR Material & Arena Preview Strip */}
+        {/* Unified 3D Material & Arena Preview Strip */}
         <div
           className="relative z-10 mt-3.5 flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] px-3 py-2.5"
           style={{
@@ -210,7 +213,12 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
             ))}
           </div>
           <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-mono-num text-[#9A9AA8]">
-            DOF {Math.round(scene3d.camera3d.dofAperture * 100)}% · {scene3d.camera3d.pitchDeg}°
+            {scene3d.edition === 'summer'
+              ? (scene3d.verificationCamera && scene3d.verificationCamera !== 'game_orbit'
+                ? tx('固定机位','Fixed')
+                : scene3d.cameraMode === 'music' ? tx('音乐分镜','Music')
+                : scene3d.cameraMode === 'manual' ? tx('手动机位','Manual') : tx('连续运镜','Drift'))
+              : tx('场景曝光 ','Exposure ') + scene3d.camera3d.gymExposure.toFixed(2)}
           </span>
         </div>
       </button>

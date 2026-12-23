@@ -332,7 +332,8 @@ export class TacticalMarkerLayer {
     currentBeat: number,
     currentTimeSec: number,
     theme: RhythmThemeConfig,
-    hihatStyle: HiHatVisualStyle = 'chibi_shohoku'
+    hihatStyle: HiHatVisualStyle = 'chibi_shohoku',
+    projectionY: number
   ): void {
     const show = theme.showTacticalMarkers !== false;
     this.group.visible = show;
@@ -349,6 +350,7 @@ export class TacticalMarkerLayer {
     const primaryCol = new THREE.Color(theme.primaryColor || '#FFF0CE');
     const accentCol = new THREE.Color(theme.accentColor || '#E9BA73');
     this.triggerColor.copy(primaryCol).lerp(accentCol, 0.25);
+    if (theme.cymbalGlow) this.triggerColor.set(theme.cymbalGlow);
 
     let slotIdx = 0;
 
@@ -419,7 +421,9 @@ export class TacticalMarkerLayer {
     }
 
     if (useChibiHihats) {
-      this.chibiHihatLayer.update(timedHits, currentBeat, currentTimeSec, theme, chibiAtlasId);
+      this.chibiHihatLayer.update(
+        timedHits, currentBeat, currentTimeSec, theme, chibiAtlasId, projectionY
+      );
     } else {
       this.chibiHihatLayer.hideAll();
     }

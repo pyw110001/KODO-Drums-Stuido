@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { getThemeById, type DrumScoreJSON, type ProjectRecord } from '@kodo/shared';
+import { getThemeById, SUMMER_GYM, type DrumScoreJSON, type ProjectRecord } from '@kodo/shared';
 import { store } from '../db/store.js';
 import { createStarterTemplateScore } from '../services/scoreParser.js';
 
@@ -37,7 +37,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       return reply.code(400).send({ error: 'Invalid project payload', details: parsed.error.flatten() });
     }
     const body = parsed.data;
-    const themeId = body.themeId || 'slam-dunk-shohoku';
+    const themeId = body.themeId || SUMMER_GYM;
     const theme = store.getTheme(themeId) ?? getThemeById(themeId);
 
     const score: DrumScoreJSON =

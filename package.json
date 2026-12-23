@@ -9,6 +9,9 @@
     "dev:server": "pnpm --filter @kodo/server dev",
     "build": "pnpm --filter @kodo/shared build && pnpm --filter @kodo/remotion-engine build && pnpm --filter @kodo/web build && pnpm --filter @kodo/server build",
     "typecheck": "pnpm -r typecheck",
+    "check:summer": "pnpm --filter @kodo/server exec tsx scripts/check-summer.mts",
+    "render:stills": "pnpm --filter @kodo/server exec tsx scripts/scene-stills.mts",
+    "render:clips": "pnpm --filter @kodo/server exec tsx scripts/scene-clips.mts",
     "render:demo": "pnpm --filter @kodo/remotion-engine render:demo"
   },
   "devDependencies": {

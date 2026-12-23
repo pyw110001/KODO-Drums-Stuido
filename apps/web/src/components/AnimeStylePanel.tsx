@@ -3,7 +3,7 @@ import {
   ANIME_STYLE_RANGES,
   DEFAULT_ANIME_STYLE,
   getVerificationCameraOptions,
-  type AnimeRenderMode,
+
   type AnimeStyleConfig,
   type AnimeStyleNumericKey,
   type HiHatVisualStyle,
@@ -20,7 +20,7 @@ import {
   Layers,
   PenTool,
   RotateCcw,
-  Sparkles,
+
   Sun,
 } from 'lucide-react';
 import { ElasticSlider } from './ui';
@@ -116,7 +116,7 @@ function isModifiedFromDefault(
   style: AnimeStyleConfig,
   baseline: AnimeStyleConfig = DEFAULT_ANIME_STYLE
 ): boolean {
-  if (style.renderMode !== baseline.renderMode) return true;
+
   const numericKeys = Object.keys(ANIME_STYLE_RANGES) as AnimeStyleNumericKey[];
   for (const key of numericKeys) {
     if (Math.abs(style[key] - baseline[key]) > 1e-4) {
@@ -137,7 +137,7 @@ interface ControlGroupProps {
   icon: React.ReactNode;
   open: boolean;
   onToggle: () => void;
-  dimmed?: boolean;
+
   children: React.ReactNode;
 }
 
@@ -147,15 +147,10 @@ const ControlGroup: React.FC<ControlGroupProps> = ({
   icon,
   open,
   onToggle,
-  dimmed = false,
+
   children,
 }) => (
-  <div
-    className={cn(
-      'rounded-xl border border-white/[0.08] bg-[#0C0C10] transition-opacity',
-      dimmed && 'opacity-60'
-    )}
-  >
+  <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10]">
     <button
       type="button"
       onClick={onToggle}
@@ -208,7 +203,6 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
     color: true,
   });
 
-  const isAnime = animeStyle.renderMode === 'anime';
   const isKamakura = sceneId === 'kamakura_crossing';
   const cameraAngleOptions = useMemo(() => getVerificationCameraOptions(sceneId), [sceneId]);
   const activeCameraOption = useMemo(
@@ -226,11 +220,6 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
 
   const toggleGroup = (key: GroupKey) => {
     setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const setRenderMode = (mode: AnimeRenderMode) => {
-    if (animeStyle.renderMode === mode) return;
-    onChangeAnimeStyle((prev) => ({ ...prev, renderMode: mode }));
   };
 
   const setNumeric = (key: AnimeStyleNumericKey, value: number) => {
@@ -270,83 +259,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         </button>
       </div>
 
-      {/* 1. Original / Anime Instant A/B Toggle Switch */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] font-mono-num uppercase tracking-[0.14em] text-[#8A8A96]">
-            {tx('A/B RENDER MODE · 即时对照', 'A/B RENDER MODE')}
-          </span>
-          <span
-            className={cn(
-              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-mono-num uppercase',
-              isAnime
-                ? 'border-[#E9BA73]/40 bg-[#E9BA73]/[0.12] text-[#F5D69E]'
-                : 'border-white/[0.14] bg-white/[0.05] text-[#C8C8D4]'
-            )}
-          >
-            <span
-              className={cn(
-                'h-1.5 w-1.5 rounded-full',
-                isAnime ? 'bg-[#E9BA73] shadow-[0_0_8px_#E9BA73]' : 'bg-[#9A9AA8]'
-              )}
-            />
-            {isAnime ? '90s ANIME' : 'ORIGINAL PBR'}
-          </span>
-        </div>
-
-        <div
-          role="radiogroup"
-          aria-label="Render Mode A/B Switch"
-          className="grid grid-cols-2 gap-1 rounded-lg border border-white/[0.07] bg-[#060609] p-1"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={isAnime}
-            onClick={() => setRenderMode('anime')}
-            className={cn(
-              'flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-all cursor-pointer',
-              isAnime
-                ? 'border border-[#E9BA73]/50 bg-gradient-to-b from-[#E9BA73]/[0.20] to-[#C85A2B]/[0.18] text-white shadow-[0_0_16px_rgba(233,186,115,0.18)]'
-                : 'border border-transparent text-[#8A8A96] hover:text-white'
-            )}
-          >
-            <Sparkles className="h-3 w-3 text-[#E9BA73]" />
-            <span>{tx('Anime 动漫', 'Anime NPR')}</span>
-          </button>
-
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!isAnime}
-            onClick={() => setRenderMode('original')}
-            className={cn(
-              'flex items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-semibold transition-all cursor-pointer',
-              !isAnime
-                ? 'border border-white/25 bg-white/[0.12] text-white shadow-[0_0_12px_rgba(255,255,255,0.08)]'
-                : 'border border-transparent text-[#8A8A96] hover:text-white'
-            )}
-          >
-            <span>{tx('Original 原始', 'Original PBR')}</span>
-          </button>
-        </div>
-
-        {!isAnime && (
-          <div className="rounded-lg border border-white/[0.06] bg-[#08080C] px-2.5 py-1.5 text-[10px] text-[#8A8A96]">
-            {locale === 'en' ? (
-              <>
-                Previewing Original PBR baseline. Switch back to <span className="text-[#E9BA73]">Anime NPR</span> to adjust the 14 stylization controls live.
-              </>
-            ) : (
-              <>
-                当前处于原始 PBR 写实对照模式；切换回 <span className="text-[#E9BA73]">Anime 动漫</span> 实时预览下方 14 项风格化参数。
-              </>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 2. Environment Preview Mode + 4 Camera Angle Selector */}
+      {/* Environment Preview Mode + 4 Camera Angle Selector */}
       <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5 space-y-2.5">
         <button
           type="button"
@@ -418,7 +331,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-2 gap-1.5 [&>button:first-child]:col-span-2">
             {cameraAngleOptions.map((cam) => {
               const active = verificationCamera === cam.id;
               return (
@@ -503,7 +416,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
           icon={<PenTool className="h-3.5 w-3.5" />}
           open={openGroups.linework}
           onToggle={() => toggleGroup('linework')}
-          dimmed={!isAnime}
+
         >
           <ElasticSlider
             compact
@@ -553,7 +466,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
           icon={<Layers className="h-3.5 w-3.5" />}
           open={openGroups.shading}
           onToggle={() => toggleGroup('shading')}
-          dimmed={!isAnime}
+
         >
           {/* Toon Shading Levels (3-5) */}
           <div className="space-y-1.5">
@@ -623,7 +536,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
           icon={<Sun className="h-3.5 w-3.5" />}
           open={openGroups.lighting}
           onToggle={() => toggleGroup('lighting')}
-          dimmed={!isAnime}
+
         >
           <ElasticSlider
             compact
@@ -720,7 +633,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
           icon={<Film className="h-3.5 w-3.5" />}
           open={openGroups.color}
           onToggle={() => toggleGroup('color')}
-          dimmed={!isAnime}
+
         >
           <ElasticSlider
             compact

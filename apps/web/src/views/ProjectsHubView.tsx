@@ -2,7 +2,6 @@ import React, { useRef } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import {
-  ArrowUpRight,
   Disc3,
   FileAudio,
   FileMusic,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   resolveScene3DId,
+  SUMMER_COAST,
   type ProjectRecord,
   type ThemePackageJSON,
 } from '@kodo/shared';
@@ -25,6 +25,7 @@ import {
   SpecularButton,
   SpotlightCard,
 } from '../components/ui';
+import { scenePoster } from '../lib/scenePoster';
 import { useI18n } from '../lib/i18n';
 
 gsap.registerPlugin(useGSAP);
@@ -83,9 +84,10 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
   const others = projects.slice(1);
   const themeById = new Map(themes.map((t) => [t.id, t]));
   const featuredTheme = featured ? themeById.get(featured.themeId) : undefined;
+  const featuredPoster = featured && scenePoster(featured.themeId);
   const featuredIsKamakura = featuredTheme
     ? resolveScene3DId(featuredTheme) === 'kamakura_crossing'
-    : featured?.themeId === 'slam-dunk-kamakura';
+    : featured?.themeId === SUMMER_COAST;
 
   return (
     <div ref={scopeRef} className="h-full overflow-y-auto px-8 py-7">
@@ -98,7 +100,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                 className="h-1.5 w-1.5 rounded-full"
                 style={{ background: 'var(--accent)', boxShadow: '0 0 8px var(--accent)' }}
               />
-              OBSIDIAN DRUM SCORE LIGHT-RAIL STUDIO
+              DRUM SCORE　/　ANIMATION
             </div>
             <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-[#F4F4F6] sm:text-4xl">
               {locale === 'en' ? (
@@ -113,8 +115,8 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-[#8A8A96]">
               {tx(
-                '将任意鼓谱或原曲音频转化为 16:9 高燃动漫光轨动态鼓谱视频。背景高能爆发，前景谱面稳如磐石。',
-                'Transform any drum sheet or studio audio into 16:9 2.5D anime Rhythm Flow performance videos with rock-solid readable notation.'
+                '选择工程，校准鼓点，在三维舞台中预览并导出 16∶9 演奏动画。',
+                'Choose a score, sync its hits and preview or render a 16:9 performance on the 3D stage.'
               )}
             </p>
           </div>
@@ -166,7 +168,13 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                   spotlightColor={`${featured.thumbnailAccent || '#FF4D29'}26`}
                   spotlightSize={440}
                 >
-                  <div className="flex h-full flex-col justify-between gap-6">
+                  {featuredPoster && (
+                    <div aria-hidden="true" className="pointer-events-none absolute -inset-6">
+                      <img className="h-full w-full object-cover" src={featuredPoster} alt="" />
+                      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,10,21,.89),rgba(5,10,21,.46)_25%,transparent_44%,rgba(5,10,21,.05)_54%,rgba(5,10,21,.84)_78%,#07090f)]" />
+                    </div>
+                  )}
+                  <div className="relative flex h-full min-h-[330px] flex-col justify-between gap-5">
                     <div className="flex items-start justify-between gap-4">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
@@ -175,9 +183,11 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                             style={{ background: featured.thumbnailAccent || 'var(--accent)' }}
                           >
                             <Disc3 className="h-3 w-3" />
-                            {SOURCE_LABELS[featured.sourceType]}
+                            {featured.sourceType === 'demo'
+                              ? featured.id === 'slam-dunk-demo' ? tx('示例', 'DEMO') : tx('完整版', 'FULL')
+                              : SOURCE_LABELS[featured.sourceType]}
                           </span>
-                          <span className="rounded-full border border-white/[0.1] bg-white/[0.03] px-2.5 py-0.5 text-[10px] font-mono-num text-[#A0A0AE]">
+                          <span className="rounded-full border border-white/15 bg-black/30 px-2.5 py-0.5 text-[10px] font-mono-num text-white/90">
                             {featured.animeOrGame}
                           </span>
                           {featuredIsKamakura && (
@@ -191,7 +201,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                         <h3 className="font-display text-2xl font-bold tracking-tight text-white">
                           {locale === 'en' ? featured.name : `《${featured.name}》`}
                         </h3>
-                        <p className="text-xs text-[#8A8A96]">
+                        <p className="text-xs text-white drop-shadow-md">
                           {featured.score.meta.artist} · {featured.score.sections.length}{' '}
                           {tx('个乐段编排', 'sections')} · {featured.score.hits.length}{' '}
                           {tx('个精准鼓点事件', 'drum hits')}
@@ -202,15 +212,15 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                         <span className="text-2xl font-bold text-white">
                           <RollingCounter value={featured.score.meta.bpm} />
                         </span>
-                        <span className="text-[10px] uppercase tracking-[0.16em] text-[#747482]">
+                        <span className="whitespace-nowrap text-[10px] uppercase tracking-[0.16em] text-white/85">
                           BPM · {featured.score.meta.timeSignature[0]}/{featured.score.meta.timeSignature[1]}
                         </span>
                       </div>
                     </div>
 
                     {/* Minimalist section energy bar strip */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-[10px] font-mono-num text-[#747482]">
+                    <div className="mt-auto space-y-2">
+                      <div className="flex items-center justify-between text-[10px] font-mono-num text-white/90">
                         <span>ENERGY TIMELINE · {featured.score.meta.totalMeasures} MEASURES</span>
                         <span>16:9 · 60FPS READY</span>
                       </div>
@@ -260,7 +270,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                         </SpecularButton>
                       </div>
 
-                      <span className="text-[11px] font-mono-num text-[#686876]">
+                      <span className="text-[11px] font-mono-num text-white/80">
                         {featuredTheme ? featuredTheme.name : `THEME: ${featured.themeId}`}
                       </span>
                     </div>
@@ -274,14 +284,13 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
               {/* Quick Import Tile */}
               <SpotlightCard
                 onClick={onCreateNew}
-                className="group cursor-pointer p-5 border-dashed border-white/[0.14] hover:border-white/[0.28]"
+                className="group order-last cursor-pointer border-dashed border-white/15 p-4 hover:border-white/30 sm:col-span-2"
               >
-                <div className="flex h-full min-h-[168px] flex-col justify-between">
+                <div className="flex h-full items-center gap-4">
                   <div className="flex items-center justify-between">
                     <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] text-white transition-transform duration-300 group-hover:scale-110">
                       <Plus className="h-5 w-5" style={{ color: 'var(--accent)' }} />
                     </span>
-                    <ArrowUpRight className="h-4 w-4 text-[#686876] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-white" />
                   </div>
                   <div>
                     <h4 className="text-sm font-semibold text-[#F4F4F6]">
@@ -289,7 +298,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                     </h4>
                     <p className="mt-1 text-[11px] leading-relaxed text-[#8A8A96]">
                       {tx(
-                        '支持 PDF / PNG 鼓谱、MIDI / MusicXML，或无谱原曲 MP3/WAV 通过 RTX 5080 Demucs 自动抽鼓。',
+                        '导入 PDF、PNG、MIDI 或 MusicXML，也可以从 MP3、WAV 提取鼓点。',
                         'Import PDF / PNG sheets, MIDI / MusicXML, or extract drums directly from MP3 / WAV via Demucs.'
                       )}
                     </p>
@@ -301,9 +310,10 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
               {others.map((project) => {
                 const isActive = project.id === activeProjectId;
                 const projTheme = themeById.get(project.themeId);
+                const poster = scenePoster(project.themeId);
                 const projIsKamakura = projTheme
                   ? resolveScene3DId(projTheme) === 'kamakura_crossing'
-                  : project.themeId === 'slam-dunk-kamakura';
+                  : project.themeId === SUMMER_COAST;
                 return (
                   <BorderGlow
                     key={project.id}
@@ -312,9 +322,15 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                   >
                     <SpotlightCard
                       onClick={() => onOpenProject(project, 'studio')}
-                      className="group h-full cursor-pointer border-0 p-5"
+                      className="group h-full cursor-pointer border-0 p-4"
                     >
-                      <div className="flex h-full min-h-[168px] flex-col justify-between gap-3">
+                      {poster && (
+                        <div className="pointer-events-none absolute -inset-4" aria-hidden="true">
+                          <img src={poster} alt="" className="h-full w-full object-cover" />
+                          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(5,10,21,.58),transparent_28%,rgba(5,10,21,.8)_55%,#090b13_92%)]" />
+                        </div>
+                      )}
+                      <div className="relative flex h-full min-h-[208px] flex-col justify-between gap-3">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
@@ -323,7 +339,7 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                                 project.sourceType === 'demo'
                                   ? {
                                       borderColor: `${project.thumbnailAccent || '#FF4D29'}55`,
-                                      backgroundColor: `${project.thumbnailAccent || '#FF4D29'}1A`,
+                                      backgroundColor: poster ? '#0b1425cc' : `${project.thumbnailAccent || '#FF4D29'}1A`,
                                       color: '#F4F4F6',
                                     }
                                   : undefined
@@ -336,10 +352,12 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                               ) : (
                                 <FileMusic className="h-2.5 w-2.5" />
                               )}
-                              {SOURCE_LABELS[project.sourceType]}
+                              {project.sourceType==='demo'
+                                ? (project.id==='slam-dunk-demo' ? tx('示例','DEMO') : tx('完整版','FULL'))
+                                : SOURCE_LABELS[project.sourceType]}
                             </span>
                             {projIsKamakura && (
-                              <span className="inline-flex items-center gap-1 rounded-md border border-[#24B5C8]/40 bg-[#24B5C8]/[0.12] px-1.5 py-0.5 text-[9px] font-mono-num text-[#9EEAF4]">
+                              <span className="inline-flex items-center gap-1 rounded-md border border-[#24B5C8]/40 bg-[#07394b]/80 px-1.5 py-0.5 text-[9px] font-mono-num text-[#9EEAF4]">
                                 <TrainFront className="h-2.5 w-2.5" />
                                 {tx('镰仓 3D', 'Kamakura 3D')}
                               </span>
@@ -361,23 +379,23 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                           )}
                         </div>
 
-                        <div>
-                          <div className="truncate text-[10px] font-mono-num text-[#8A8A96]">
+                        <div className="mt-auto">
+                          <div className="truncate text-[10px] font-mono-num text-white/75">
                             {project.animeOrGame}
                           </div>
-                          <h4 className="mt-0.5 truncate text-sm font-semibold text-[#F4F4F6]">
-                            {locale === 'en' ? project.name : `《${project.name}》`}
+                          <h4 title={project.name} className="mt-0.5 truncate text-sm font-semibold text-[#F4F4F6]">
+                            {locale === 'en' ? project.name : `《${project.name.replace(/\s*[(（]完整原曲版[)）]$/, '')}》`}
                           </h4>
                           {projTheme && (
-                            <div className="mt-1 truncate text-[10px] text-[#7A7A88]">
+                            <div className="mt-1 truncate text-[10px] text-white/75">
                               {projTheme.name}
                             </div>
                           )}
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] font-mono-num text-[#8A8A96]">
+                        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-white/15 pt-2 text-[10px] font-mono-num text-white/80">
                           <span>
-                            {project.score.meta.bpm} BPM · {project.score.meta.totalMeasures} BARS
+                            {project.score.meta.bpm} BPM · {project.score.meta.totalMeasures} {tx('小节','bars')}
                           </span>
                           <div className="flex items-center gap-2">
                             <button
@@ -386,11 +404,11 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
                                 e.stopPropagation();
                                 onOpenProject(project, 'editor');
                               }}
-                              className="text-[10px] text-[#8A8A96] transition-colors hover:text-white cursor-pointer"
+                              className="whitespace-nowrap text-[10px] text-white/80 transition-colors hover:text-white cursor-pointer"
                             >
                               {tx('谱面', 'Edit')}
                             </button>
-                            <span className="text-white/85 group-hover:text-white">
+                            <span className="whitespace-nowrap text-white/85 group-hover:text-white">
                               {tx('舞台 →', 'Stage →')}
                             </span>
                           </div>

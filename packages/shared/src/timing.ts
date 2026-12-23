@@ -63,7 +63,10 @@ function buildAnchorPoints(score: DrumScoreJSON): AnchorPoint[] {
 }
 
 export function globalBeatToTimeSec(globalBeat: number, score: DrumScoreJSON): number {
-  const anchors = buildAnchorPoints(score);
+  return interpolateBeat(globalBeat, score, buildAnchorPoints(score));
+}
+
+function interpolateBeat(globalBeat: number, score: DrumScoreJSON, anchors: AnchorPoint[]): number {
   const bpm = Math.max(20, score.meta.bpm || 120);
   const secPerBeat = 60 / bpm;
 
@@ -108,10 +111,11 @@ export function timeSecToGlobalBeat(timeSec: number, score: DrumScoreJSON): numb
 
 export function computeTimedHits(score: DrumScoreJSON): TimedDrumHit[] {
   const beatsPerMeasure = getBeatsPerMeasure(score);
+  const anchors = buildAnchorPoints(score);
   return score.hits
     .map((hit) => {
       const globalBeat = measureBeatToGlobalBeat(hit.measure, hit.beat, beatsPerMeasure);
-      const timeSec = globalBeatToTimeSec(globalBeat, score);
+      const timeSec = interpolateBeat(globalBeat, score, anchors);
       return { ...hit, globalBeat, timeSec };
     })
     .sort((a, b) => a.timeSec - b.timeSec || a.piece.localeCompare(b.piece));
@@ -137,13 +141,22 @@ export function getEnergyAtBeat(globalBeat: number, score: DrumScoreJSON): numbe
   return section ? section.energy : 0.65;
 }
 
-export function getChorusPreviewRange(score: DrumScoreJSON): { startSec: number; durationSec: number } {
+export function getChorusPreviewRange(
+  score: DrumScoreJSON,
+  firstChorus = false
+): {
+  startSec: number;
+  durationSec: number;
+} {
   const beatsPerMeasure = getBeatsPerMeasure(score);
-  const peakSection =
-    [...score.sections].sort((a, b) => b.energy - a.energy)[0] ?? null;
-  const startMeasure = peakSection ? peakSection.startMeasure : 1;
-  const startBeat = (startMeasure - 1) * beatsPerMeasure;
-  const startSec = Math.max(0, globalBeatToTimeSec(startBeat, score));
+  const peakSection = [...score.sections].sort((a, b) => b.energy - a.energy)[0] ?? null;
+  const first = firstChorus
+    ? score.sections.find((s) => s.moodTag === 'explosive_chorus')
+    : undefined;
+  const startBeat = (((first ?? peakSection)?.startMeasure ?? 1) - 1) * beatsPerMeasure;
+  const cue = globalBeatToTimeSec(startBeat, score);
+  // A short lead-in shows the transition. Align the start to a 30 fps preview frame.
+  const startSec = Math.max(0, first ? Math.floor((cue - 1.5) * 30) / 30 : cue);
   const totalDur = getScoreDurationSec(score);
   return {
     startSec: Math.min(startSec, Math.max(0, totalDur - 10)),

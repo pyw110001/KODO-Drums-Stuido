@@ -182,10 +182,15 @@ export type HiHatVisualStyle = 'chibi_shohoku' | 'chibi_kamakura' | 'tactical';
 /**
  * Centralized visual theme configuration for the 3D Rhythm Flow engine.
  * Controls ribbon silk shaders, curvature, rim-lit basketball notes, trails, ripples,
- * tactical cymbal playbook markers, and measure-end camera punctuation without ever
- * altering musical timing or note counts.
+ * and tactical cymbal markers without altering musical timing or note counts.
  */
 export interface RhythmThemeConfig {
+  /** Shorten cymbal accents in fast passages without scaling individual heads. */
+  adaptiveSpacing?: boolean;
+  arcGain?: number;
+  ballStyle?: Note3DStyle;
+  hitColor?: string;
+  cymbalGlow?: string;
   /** Theme identifier (default 'SLAM_DUNK_GOLDEN_FLOW') */
   id: string;
   /** Active visual mood preset ('CLEAN' | 'CINEMATIC' | 'ENERGETIC') */
@@ -230,11 +235,11 @@ export interface RhythmThemeConfig {
   environmentBlend: number;
   /** Show coach playbook wireframe tactical cymbal markers (× / ○ / ⊗ / ◇) */
   showTacticalMarkers: boolean;
-  /** Measure-end punctuation camera thump intensity (0.0 = off, 1.0 = default crisp pulse) */
-  measureEndShakeIntensity: number;
 }
 
 export interface Scene3DConfig {
+  edition?: 'summer';
+  cameraMode?: 'music' | 'orbit' | 'manual';
   /** Whether to render with the Three.js 3D Cinema Engine (default true) */
   enabled: boolean;
   /** Semantic 3D Blender scene identifier for scene-specific cameras, lighting, NPR & animators */
@@ -243,15 +248,15 @@ export interface Scene3DConfig {
   environmentPreviewMode?: boolean;
   /** Active camera mode ('game_orbit' = 360° game orbit; or 4 fixed QA benchmark cameras) */
   verificationCamera?: VerificationCameraId;
-  /** Baked UV2 lightmap URL (default '/models/shohoku_lightmap.png') */
+  /** Baked UV2 lightmap URL (default '/models/shohoku_summer_lightmap.png') */
   lightmapUrl?: string;
   /** Baked UV2 lightmap intensity multiplier (default 1.0) */
   lightmapIntensity?: number;
-  /** Restrained local NPR structural ink edge opacity (0 = off, default 0.28) */
+  /** @deprecated Retained for saved profiles. Use animeStyle.outlineStrength. */
   nprEdgeOpacity?: number;
   /** Renderer tone mapping mode ('agx' matches Blender 5.1 AgX, 'aces' = ACESFilmic) */
   toneMapping?: ToneMappingMode;
-  /** Blender-modeled anime/game arena GLB path (e.g. /models/shohoku_gym.glb or /api/assets/*.glb) */
+  /** Blender-modeled anime/game arena GLB path (e.g. /models/shohoku_gym_summer.glb or /api/assets/*.glb) */
   arenaModelUrl: string;
   /** Friendly label of the active 3D arena */
   arenaLabel: string;
@@ -285,7 +290,7 @@ export interface Scene3DConfig {
     yawDeg: number;
     /** Camera distance / macro zoom (5.5 ~ 13.0) */
     distance: number;
-    /** Shallow DOF bokeh strength (0.0 ~ 1.0) */
+    /** @deprecated Retained for compatibility with saved camera profiles. */
     dofAperture: number;
     /** Selective HDR Bloom strength (0.2 ~ 2.0) */
     bloomStrength: number;
@@ -298,7 +303,7 @@ export interface Scene3DConfig {
   };
   /** V3 Rhythm Flow visual theme & preset configuration */
   rhythmTheme?: RhythmThemeConfig;
-  /** Unified 90s anime cel/painterly rendering & A/B mode configuration */
+  /** Unified 90s anime cel/painterly rendering configuration */
   animeStyle?: Partial<AnimeStyleConfig>;
   /** Hi-Hat rhythm note visual mode ('chibi_shohoku' = Chibi Shohoku sprite, 'tactical' = playbook marker) */
   hihatStyle?: HiHatVisualStyle;
@@ -346,8 +351,6 @@ export interface ThemePackageJSON {
   };
   camera: {
     baseDriftIntensity: number;
-    kickZoomPunch: number;
-    crashShakePx: number;
     chorusIntensityMultiplier: number;
     speedLinesOnChorus: boolean;
   };
@@ -418,6 +421,8 @@ export interface AIProviderConfig {
 }
 
 export interface DrumCompositionProps {
+  /** Physical WebGL samples per logical layout pixel. */
+  renderScale?: 1 | 2;
   score: DrumScoreJSON;
   theme: ThemePackageJSON;
   /** Preview mode lowers particle budget for smooth real-time playback inside Remotion Player */

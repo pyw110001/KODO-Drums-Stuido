@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
-import { getThemeById, type DrumScoreJSON, type ProjectRecord } from '@kodo/shared';
+import { getThemeById, SUMMER_GYM, type DrumScoreJSON, type ProjectRecord } from '@kodo/shared';
 import { ASSETS_DIR } from '../config.js';
 import { store } from '../db/store.js';
 import {
@@ -139,7 +139,7 @@ export async function registerImportRoutes(app: FastifyInstance): Promise<void> 
       score.audio.originalAudioPath = audioFile.savedPath;
     }
 
-    const themeId = fields.themeId?.trim() || 'slam-dunk-shohoku';
+    const themeId = fields.themeId?.trim() || SUMMER_GYM;
     const theme = store.getTheme(themeId) ?? getThemeById(themeId);
     const shouldCreateProject = fields.createProject !== 'false';
 
@@ -250,7 +250,7 @@ export async function registerImportRoutes(app: FastifyInstance): Promise<void> 
     score.audio.originalAudioUrl = audioFile.assetUrl;
     score.audio.originalAudioPath = audioFile.savedPath;
 
-    const themeId = fields.themeId?.trim() || 'slam-dunk-shohoku';
+    const themeId = fields.themeId?.trim() || SUMMER_GYM;
     const theme = store.getTheme(themeId) ?? getThemeById(themeId);
     const shouldCreateProject = fields.createProject !== 'false';
 

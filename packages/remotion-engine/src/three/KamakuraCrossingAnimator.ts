@@ -87,10 +87,10 @@ void main() {
 const SHONAN_OCEAN_FRAG = /* glsl */ `
 uniform float uTime;
 uniform vec3 uSunDir;
-uniform float uAnimeMix;
 uniform float uColorWarmth;
 uniform float uSaturation;
 uniform float uShoreZ;
+uniform float uSummer;
 uniform float uFarZ;
 
 varying vec2 vUv;
@@ -148,7 +148,7 @@ void main() {
   // Painterly anime cel wave-crest strips (elongated horizontally like 90s hand-painted sea backgrounds)
   float celWave = smoothstep(0.46, 0.64, waveCombined);
   float smoothWave = clamp((waveCombined - 0.35) * 1.4, 0.0, 1.0);
-  float waveMask = mix(smoothWave, celWave, uAnimeMix * 0.75);
+  float waveMask = mix(smoothWave, celWave, 0.75);
 
   vec3 crestHighlight = mix(vec3(0.16, 0.62, 0.72), vec3(0.14, 0.46, 0.74), smoothstep(0.05, 0.55, depthT));
   vec3 troughTint = waterColor * 0.74;
@@ -158,7 +158,7 @@ void main() {
   // Crisp horizontal sunlit ripple lines (painterly gouache strokes)
   float streakNoise = valueNoise(vec2(vWorldPos.x * 0.22, vWorldPos.z * 1.45 - zDir * uTime * 0.85));
   float streakBand = smoothstep(0.66, 0.78, streakNoise) * (1.0 - smoothstep(0.55, 0.95, depthT));
-  waterColor += vec3(0.12, 0.24, 0.28) * streakBand * (0.45 + 0.35 * uAnimeMix);
+  waterColor += vec3(0.12, 0.24, 0.28) * streakBand * 0.8;
 
   // White shoreline surf foam near the seawall
   float foamWave1 = sin(shoreDist * 0.75 - uTime * 2.1 + valueNoise(vec2(vWorldPos.x * 0.28, uTime * 0.35)) * 3.2);
@@ -215,6 +215,15 @@ void main() {
   float fresnel = pow(1.0 - max(dot(vWorldNormal, viewDir), 0.0), 4.0);
   waterColor = mix(waterColor, horizonMist, clamp(fresnel * 0.28 + smoothstep(0.68, 0.99, depthT) * 0.45, 0.0, 0.62));
 
+  if(uSummer>.5){
+    vec3 dir=normalize(vWorldPos-cameraPosition);
+    float path=exp(-pow(abs(dir.x-.255)*8.0,2.));
+    float strip=valueNoise(vec2(vWorldPos.x*.4,vWorldPos.z*2.7-uTime*.85));
+    vec3 paint=mix(vec3(.008,.255,.544),vec3(.010,.096,.345),smoothstep(.0,.34,depthT));
+    waterColor=mix(paint,waterColor,.042)+vec3(.064,.16,.17)*smoothstep(.59,.72,strip);
+    float glints=smoothstep(.69,.87,valueNoise(vec2(vWorldPos.x*2.2,vWorldPos.z*4.2-uTime)));
+    waterColor+=vec3(3.72,3.89,3.46)*(path+.018)*(glints*.88+totalGlint*.38);
+  }
   // Subtle warmth & saturation harmonization
   float w = clamp(uColorWarmth, -0.5, 0.5);
   waterColor *= vec3(1.0 + w * 0.14, 1.0 + w * 0.05, 1.0 - w * 0.10);
@@ -393,6 +402,7 @@ export class KamakuraCrossingAnimator {
 
       // 6. Coastal breeze foliage (only top-level foliage nodes so we don't double-sway nested children)
       const isFoliage =
+        lower === 'summertree_crown' ||
         lower.startsWith('props_overhangtree') ||
         lower.startsWith('props_hydrangea') ||
         lower.startsWith('props_rightshrub') ||
@@ -410,7 +420,7 @@ export class KamakuraCrossingAnimator {
           this.breezeRigs.push({
             node: obj,
             baseRotation: obj.rotation.clone(),
-            amplitude: isTree ? 0.016 : 0.022,
+            amplitude: lower === 'summertree_crown' ? 0.003 : isTree ? 0.016 : 0.022,
             speed: isTree ? 0.85 + (breezeIdx % 3) * 0.14 : 1.15 + (breezeIdx % 4) * 0.16,
             phase: breezeIdx * 1.37,
           });
@@ -435,9 +445,9 @@ export class KamakuraCrossingAnimator {
         uniforms: {
           uTime: { value: 0 },
           uSunDir: { value: new THREE.Vector3(0.261, 0.6826, -0.6826).normalize() },
-          uAnimeMix: { value: 1.0 },
           uColorWarmth: { value: 0.08 },
           uSaturation: { value: 1.12 },
+          uSummer: {value: this.oceanMeshes[0].userData.summer ? 1 : 0},
           uShoreZ: { value: Number.isFinite(shoreZ) ? shoreZ : -10.5 },
           uFarZ: { value: Number.isFinite(farZ) ? farZ : -440.0 },
         },
@@ -476,11 +486,9 @@ export class KamakuraCrossingAnimator {
 
   /**
    * Updates all dynamic crossing elements deterministically for any `timeSec`.
-   * Must be called AFTER `animeMaterialRig.setRenderMode(...)` so active signal materials are updated!
    */
   update(
     timeSec: number,
-    isAnimeMode: boolean,
     sunDir?: THREE.Vector3,
     colorWarmth = 0.08,
     saturation = 1.12
@@ -588,7 +596,6 @@ export class KamakuraCrossingAnimator {
     // -----------------------------------------------------------------------
     if (this.oceanShaderMat) {
       this.oceanShaderMat.uniforms.uTime.value = timeSec;
-      this.oceanShaderMat.uniforms.uAnimeMix.value = isAnimeMode ? 1.0 : 0.25;
       this.oceanShaderMat.uniforms.uColorWarmth.value = colorWarmth;
       this.oceanShaderMat.uniforms.uSaturation.value = saturation;
       if (sunDir && sunDir.lengthSq() > 1e-4) {
@@ -596,7 +603,6 @@ export class KamakuraCrossingAnimator {
           .copy(sunDir)
           .normalize();
       }
-      // Ensure ocean mesh always keeps our animated shader material even after A/B mode switches
       for (let i = 0; i < this.oceanMeshes.length; i++) {
         if (this.oceanMeshes[i].material !== this.oceanShaderMat) {
           this.oceanMeshes[i].material = this.oceanShaderMat;

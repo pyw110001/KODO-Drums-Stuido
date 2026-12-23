@@ -7,7 +7,7 @@ import { makeCancelSignal, renderMedia, selectComposition } from '@remotion/rend
 import {
   getChorusPreviewRange,
   getScoreDurationSec,
-  getThemeById,
+  type ProjectRecord,
   type DrumCompositionProps,
   type DrumScoreJSON,
   type RenderJobMode,
@@ -40,6 +40,11 @@ interface ActiveCancel {
 
 class RenderQueueService {
   private queue: string[] = [];
+  private pendingInputs = new Map<
+    string,
+    { project: ProjectRecord; theme: ThemePackageJSON; assets: string }
+  >();
+  private bundleVersion = '';
   private isProcessing = false;
   private cachedBundleUrl: string | null = null;
   private activeCancel: ActiveCancel | null = null;
@@ -95,6 +100,8 @@ class RenderQueueService {
     }
 
     const themeId = input.themeId || project.themeId;
+    const theme = store.getTheme(themeId);
+    if (!theme) throw new Error('Unknown render theme ' + themeId);
     const mode: RenderJobMode = input.mode || 'chorus_preview_10s';
 
     let width = 1920;
@@ -107,7 +114,7 @@ class RenderQueueService {
       width = 1920;
       height = 1080;
       fps = 30;
-      const chorus = getChorusPreviewRange(project.score);
+      const chorus = getChorusPreviewRange(project.score, theme.scene3d?.edition === 'summer');
       startSec = input.startSec ?? chorus.startSec;
       durationSec = input.durationSec ?? chorus.durationSec;
     } else if (mode === 'full_4k60') {
@@ -125,8 +132,8 @@ class RenderQueueService {
       durationSec = input.durationSec ?? durationSec;
     }
 
-    durationSec = Math.max(1, Number(durationSec.toFixed(2)));
-    startSec = Math.max(0, Number(startSec.toFixed(2)));
+    durationSec = Math.max(1, durationSec);
+    startSec = Math.max(0, startSec);
     const totalFrames = Math.max(1, Math.round(durationSec * fps));
 
     const now = new Date().toISOString();
@@ -151,7 +158,10 @@ class RenderQueueService {
       updatedAt: now,
     };
 
+    // The store returns deep copies. Do not reread mutable projects when a job reaches the front.
+    const assets = this.bundleSignature();
     const created = store.createRenderJob(record);
+    this.pendingInputs.set(created.id, { project, theme, assets });
     this.queue.push(created.id);
     this.broadcastJob(created);
     void this.processNext();
@@ -159,6 +169,7 @@ class RenderQueueService {
   }
 
   cancelOrDelete(id: string): boolean {
+    this.pendingInputs.delete(id);
     // Remove from pending queue
     this.queue = this.queue.filter((qid) => qid !== id);
 
@@ -187,8 +198,27 @@ class RenderQueueService {
     return deleted;
   }
 
-  private async ensureBundle(): Promise<string> {
-    if (this.cachedBundleUrl && fs.existsSync(this.cachedBundleUrl)) {
+  private bundleSignature(): string {
+    const tree = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((item): string[] => {
+        const name = path.join(dir, item.name);
+        if (item.isDirectory()) return tree(name);
+        const stat = fs.statSync(name);
+        return [name + ':' + stat.size + ':' + stat.mtimeMs];
+      });
+    return [
+      ...tree(REMOTION_PUBLIC_DIR),
+      ...tree(path.dirname(REMOTION_ENTRY)),
+      ...tree(path.resolve(REMOTION_PUBLIC_DIR, '../../shared/src')),
+    ].join('|');
+  }
+
+  private async ensureBundle(signature: string): Promise<string> {
+    if (
+      this.cachedBundleUrl &&
+      this.bundleVersion === signature &&
+      fs.existsSync(this.cachedBundleUrl)
+    ) {
       return this.cachedBundleUrl;
     }
     if (!fs.existsSync(REMOTION_ENTRY)) {
@@ -208,6 +238,8 @@ class RenderQueueService {
         },
       }),
     });
+    if (this.bundleSignature() !== signature) throw new Error('渲染资源已更改，请重新提交');
+    this.bundleVersion = signature;
     this.cachedBundleUrl = serveUrl;
     return serveUrl;
   }
@@ -223,7 +255,9 @@ class RenderQueueService {
     copy.backdrop.midLayerUrl = absolutize(copy.backdrop.midLayerUrl);
     copy.backdrop.videoLoopUrl = absolutize(copy.backdrop.videoLoopUrl);
     if (copy.scene3d) {
-      copy.scene3d.arenaModelUrl = absolutize(copy.scene3d.arenaModelUrl) || copy.scene3d.arenaModelUrl;
+      copy.scene3d.arenaModelUrl =
+        absolutize(copy.scene3d.arenaModelUrl) || copy.scene3d.arenaModelUrl;
+      copy.scene3d.lightmapUrl = absolutize(copy.scene3d.lightmapUrl);
       copy.scene3d.noteModelUrl = absolutize(copy.scene3d.noteModelUrl);
     }
     return copy;
@@ -253,28 +287,28 @@ class RenderQueueService {
         return;
       }
 
-      const project = store.getProject(job.projectId);
-      if (!project) {
-        throw new Error(`Project ${job.projectId} no longer exists`);
-      }
-
-      const rawTheme = store.getTheme(job.themeId) ?? getThemeById(job.themeId);
-      const theme = this.resolveThemeUrls(rawTheme);
+      const snapshot = this.pendingInputs.get(jobId);
+      if (!snapshot) throw new Error('Missing render snapshot');
+      const { project, assets } = snapshot;
+      if (this.bundleSignature() !== assets) throw new Error('排队期间渲染资源已更新，请重新提交');
+      const theme = this.resolveThemeUrls(snapshot.theme);
 
       // 1. Bundling
       const bundlingJob = store.updateRenderJob(jobId, { status: 'bundling', progress: 2 });
       if (bundlingJob) this.broadcastJob(bundlingJob);
 
-      const serveUrl = await this.ensureBundle();
+      const serveUrl = await this.ensureBundle(assets);
 
       // Re-check cancellation
-      if (store.getRenderJob(jobId)?.status === 'cancelled') return;
+      if (!this.pendingInputs.has(jobId) || store.getRenderJob(jobId)?.status === 'cancelled')
+        return;
 
       const inputProps: DrumCompositionProps = {
         score: this.resolveScoreForRender(project.score),
         theme,
         qualityMode: job.mode === 'chorus_preview_10s' ? 'preview' : 'production',
         clipStartSec: job.startSec,
+        renderScale: job.mode === 'full_4k60' ? 2 : 1,
       };
 
       const composition = await selectComposition({
@@ -286,6 +320,7 @@ class RenderQueueService {
         },
       });
 
+      if (!this.pendingInputs.has(jobId)) return;
       // Override FPS & duration to match job mode cleanly
       const targetFrames = Math.max(1, Math.round(job.durationSec * job.fps));
       const scale = job.mode === 'full_4k60' ? 2 : 1;
@@ -318,6 +353,12 @@ class RenderQueueService {
         outputLocation: silentVideoPath,
         inputProps: inputProps as unknown as Record<string, unknown>,
         scale,
+        concurrency: scale === 2 ? 1 : 2,
+        timeoutInMilliseconds: 90000,
+        onBrowserLog: (log) => {
+          if (log.text.includes('[Kodo]') || log.type === 'error')
+            console.log(log.text.slice(0, 800));
+        },
         crf: job.mode === 'chorus_preview_10s' ? 21 : 17,
         pixelFormat: 'yuv420p',
         muted: true,
@@ -327,6 +368,7 @@ class RenderQueueService {
           gl: 'angle',
         },
         onProgress: (p) => {
+          if (!this.pendingInputs.has(jobId)) return;
           const nowMs = Date.now();
           if (nowMs - lastBroadcastMs < 250 && p.progress < 0.99) return;
           lastBroadcastMs = nowMs;
@@ -356,7 +398,8 @@ class RenderQueueService {
       });
 
       this.activeCancel = null;
-      if (store.getRenderJob(jobId)?.status === 'cancelled') return;
+      if (!this.pendingInputs.has(jobId) || store.getRenderJob(jobId)?.status === 'cancelled')
+        return;
 
       // 2. Synthesize Drum WAV + Mux Audio via ffmpeg
       const muxingJob = store.updateRenderJob(jobId, {
@@ -373,7 +416,7 @@ class RenderQueueService {
       const synthGain =
         !hasOrigFile && (project.score.audio.mix.synthDrumGain ?? 0) <= 0.01
           ? 0.95
-          : project.score.audio.mix.synthDrumGain ?? 0.95;
+          : (project.score.audio.mix.synthDrumGain ?? 0.95);
       const clickGain = project.score.audio.mix.clickGain ?? 0;
 
       if (synthGain > 0.01 || clickGain > 0.01) {
@@ -419,6 +462,7 @@ class RenderQueueService {
       }
     } finally {
       this.activeCancel = null;
+      this.pendingInputs.delete(jobId);
       // Clean up temp artifacts
       for (const tmp of [silentVideoPath, synthWavPath]) {
         if (tmp && fs.existsSync(tmp)) {

@@ -4,6 +4,8 @@ import { nanoid } from 'nanoid';
 import {
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
+  SUMMER_COAST,
+  currentThemeId,
   createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
   type AIProviderConfig,
@@ -45,7 +47,7 @@ function createKiramekuProject(timestamp: string): ProjectRecord {
     id: KIRAMEKU_TOKI_PROJECT_ID,
     name: '捕捉闪耀的瞬间 (煌めく瞬間に捕われて)',
     animeOrGame: '灌篮高手 ED3 / SLAM DUNK',
-    themeId: 'slam-dunk-kamakura',
+    themeId: SUMMER_COAST,
     score: createKiramekuTokiFullScore(),
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -61,7 +63,7 @@ function createInitialSeed(): DatabaseSchema {
     id: 'slam-dunk-demo',
     name: '好想大声说爱你',
     animeOrGame: '灌篮高手 / SLAM DUNK',
-    themeId: 'slam-dunk-shohoku',
+    themeId: SUMMER_COAST,
     score: createSlamDunkDemoScore(),
     createdAt: now,
     updatedAt: now,
@@ -70,7 +72,7 @@ function createInitialSeed(): DatabaseSchema {
   };
 
   return {
-    version: 1,
+    version: 3,
     projects: [kiramekuProject, slamDunkProject],
     themes: cloneDeep(PRESET_THEMES),
     renderJobs: [],
@@ -78,7 +80,7 @@ function createInitialSeed(): DatabaseSchema {
   };
 }
 
-class LocalStore {
+export class LocalStore {
   private state: DatabaseSchema;
 
   constructor() {
@@ -105,7 +107,7 @@ class LocalStore {
       const seed = createInitialSeed();
 
       const merged: DatabaseSchema = {
-        version: 1,
+        version: Math.max(3, parsed.version ?? 1),
         projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
         themes: Array.isArray(parsed.themes) ? parsed.themes : seed.themes,
         renderJobs: Array.isArray(parsed.renderJobs) ? parsed.renderJobs : [],
@@ -115,27 +117,44 @@ class LocalStore {
         },
       };
 
-      // Guarantee built-in preset themes are present and upgraded with V2 scene3d defaults
-      let dirty = false;
-      for (const preset of PRESET_THEMES) {
-        const existingIdx = merged.themes.findIndex((t) => t.id === preset.id);
-        if (existingIdx === -1) {
-          merged.themes.unshift(cloneDeep(preset));
-          dirty = true;
-        } else if (
-          (!merged.themes[existingIdx].scene3d ||
-            merged.themes[existingIdx].scene3d?.camera3d?.orbitSpeed === undefined) &&
-          preset.scene3d
-        ) {
-          merged.themes[existingIdx] = {
-            ...merged.themes[existingIdx],
-            name: preset.name,
-            description: preset.description,
-            tags: preset.tags,
-            scene3d: cloneDeep(preset.scene3d),
-          };
+      // Keep edits to the two current presets and any user-created themes.
+      // Retired built-ins must not reappear when a stale client saves a project.
+      let dirty = (parsed.version ?? 1) < 3;
+      const active = merged.themes.filter(t => currentThemeId(t.id) === t.id);
+      dirty ||= active.length !== merged.themes.length;
+      for (const theme of active) {
+        const style = theme.scene3d?.animeStyle;
+        if (style && style.renderMode !== 'anime') {
+          style.renderMode = 'anime';
           dirty = true;
         }
+      }
+      const builtIns = PRESET_THEMES.map(preset => {
+        const saved = active.find(t => t.id === preset.id);
+        if (!saved) {
+          dirty = true;
+          return cloneDeep(preset);
+        }
+        if (!saved.scene3d && preset.scene3d) {
+          saved.scene3d = cloneDeep(preset.scene3d);
+          dirty = true;
+        }
+        return saved;
+      });
+      merged.themes = [
+        ...builtIns,
+        ...active.filter(t => !builtIns.some(p => p.id === t.id)),
+      ];
+      for (const project of merged.projects) {
+        const next = currentThemeId(project.themeId);
+        if (next !== project.themeId) {
+          project.themeId = next;
+          dirty = true;
+        }
+      }
+      if ((parsed.version ?? 1) < 3) {
+        const backup = DB_FILE + '.pre-anime-only.bak';
+        if (!fs.existsSync(backup)) fs.copyFileSync(DB_FILE, backup, fs.constants.COPYFILE_EXCL);
       }
 
       // Guarantee the built-in Kamakura Crossing flagship project exists alongside existing projects
@@ -169,10 +188,8 @@ class LocalStore {
         this.writeAtomic(merged);
       }
       return merged;
-    } catch {
-      const seed = createInitialSeed();
-      this.writeAtomic(seed);
-      return seed;
+    } catch (err) {
+      throw new Error('Cannot load Kodo database. Original data preserved. ' + String(err));
     }
   }
 
@@ -217,6 +234,7 @@ class LocalStore {
     const now = new Date().toISOString();
     const record: ProjectRecord = {
       ...cloneDeep(input),
+      themeId: currentThemeId(input.themeId),
       id: input.id || `proj-${nanoid(8)}`,
       createdAt: now,
       updatedAt: now,
@@ -236,6 +254,7 @@ class LocalStore {
     const updated: ProjectRecord = {
       ...existing,
       ...cloneDeep(patch),
+      themeId: currentThemeId(patch.themeId ?? existing.themeId),
       id: existing.id,
       createdAt: existing.createdAt,
       updatedAt: new Date().toISOString(),
@@ -264,7 +283,9 @@ class LocalStore {
   }
 
   upsertTheme(theme: ThemePackageJSON): ThemePackageJSON {
+    if (currentThemeId(theme.id) !== theme.id) throw new Error('Retired scene');
     const copy = cloneDeep(theme);
+    if (copy.scene3d?.animeStyle) copy.scene3d.animeStyle.renderMode = 'anime';
     const idx = this.state.themes.findIndex((t) => t.id === copy.id);
     if (idx >= 0) {
       this.state.themes[idx] = copy;

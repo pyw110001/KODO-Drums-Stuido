@@ -1,3 +1,4 @@
+import { summerPaint } from './SummerPaint.js';
 import * as THREE from 'three';
 import type { AnimeStyleConfig, Scene3DId } from '@kodo/shared';
 
@@ -739,21 +740,18 @@ void RE_Direct_Physical( const in IncidentLight directLight, const in vec3 geome
 `;
 
 export interface AnimeEnvMaterialRig {
-  setRenderMode: (mode: 'anime' | 'original') => void;
   updateFromStyle: (style: AnimeStyleConfig, lightmapIntensity: number) => void;
   rebindLightmap: (lightmapTex: THREE.Texture | null, lightmapIntensity: number) => void;
   getGlassAndHiddenPrepassMeshes: () => THREE.Mesh[];
   dispose: () => void;
 }
 
-/**
- * Builds dual Original + 90s Hand-Painted Anime material tables for a loaded GLB arena,
- * enabling instant zero-flicker A/B switching ('original' <-> 'anime') and live slider updates.
- */
+/** Restore the original GLB material references only when releasing the scene. */
 export function buildAnimeEnvMaterialRig(
   arenaScene: THREE.Object3D,
   maxAniso: number,
-  sceneId: Scene3DId = 'shohoku_gym'
+  sceneId: Scene3DId = 'shohoku_gym',
+  summer = false
 ): AnimeEnvMaterialRig {
   const isKamakura = sceneId === 'kamakura_crossing';
   const sharedUniforms: AnimeSharedUniforms = {
@@ -896,7 +894,9 @@ export function buildAnimeEnvMaterialRig(
     }
 
     const tintColor = new THREE.Color(spec.albedoTint);
-    const matKey = `anime_env_${category}_${hasUv2 ? 'uv2' : 'plain'}`;
+    const paint = summer ? summerPaint(stdOrig.name,category) : '';
+    if(summer && /enodenglass/i.test(stdOrig.name)) mat.opacity = 0.64;
+    const matKey = `anime_env_${paint ? stdOrig.name : ''}_${category}_${hasUv2 ? 'uv2' : 'plain'}`;
     mat.customProgramCacheKey = () => matKey;
 
     mat.onBeforeCompile = (shader) => {
@@ -1067,6 +1067,10 @@ if ( uSkyMode > 1.5 ) {
           'vec3 outgoingLight = diffuseColor.rgb;'
         );
       }
+      if (paint) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
+          paint + '\n#include <opaque_fragment>');
+      }
     };
 
     mat.needsUpdate = true;
@@ -1139,18 +1143,9 @@ if ( uSkyMode > 1.5 ) {
     });
   });
 
-  let activeMode: 'anime' | 'original' | null = null;
+  for (const entry of meshEntries) entry.mesh.material = entry.animeMat;
 
   return {
-    setRenderMode(mode: 'anime' | 'original') {
-      if (activeMode === mode) return;
-      activeMode = mode;
-      for (let i = 0; i < meshEntries.length; i++) {
-        const entry = meshEntries[i];
-        entry.mesh.material = mode === 'anime' ? entry.animeMat : entry.originalMat;
-      }
-    },
-
     updateFromStyle(style: AnimeStyleConfig, lightmapIntensity: number) {
       sharedUniforms.uToonLevels.value = THREE.MathUtils.clamp(style.toonShadingLevels, 3, 5);
       sharedUniforms.uShadowSoftness.value = THREE.MathUtils.clamp(style.shadowSoftness, 0, 1);

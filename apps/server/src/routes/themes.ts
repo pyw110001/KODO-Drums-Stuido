@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { nanoid } from 'nanoid';
 import { z } from 'zod';
-import type { ThemePackageJSON } from '@kodo/shared';
+import { currentThemeId, type ThemePackageJSON } from '@kodo/shared';
 import { store } from '../db/store.js';
 import { generateAnimeTheme } from '../services/aiDirector.js';
 
@@ -33,6 +33,9 @@ export async function registerThemeRoutes(app: FastifyInstance): Promise<void> {
       ...body,
       id: body.id?.trim() || `theme-${nanoid(8)}`,
     };
+    if (currentThemeId(theme.id) !== theme.id) {
+      return reply.code(410).send({ error: '该场景已移除，请刷新工作台。' });
+    }
     const saved = store.upsertTheme(theme);
     return reply.code(201).send(saved);
   });

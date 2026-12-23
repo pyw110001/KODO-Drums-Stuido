@@ -45,6 +45,8 @@ uniform float uFrame;
 uniform float uClampForBloom;
 uniform vec3 uHalationTint;
 uniform float uOutdoorScene;
+uniform float uSummer;
+uniform float uStaffShade;
 
 varying vec2 vUv;
 
@@ -243,6 +245,18 @@ void main() {
     color = max(vec3(0.0), color + vec3(grain * clamp(uFilmGrain, 0.0, 0.25) * 0.32 * grainMask));
   }
 
+  if(uSummer>.5) {
+    // Keep highlights off the sheet. Brightest accents belong to notes and impacts.
+    float paper=hash12(floor(gl_FragCoord.xy*1920./uResolution.x))-.5;
+    float ink=1.-smoothstep(.09,.38,gradedLuma);
+    color=mix(color,color*vec3(.76,.82,.93)+vec3(.003,.008,.021),ink);
+    color*=1.+paper*.096*uPainterlyStrength;
+    float dy=abs(vUv.y-(.70-.32*vUv.x));
+    float staff=1.-smoothstep(.06,.35,dy);
+    color*=1.-(staff*uStaffShade*.22);
+    float brightness=dot(color,vec3(.2126,.7152,.0722));
+    color*=min(1.,(1.21/(brightness+.0001)));
+  }
   gl_FragColor = vec4(color, 1.0);
 }
 `;
@@ -271,6 +285,8 @@ class AnimeEnvCompositePass extends Pass {
         uFrame: { value: 0 },
         uClampForBloom: { value: 0.0 },
         uHalationTint: { value: new THREE.Vector3(1.06, 0.98, 0.84) },
+        uSummer: {value:0},
+        uStaffShade: {value:0},
         uOutdoorScene: { value: 0.0 },
       },
       depthTest: false,
@@ -289,6 +305,8 @@ class AnimeEnvCompositePass extends Pass {
     rtWidth: number,
     rtHeight: number,
     clampForBloom: boolean,
+    summer: boolean,
+    staffShade: number,
     sceneId: Scene3DId = 'shohoku_gym'
   ): void {
     const isOutdoor = sceneId === 'kamakura_crossing';
@@ -298,7 +316,7 @@ class AnimeEnvCompositePass extends Pass {
     u.uResolution.value.set(rtWidth, rtHeight);
     u.uCameraFar.value = cameraFar;
     u.uOutlineStrength.value = style.outlineStrength;
-    u.uOutlineWidth.value = style.outlineWidth;
+    u.uOutlineWidth.value = style.outlineWidth * rtWidth / 1920;
     u.uInternalEdgeStrength.value = style.internalEdgeStrength;
     u.uPainterlyStrength.value = style.painterlyTextureStrength;
     u.uColorWarmth.value = style.colorWarmth;
@@ -311,6 +329,8 @@ class AnimeEnvCompositePass extends Pass {
       isOutdoor ? 1.0 : 0.98,
       isOutdoor ? 0.98 : 0.84
     );
+    u.uSummer.value=summer?1:0;
+    u.uStaffShade.value=staffShade;
     u.uOutdoorScene.value = isOutdoor ? 1.0 : 0.0;
   }
 
@@ -389,6 +409,8 @@ export interface AnimePipelineRenderArgs {
   frame: number;
   isEnvPreview: boolean;
   bloomStrength: number;
+  summer?: boolean;
+  staffShade: number;
   sceneId?: Scene3DId;
 }
 
@@ -448,7 +470,7 @@ export class AnimePostPipeline {
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
-      samples: previewMode ? 0 : 4,
+      samples: previewMode || dpr>=2 ? 0 : 4,
       depthBuffer: true,
     });
 
@@ -456,13 +478,21 @@ export class AnimePostPipeline {
 
     const composerRT = new THREE.WebGLRenderTarget(this.rtWidth, this.rtHeight, {
       type: THREE.HalfFloatType,
-      samples: previewMode ? 0 : 4,
+      samples: previewMode || dpr>=2 ? 0 : 4,
       depthBuffer: true,
     });
     this.composer = new EffectComposer(renderer, composerRT);
     this.composer.setPixelRatio(dpr);
     this.composer.setSize(width, height);
 
+    if(!previewMode) {
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const dims=[this.envColorRT,this.envNormalDepthRT,this.composer.readBuffer,this.composer.writeBuffer]
+        .map(rt=>[rt.width,rt.height]);
+      if(size.x!==this.rtWidth||size.y!==this.rtHeight||dims.some(([w,h])=>w!==size.x||h!==size.y))
+        throw new Error('WebGL render target dimensions disagree');
+      console.info('[Kodo] '+JSON.stringify({canvas:[size.x,size.y],targets:dims}));
+    }
     this.envPostPass = new AnimeEnvCompositePass(this.rtWidth, this.rtHeight);
     this.composer.addPass(this.envPostPass);
 
@@ -588,6 +618,8 @@ export class AnimePostPipeline {
       this.rtWidth,
       this.rtHeight,
       useBloom,
+      args.summer ?? false,
+      isEnvPreview?0:args.staffShade,
       sceneId
     );
 
@@ -611,6 +643,7 @@ export class AnimePostPipeline {
     this.envNormalDepthRT.dispose();
     this.envColorRT.dispose();
     this.envNormalDepthMat.dispose();
+    this.bloomPass.dispose();
     this.envPostPass.dispose();
     this.composer.dispose();
   }

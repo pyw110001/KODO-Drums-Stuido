@@ -24,6 +24,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   qualityMode = 'production',
   clipStartSec = 0,
   animeStyleOverride,
+  renderScale = 1,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -41,11 +42,8 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   const currentSection = getSectionAtMeasure(currentMeasure, score.sections);
   const sectionEnergy = getEnergyAtBeat(currentBeat, score);
 
-  // Deterministic virtual camera rig ("背景狂暴、谱面稳中带劲")
   const camera = computeCameraRig({
     timeSec: songTimeSec,
-    frame: effectiveFrame,
-    fps,
     timedHits,
     camera: theme.camera,
     sectionEnergy,
@@ -76,6 +74,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
           qualityMode={qualityMode}
           clipStartSec={safeClipStart}
           animeStyleOverride={animeStyleOverride}
+          renderScale={renderScale}
         />
       ) : (
         <>

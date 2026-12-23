@@ -1,6 +1,8 @@
 import { nanoid } from 'nanoid';
 import {
-  PRESET_THEMES,
+  getThemeById,
+  SUMMER_COAST,
+  SUMMER_GYM,
   type AIProviderConfig,
   type DrumMotifGroup,
   type HitVfxType,
@@ -405,8 +407,6 @@ function sanitizeThemePackage(
         1.5,
         fallback.camera.baseDriftIntensity
       ),
-      kickZoomPunch: clampNum(camRaw.kickZoomPunch, 0.01, 0.12, fallback.camera.kickZoomPunch),
-      crashShakePx: clampNum(camRaw.crashShakePx, 2, 32, fallback.camera.crashShakePx),
       chorusIntensityMultiplier: clampNum(
         camRaw.chorusIntensityMultiplier,
         1.0,
@@ -976,25 +976,9 @@ export function synthesizeProceduralTheme(
 ): ThemePackageJSON {
   const combined = `${animeOrGame} ${moodPrompt}`.trim();
 
-  // Direct match for built-in showcase IPs with fresh variant ID
-  if (/灌篮|slam dunk|湘北/i.test(combined)) {
-    const base = JSON.parse(JSON.stringify(PRESET_THEMES[0])) as ThemePackageJSON;
-    base.id = `theme-${nanoid(8)}`;
-    if (moodPrompt.trim()) {
-      base.name = `${animeOrGame} · ${moodPrompt.trim().slice(0, 14)}`;
-    }
-    return base;
-  }
-  if (/鬼灭|demon slayer|炭治郎|火之神/i.test(combined)) {
-    const base = JSON.parse(JSON.stringify(PRESET_THEMES[1])) as ThemePackageJSON;
-    base.id = `theme-${nanoid(8)}`;
-    if (moodPrompt.trim()) {
-      base.name = `${animeOrGame} · ${moodPrompt.trim().slice(0, 14)}`;
-    }
-    return base;
-  }
-  if (/赛博|cyberpunk|夜之城|2077/i.test(combined)) {
-    const base = JSON.parse(JSON.stringify(PRESET_THEMES[2])) as ThemePackageJSON;
+  const seaside = /镰仓|鎌倉|湘南|海滨|江之电|道口|enoden|kamakura/i.test(combined);
+  if (seaside || /灌篮|slam dunk|湘北/i.test(combined)) {
+    const base = structuredClone(getThemeById(seaside ? SUMMER_COAST : SUMMER_GYM));
     base.id = `theme-${nanoid(8)}`;
     if (moodPrompt.trim()) {
       base.name = `${animeOrGame} · ${moodPrompt.trim().slice(0, 14)}`;
@@ -1039,8 +1023,6 @@ export function synthesizeProceduralTheme(
         },
         camera: {
           baseDriftIntensity: 0.72,
-          kickZoomPunch: 0.052,
-          crashShakePx: 16,
           chorusIntensityMultiplier: 1.6,
           speedLinesOnChorus: true,
         },
@@ -1097,7 +1079,7 @@ export function synthesizeProceduralTheme(
     sourceIp: animeOrGame || 'Custom Anime/Game',
     description: moodPrompt
       ? `基于「${animeOrGame}」与氛围词「${moodPrompt}」生成的定制光轨与鼓件视觉系统。`
-      : `为「${animeOrGame}」定制的高能暗黑光轨主题，融合双色流光与鼓点镜头脉冲。`,
+      : `为「${animeOrGame}」定制的高能暗黑光轨主题，融合双色流光与鼓点击打光效。`,
     tags: [animeOrGame.slice(0, 12) || '定制主题', 'AI光轨', '高能鼓谱'],
     palette: {
       bgBase: '#06060A',
@@ -1128,8 +1110,6 @@ export function synthesizeProceduralTheme(
     },
     camera: {
       baseDriftIntensity: 0.7,
-      kickZoomPunch: 0.05,
-      crashShakePx: 15,
       chorusIntensityMultiplier: 1.58,
       speedLinesOnChorus: true,
     },
@@ -1278,8 +1258,6 @@ Required JSON structure:
   },
   "camera": {
     "baseDriftIntensity": 0.7,
-    "kickZoomPunch": 0.052,
-    "crashShakePx": 16,
     "chorusIntensityMultiplier": 1.6,
     "speedLinesOnChorus": true
   },

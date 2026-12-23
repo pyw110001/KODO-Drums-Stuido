@@ -22,7 +22,7 @@ interface RenderQueueDrawerProps {
 }
 
 const MODE_LABELS: Record<RenderJobRecord['mode'], { zh: string; en: string }> = {
-  chorus_preview_10s: { zh: '10秒高潮极速预览', en: '10s Chorus Preview' },
+  chorus_preview_10s: { zh: '10 秒副歌预览', en: '10s Chorus Preview' },
   full_1080p60: { zh: '1080p · 60fps 全曲', en: '1080p · 60fps Full' },
   full_4k60: { zh: '4K UHD · 60fps 全曲', en: '4K UHD · 60fps Full' },
 };
@@ -63,12 +63,13 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                 {tx('后台渲染队列 · RENDER QUEUE', 'RENDER QUEUE')}
               </h2>
               <p className="text-[11px] font-mono-num text-[#7A7A86]">
-                SSE LIVE STREAM · H.264 60FPS MP4
+                H.264 MP4 · AAC
               </p>
             </div>
           </div>
           <button
             type="button"
+            aria-label={tx('关闭渲染队列', 'Close render queue')}
             onClick={onClose}
             className="rounded-lg p-1.5 text-[#8A8A96] hover:bg-white/[0.06] hover:text-white cursor-pointer"
           >

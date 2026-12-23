@@ -32,7 +32,6 @@ export const SLAM_DUNK_GOLDEN_FLOW: RhythmThemeConfig = {
   bloomIntensity: 0.48,
   environmentBlend: 0.88,
   showTacticalMarkers: true,
-  measureEndShakeIntensity: 1.0,
 };
 
 type RhythmPresetProfile = Pick<
@@ -53,7 +52,6 @@ type RhythmPresetProfile = Pick<
   | 'particleCount'
   | 'bloomIntensity'
   | 'environmentBlend'
-  | 'measureEndShakeIntensity'
 >;
 
 export const RHYTHM_PRESET_PROFILES: Record<RhythmVisualPreset, RhythmPresetProfile> = {
@@ -74,7 +72,6 @@ export const RHYTHM_PRESET_PROFILES: Record<RhythmVisualPreset, RhythmPresetProf
     particleCount: 6,
     bloomIntensity: 0.32,
     environmentBlend: 0.94,
-    measureEndShakeIntensity: 0.45,
   },
   CINEMATIC: {
     coreLineWidth: 0.014,
@@ -93,7 +90,6 @@ export const RHYTHM_PRESET_PROFILES: Record<RhythmVisualPreset, RhythmPresetProf
     particleCount: 16,
     bloomIntensity: 0.48,
     environmentBlend: 0.88,
-    measureEndShakeIntensity: 1.0,
   },
   ENERGETIC: {
     coreLineWidth: 0.017,
@@ -112,7 +108,6 @@ export const RHYTHM_PRESET_PROFILES: Record<RhythmVisualPreset, RhythmPresetProf
     particleCount: 28,
     bloomIntensity: 0.68,
     environmentBlend: 0.8,
-    measureEndShakeIntensity: 1.35,
   },
 };
 

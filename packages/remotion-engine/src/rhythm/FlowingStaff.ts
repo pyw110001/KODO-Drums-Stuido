@@ -538,7 +538,7 @@ export class FlowingStaff {
       u.uPulseIntensity.value = theme.pulseIntensity;
       u.uTriggerPulse.value = triggerPulse;
       u.uEnvironmentBlend.value = theme.environmentBlend;
-      u.uOpacityScale.value = entry.opacityScale;
+      u.uOpacityScale.value = entry.opacityScale * (theme.adaptiveSpacing ? .88 : 1);
     }
 
     // 3. Delicate curved trigger-zone filament (subtle luminous cue, NEVER a hard bar)

@@ -1,12 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   computeTimedHits,
+  summerShot,
   getBeatsPerMeasure,
   getEnergyAtBeat,
   getResolvedAnimeStyle,
@@ -16,7 +12,6 @@ import {
   timeSecToGlobalBeat,
   type AnimeStyleConfig,
   type DrumScoreJSON,
-  type RhythmThemeConfig,
   type Scene3DConfig,
   type Scene3DId,
   type ThemePackageJSON,
@@ -24,7 +19,6 @@ import {
   type VerificationCameraId,
 } from '@kodo/shared';
 import { seededNoise } from '../utils/deterministic.js';
-import { RHYTHM_TRIGGER_DEPTH } from '../rhythm/RhythmPathMapping.js';
 import { FlowingStaff } from '../rhythm/FlowingStaff.js';
 import { BasketballNoteLayer } from '../rhythm/BasketballNoteLayer.js';
 import { TacticalMarkerLayer } from '../rhythm/TacticalMarkerLayer.js';
@@ -120,41 +114,6 @@ function createSoftGlowDiscTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Deterministic Measure-End Camera Punctuation Pulse:
- * Fires ONCE cleanly at each measure-end transition (`beat >= beatsPerMeasure - 0.15`)
- * with crisp exponential decay `exp(-dtSec * 14.0)` scaled by `measureEndShakeIntensity`.
- * Keeps the rest of every measure silky-smooth and majestic!
- */
-function computeMeasureEndPulse(
-  currentBeat: number,
-  beatsPerMeasure: number,
-  bpm: number,
-  intensity: number
-): { pulse: number; dtSec: number } {
-  const safeIntensity = Math.max(0, intensity);
-  if (safeIntensity <= 0.001 || beatsPerMeasure <= 0) {
-    return { pulse: 0, dtSec: 1 };
-  }
-
-  // Trigger at (k * beatsPerMeasure - 0.15) for k >= 1 (every measure-end transition)
-  const leadBeats = 0.15;
-  const shifted = currentBeat + leadBeats;
-  if (shifted < beatsPerMeasure) {
-    return { pulse: 0, dtSec: 1 };
-  }
-
-  const beatsSinceTrigger = shifted % beatsPerMeasure;
-  const secPerBeat = 60 / Math.max(40, bpm || 120);
-  const dtSec = beatsSinceTrigger * secPerBeat;
-  if (dtSec > 0.45) {
-    return { pulse: 0, dtSec };
-  }
-
-  const pulse = Math.exp(-dtSec * 14.0) * safeIntensity;
-  return { pulse, dtSec };
-}
-
 export class ScoreWorldEngine {
   private canvas: HTMLCanvasElement;
   private width: number;
@@ -162,10 +121,6 @@ export class ScoreWorldEngine {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
-  private composer: EffectComposer;
-  private bloomPass: UnrealBloomPass;
-  private bokehPass: BokehPass;
-  private outputPass: OutputPass;
   private animePipeline: AnimePostPipeline;
 
   // =========================================================================
@@ -208,9 +163,6 @@ export class ScoreWorldEngine {
   private loadedArenaScene: THREE.Object3D | null = null;
   private loadedLightmapUrl: string | null = null;
   private loadedLightmapTex: THREE.Texture | null = null;
-  private lightmappedMaterials: THREE.MeshStandardMaterial[] = [];
-  private nprEdgeMaterial: THREE.LineBasicMaterial;
-  private nprEdgeLines: THREE.LineSegments[] = [];
   private animeMaterialRig: AnimeEnvMaterialRig | null = null;
   private animeEdgeRig: AnimeStructuralEdgeRig | null = null;
   private kamakuraAnimator: KamakuraCrossingAnimator | null = null;
@@ -220,11 +172,12 @@ export class ScoreWorldEngine {
   private loadedNoteUrl: string | null = null;
 
   // Cached deterministic score timing table
-  private scoreKey = '';
+  private cachedScore?: DrumScoreJSON;
+  public assetWarning='';
   private timedHits: TimedDrumHit[] = [];
   private disposed = false;
 
-  constructor(canvas: HTMLCanvasElement, width: number, height: number, previewMode: boolean) {
+  constructor(canvas: HTMLCanvasElement, width: number, height: number, previewMode: boolean, renderScale: 1 | 2 = 1) {
     this.canvas = canvas;
     this.width = width;
     this.height = height;
@@ -243,7 +196,7 @@ export class ScoreWorldEngine {
       powerPreference: 'high-performance',
       preserveDrawingBuffer: true,
     });
-    const dpr = previewMode ? 0.85 : 1.0;
+    const dpr = previewMode ? 0.85 : renderScale;
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(width, height, false);
     this.renderer.shadowMap.enabled = true;
@@ -264,12 +217,6 @@ export class ScoreWorldEngine {
     this.scene.add(this.camera);
 
     // --- Layer 1: Environment Layer ---
-    this.nprEdgeMaterial = new THREE.LineBasicMaterial({
-      color: new THREE.Color('#3A3530'),
-      transparent: true,
-      opacity: 0.18,
-      depthWrite: false,
-    });
     this.scene.add(this.environmentLayer);
 
     // --- Layer 2: Lighting Layer (Calibrated 90s Japanese Anime Afternoon Daylight) ---
@@ -329,41 +276,6 @@ export class ScoreWorldEngine {
     // Layer 5: Concentric Contact Halos, Delicate Sparks, Silky Connection Arcs & Warm Floor Lights
     this.hitEffectsLayer = new HitEffectsLayer();
     this.vfxLayer.add(this.hitEffectsLayer.group);
-
-    // Postprocessing Composer (Linear HalfFloat Render -> Selective HDR Bloom -> Optional Shallow DOF -> Single OutputPass ToneMap + sRGB)
-    const rtWidth = Math.max(1, Math.round(width * dpr));
-    const rtHeight = Math.max(1, Math.round(height * dpr));
-    const renderTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
-      type: THREE.HalfFloatType,
-      samples: previewMode ? 0 : 4,
-    });
-    this.composer = new EffectComposer(this.renderer, renderTarget);
-    this.composer.setPixelRatio(dpr);
-    this.composer.setSize(width, height);
-
-    const renderPass = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(renderPass);
-
-    // Strict selective bloom threshold (1.26): sunlit architecture & exterior sky stay 100% crisp with ZERO global bloom;
-    // ONLY HDR struck basketballs, cymbal flashes & jumping light arcs cross threshold and softly glow!
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(rtWidth, rtHeight),
-      0.52,
-      0.38,
-      1.26
-    );
-    this.composer.addPass(this.bloomPass);
-
-    this.bokehPass = new BokehPass(this.scene, this.camera, {
-      focus: RHYTHM_TRIGGER_DEPTH,
-      aperture: 0.00012,
-      maxblur: previewMode ? 0.006 : 0.0085,
-    });
-    this.composer.addPass(this.bokehPass);
-
-    // Single Tone Mapping (AgX / ACESFilmic) + Linear->sRGB pass (NEVER double tone-maps!)
-    this.outputPass = new OutputPass();
-    this.composer.addPass(this.outputPass);
 
     // Isolated 8-Stage 90s Anime Environment Post-Processing & Clean Foreground Compositing Pipeline
     this.animePipeline = new AnimePostPipeline(
@@ -662,7 +574,6 @@ export class ScoreWorldEngine {
   }
 
   private applyLightmapToArena(): void {
-    this.lightmappedMaterials = [];
     if (!this.loadedArenaScene) return;
 
     const lmTex = this.loadedLightmapTex;
@@ -674,56 +585,8 @@ export class ScoreWorldEngine {
       lmTex.needsUpdate = true;
     }
 
-    // Track materials already cloned for UV2 meshes so non-UV2 meshes never inherit lightMap accidentally
-    const uv2BoundSet = new Set<THREE.MeshStandardMaterial>();
-    const nonUv2Mats = new Set<THREE.Material>();
-
-    this.loadedArenaScene.traverse((obj) => {
-      if (!(obj as THREE.Mesh).isMesh) return;
-      const m = obj as THREE.Mesh;
-      const hasUv2 = Boolean(m.geometry?.attributes?.uv1);
-      if (!hasUv2) {
-        if (Array.isArray(m.material)) {
-          m.material.forEach((mat) => nonUv2Mats.add(mat));
-        } else if (m.material) {
-          nonUv2Mats.add(m.material);
-        }
-      }
-    });
-
-    this.loadedArenaScene.traverse((obj) => {
-      if (!(obj as THREE.Mesh).isMesh) return;
-      const m = obj as THREE.Mesh;
-      // Strict UV2 guard: bind lightMap ONLY to meshes that actually carry geometry.attributes.uv1!
-      const hasUv2 = Boolean(m.geometry?.attributes?.uv1);
-      if (!hasUv2) return;
-
-      const bindMat = (mat: THREE.Material): THREE.Material => {
-        if (!(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) return mat;
-        let std = mat as THREE.MeshStandardMaterial;
-        if (nonUv2Mats.has(std)) {
-          std = std.clone();
-        }
-        std.lightMap = lmTex;
-        std.lightMapIntensity = lmTex ? 1.0 : 0.0;
-        std.needsUpdate = true;
-        if (lmTex && !uv2BoundSet.has(std)) {
-          uv2BoundSet.add(std);
-          this.lightmappedMaterials.push(std);
-        }
-        return std;
-      };
-
-      if (Array.isArray(m.material)) {
-        m.material = m.material.map(bindMat);
-      } else if (m.material) {
-        m.material = bindMat(m.material);
-      }
-    });
-
-    if (this.animeMaterialRig) {
-      this.animeMaterialRig.rebindLightmap(lmTex, 1.0);
-    }
+    // Only anime variants with a second UV set receive the lightmap.
+    this.animeMaterialRig?.rebindLightmap(lmTex, 1.0);
   }
 
   private extractGlbCameras(gltfScene: THREE.Object3D, gltfCameras: THREE.Camera[]): void {
@@ -812,13 +675,6 @@ export class ScoreWorldEngine {
       this.animeEdgeRig.dispose();
       this.animeEdgeRig = null;
     }
-    for (let i = 0; i < this.nprEdgeLines.length; i++) {
-      const line = this.nprEdgeLines[i];
-      if (line.parent) line.parent.remove(line);
-      line.geometry.dispose();
-    }
-    this.nprEdgeLines = [];
-    this.lightmappedMaterials = [];
     this.glbCameras.clear();
 
     if (this.loadedArenaScene) {
@@ -833,7 +689,10 @@ export class ScoreWorldEngine {
           }
           const mats = Array.isArray(m.material) ? m.material : [m.material];
           for (const mat of mats) {
-            if (mat && mat !== this.nprEdgeMaterial) {
+            if (mat) {
+              for(const tex of Object.values(mat)) {
+                if(tex instanceof THREE.Texture && !tex.isRenderTargetTexture) tex.dispose();
+              }
               mat.dispose();
             }
           }
@@ -848,15 +707,13 @@ export class ScoreWorldEngine {
     noteModelUrl: string | undefined,
     resolveUrl: (raw: string) => string,
     lightmapUrl?: string,
-    sceneIdHint?: Scene3DId
+    sceneIdHint?: Scene3DId,
+    hihatStyle?: Scene3DConfig["hihatStyle"]
   ): Promise<void> {
     const tasks: Promise<void>[] = [
       this.tacticalMarkerLayer.preloadChibiAtlas(
-        (sceneIdHint ??
-          ((arenaUrl || '').toLowerCase().includes('kamakura') ? 'kamakura_crossing' : 'shohoku_gym')) ===
-          'kamakura_crossing'
-          ? 'kamakura'
-          : 'shohoku'
+        hihatStyle ? (hihatStyle==='chibi_kamakura' ? 'kamakura' : 'shohoku')
+          : (sceneIdHint==='kamakura_crossing'?'kamakura':'shohoku')
       ),
     ];
     let arenaChanged = false;
@@ -868,7 +725,7 @@ export class ScoreWorldEngine {
     if (arenaUrl && arenaUrl !== this.loadedArenaUrl) {
       const resolved = resolveUrl(arenaUrl);
       tasks.push(
-        new Promise<void>((resolve) => {
+        new Promise<void>((resolve,reject) => {
           this.loader.load(
             resolved,
             (gltf) => {
@@ -881,7 +738,6 @@ export class ScoreWorldEngine {
               this.configureSceneShadowAndFar(nextSceneId);
 
               const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-              const meshesToOutline: THREE.Mesh[] = [];
               const isKamakura = nextSceneId === 'kamakura_crossing';
 
               gltf.scene.traverse((obj) => {
@@ -930,10 +786,11 @@ export class ScoreWorldEngine {
                         lower.includes('enoshima') ||
                         lower.includes('anim_signalred') ||
                         lower.includes('anim_signalarrow')));
+                  if (lower.includes('ocean')) m.userData.summer = arenaUrl.includes('_summer.glb');
                   m.castShadow = !noCastShadow;
                   m.receiveShadow = !noReceiveShadow;
 
-                  // Validate PBR color spaces, anisotropy & double-sidedness
+                  // Prepare GLB textures and preserve double-sided geometry
                   if (Array.isArray(m.material)) {
                     m.material.forEach((mat) =>
                       this.configureArenaMaterial(mat, n, maxAniso, nextSceneId)
@@ -958,54 +815,13 @@ export class ScoreWorldEngine {
                       });
                     }
                   }
-
-                  // Restrained Local NPR Structural Ink Edges (for 'original' fallback mode)
-                  const skipInk =
-                    lower.includes('net') ||
-                    lower.includes('ball') ||
-                    lower.includes('cart') ||
-                    lower.includes('bulb') ||
-                    lower.includes('court') ||
-                    lower.includes('floor') ||
-                    lower.includes('glass') ||
-                    lower.includes('sky') ||
-                    lower.includes('exterior') ||
-                    lower.includes('curtain') ||
-                    lower.includes('banner') ||
-                    lower.includes('cloth') ||
-                    lower.includes('roofdeck') ||
-                    lower.includes('roof_deck') ||
-                    lower.includes('clock') ||
-                    lower.includes('scroll') ||
-                    lower.includes('scoreboard_face') ||
-                    (isKamakura &&
-                      (lower.includes('ocean') ||
-                        lower.includes('water') ||
-                        lower.includes('tree') ||
-                        lower.includes('hydrangea') ||
-                        lower.includes('shrub') ||
-                        lower.includes('foliage') ||
-                        lower.includes('catenary') ||
-                        lower.includes('wire') ||
-                        lower.includes('enoshima') ||
-                        lower.includes('asphalt') ||
-                        lower.includes('road') ||
-                        lower.includes('ballast') ||
-                        lower.includes('anim_signal')));
-                  if (!skipInk && m.geometry) {
-                    meshesToOutline.push(m);
-                  }
                 }
               });
 
-              for (const m of meshesToOutline) {
-                const edges = new THREE.EdgesGeometry(m.geometry, 30);
-                const line = new THREE.LineSegments(edges, this.nprEdgeMaterial);
-                line.renderOrder = 1;
-                m.add(line);
-                this.nprEdgeLines.push(line);
+              if(!gltf.scene.getObjectByProperty('isMesh',true)) {
+                reject(new Error('场景中没有可渲染的网格'));
+                return;
               }
-
               this.extractGlbCameras(gltf.scene, gltf.cameras || []);
               this.loadedArenaScene = gltf.scene;
               this.loadedArenaUrl = arenaUrl;
@@ -1023,8 +839,7 @@ export class ScoreWorldEngine {
             },
             undefined,
             () => {
-              // Graceful fallback if GLB fails to load
-              resolve();
+              reject(new Error('无法加载场景模型 '+arenaUrl));
             }
           );
         })
@@ -1065,7 +880,9 @@ export class ScoreWorldEngine {
               },
               undefined,
               () => {
-                // Graceful fallback if baked lightmap hasn't been exported yet
+                if(this.disposed){resolve();return;}
+                this.assetWarning='光照贴图不可用，已使用实时光照';
+                console.warn('[Kodo] '+this.assetWarning,effectiveLightmapUrl);
                 this.loadedLightmapTex = null;
                 this.loadedLightmapUrl = effectiveLightmapUrl;
                 lightmapChanged = true;
@@ -1117,49 +934,32 @@ export class ScoreWorldEngine {
     }
 
     await Promise.all(tasks);
+    if(this.disposed) return;
 
     // Re-bind UV2 lightmap whenever either the GLB arena or the lightmap texture changes
     if ((arenaChanged || lightmapChanged) && this.loadedArenaScene) {
       if (arenaChanged) {
-        // Bind lightmap onto original materials BEFORE snapshotting & cloning anime variants
-        this.applyLightmapToArena();
         const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
         this.animeMaterialRig = buildAnimeEnvMaterialRig(
           this.loadedArenaScene,
           maxAniso,
-          this.activeSceneId
+          this.activeSceneId,
+          this.loadedArenaUrl?.includes("_summer.glb")
         );
         this.animeEdgeRig = buildAnimeStructuralEdgeRig(
           this.loadedArenaScene,
           this.activeSceneId
         );
-        if (this.loadedLightmapTex) {
-          this.animeMaterialRig.rebindLightmap(this.loadedLightmapTex, 1.0);
-        }
-      } else {
-        // Restore original materials briefly so applyLightmapToArena binds onto untouched originals, then rebind anime rig
-        this.animeMaterialRig?.setRenderMode('original');
-        this.applyLightmapToArena();
       }
+      this.applyLightmapToArena();
     }
   }
 
   private ensureScoreTimedHits(score: DrumScoreJSON): void {
-    const nextKey = [
-      score.meta.title,
-      score.meta.bpm,
-      score.meta.totalMeasures,
-      score.meta.timeSignature[0],
-      score.meta.timeSignature[1],
-      score.audio?.startOffsetSec ?? 0,
-      score.hits.length,
-      score.hits[0]?.id ?? '',
-      score.hits[score.hits.length - 1]?.id ?? '',
-    ].join('|');
-
-    if (nextKey !== this.scoreKey) {
+    // Immutable React score changes invalidate middle hits and every warp marker.
+    if (score !== this.cachedScore) {
       this.timedHits = computeTimedHits(score);
-      this.scoreKey = nextKey;
+      this.cachedScore = score;
     }
   }
 
@@ -1177,8 +977,13 @@ export class ScoreWorldEngine {
     const sceneId = resolveScene3DId(theme);
     const isKamakura = sceneId === 'kamakura_crossing';
     const rhythmTheme = getResolvedRhythmTheme(theme);
+    rhythmTheme.ballStyle = scene3d.noteStyle;
+    if(scene3d.edition==='summer') {
+      rhythmTheme.arcGain = scene3d.camera3d.arcGlowIntensity ?? 1;
+      rhythmTheme.hitColor=scene3d.noteMaterial.hitEmissiveColor;
+      rhythmTheme.cymbalGlow=scene3d.noteMaterial.cymbalHitColor;
+    }
     const animeStyle = getResolvedAnimeStyle(theme, animeStyleOverride);
-    const isAnimeMode = animeStyle.renderMode !== 'original';
 
     const currentTimeSec = clipStartSec + frame / fps;
     const currentBeat = timeSecToGlobalBeat(currentTimeSec, score);
@@ -1188,9 +993,8 @@ export class ScoreWorldEngine {
     const isEnvPreview = Boolean(scene3d.environmentPreviewMode);
     const gymExposure = THREE.MathUtils.clamp(scene3d.camera3d.gymExposure ?? 1.0, 0.25, 1.8);
     const lightmapIntensity = THREE.MathUtils.clamp(scene3d.lightmapIntensity ?? 1.0, 0, 2.0);
-    const nprEdgeOpacity = THREE.MathUtils.clamp(scene3d.nprEdgeOpacity ?? 0.28, 0, 1.0);
 
-    // 0. Color Management & Tone Mapping (AgX matches Blender 5.1, ACESFilmic optional; single OutputPass!)
+    // 0. Color Management & Tone Mapping (AgX or ACESFilmic)
     const targetToneMapping =
       (scene3d.toneMapping ?? 'agx') === 'aces'
         ? THREE.ACESFilmicToneMapping
@@ -1199,123 +1003,59 @@ export class ScoreWorldEngine {
       this.renderer.toneMapping = targetToneMapping;
     }
 
-    // 1. Layer 1 & 2 (Environment Materials, Linework & Afternoon Sunlight) — Instant A/B Mode Switch!
-    const hasBakedLightmap = Boolean(this.loadedLightmapTex && this.lightmappedMaterials.length > 0);
-    this.animeMaterialRig?.setRenderMode(isAnimeMode ? 'anime' : 'original');
+    // Hand-painted environment, contour lines and afternoon sunlight.
+    this.renderer.toneMappingExposure = (isKamakura ? 1.08 : 1.18) * gymExposure;
+    (this.scene.background as THREE.Color).set(isKamakura ? '#58A8E6' : '#EEF4F2');
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.set(isKamakura ? '#C2E2F5' : '#F2ECE0');
+      this.scene.fog.density = isKamakura ? 0.00042 : 0.0009;
+    }
 
-    if (isAnimeMode) {
-      this.renderer.toneMappingExposure = (isKamakura ? 1.08 : 1.18) * gymExposure;
-      (this.scene.background as THREE.Color).set(isKamakura ? '#58A8E6' : '#EEF4F2');
-      if (this.scene.fog instanceof THREE.FogExp2) {
-        this.scene.fog.color.set(isKamakura ? '#C2E2F5' : '#F2ECE0');
-        this.scene.fog.density = isKamakura ? 0.00042 : 0.0009;
-      }
+    this.animeMaterialRig?.updateFromStyle(animeStyle, lightmapIntensity);
+    this.animeEdgeRig?.updateFromStyle(animeStyle);
 
-      // Hide legacy original NPR edge lines; AnimeLinework + screen-space edge pass take over cleanly
-      for (let i = 0; i < this.nprEdgeLines.length; i++) {
-        this.nprEdgeLines[i].visible = false;
-      }
-
-      this.animeMaterialRig?.updateFromStyle(animeStyle, lightmapIntensity);
-      this.animeEdgeRig?.updateFromStyle(animeStyle);
-
-      // Primary directional sunlight (Shohoku clerestory sun OR Kamakura summer coastal sun)
-      const [sx, sy, sz] = animeStyle.sunlightDirection;
-      this.tempSunDir.set(sx, sy, sz);
-      if (this.tempSunDir.lengthSq() < 1e-4) {
-        if (isKamakura) {
-          this.tempSunDir.set(0.261, 0.6826, -0.6826);
-        } else {
-          this.tempSunDir.set(-0.32, 0.39, -0.86);
-        }
-      }
-      this.tempSunDir.normalize();
-      this.sunLight.position.copy(this.tempSunDir).multiplyScalar(isKamakura ? 48.0 : 30.0);
-      this.sunLight.color.set(isKamakura ? '#FFF3D4' : '#FFE6B2');
-      this.sunLight.intensity =
-        THREE.MathUtils.clamp(animeStyle.sunlightIntensity, 0.5, 3.5) *
-        (isKamakura ? 1.46 : 1.42);
-      this.sunLight.shadow.radius = THREE.MathUtils.lerp(
-        1.6,
-        5.8,
-        THREE.MathUtils.clamp(animeStyle.shadowSoftness, 0, 1)
-      );
-
-      // Scene-calibrated hemisphere & rim bounce
-      const ambMul = THREE.MathUtils.clamp(animeStyle.ambientLightIntensity, 0.3, 2.2);
+    // Primary directional sunlight (Shohoku clerestory sun OR Kamakura summer coastal sun)
+    const [sx, sy, sz] = animeStyle.sunlightDirection;
+    this.tempSunDir.set(sx, sy, sz);
+    if (this.tempSunDir.lengthSq() < 1e-4) {
       if (isKamakura) {
-        this.hemiLight.color.set('#A8DCFF');
-        this.hemiLight.groundColor.set('#8DA8BC');
-        this.hemiLight.intensity = 0.86 * ambMul;
-        this.rimLight.color.set('#96DDF0');
-        this.rimLight.intensity = 0.32 * ambMul;
+        this.tempSunDir.set(0.261, 0.6826, -0.6826);
       } else {
-        this.hemiLight.color.set('#DCEEFB');
-        this.hemiLight.groundColor.set('#F0B96B');
-        this.hemiLight.intensity = 0.78 * ambMul;
-        this.rimLight.color.set('#C4DEF2');
-        this.rimLight.intensity = 0.28 * ambMul;
+        this.tempSunDir.set(-0.32, 0.39, -0.86);
       }
+    }
+    this.tempSunDir.normalize();
+    this.sunLight.position.copy(this.tempSunDir).multiplyScalar(isKamakura ? 48.0 : 30.0);
+    this.sunLight.color.set(isKamakura ? '#FFF3D4' : '#FFE6B2');
+    this.sunLight.intensity =
+      THREE.MathUtils.clamp(animeStyle.sunlightIntensity, 0.5, 3.5) *
+      (isKamakura ? 1.46 : 1.42);
+    this.sunLight.shadow.radius = THREE.MathUtils.lerp(
+      1.6,
+      5.8,
+      THREE.MathUtils.clamp(animeStyle.shadowSoftness, 0, 1)
+    );
+
+    // Scene-calibrated hemisphere & rim bounce
+    const ambMul = THREE.MathUtils.clamp(animeStyle.ambientLightIntensity, 0.3, 2.2);
+    if (isKamakura) {
+      this.hemiLight.color.set('#A8DCFF');
+      this.hemiLight.groundColor.set('#8DA8BC');
+      this.hemiLight.intensity = 0.86 * ambMul;
+      this.rimLight.color.set('#96DDF0');
+      this.rimLight.intensity = 0.32 * ambMul;
     } else {
-      // Exact pre-upgrade 'original' PBR/Cycles-matched lighting & materials for clean A/B comparison
-      this.renderer.toneMappingExposure = (isKamakura ? 1.02 : 0.98) * gymExposure;
-      (this.scene.background as THREE.Color).set(isKamakura ? '#6AB2E8' : '#CFDCD8');
-      if (this.scene.fog instanceof THREE.FogExp2) {
-        this.scene.fog.color.set(isKamakura ? '#C4E0F2' : '#E4DFD2');
-        this.scene.fog.density = isKamakura ? 0.0005 : 0.0016;
-      }
-
-      this.animeEdgeRig?.setVisible(false);
-
-      for (let i = 0; i < this.lightmappedMaterials.length; i++) {
-        this.lightmappedMaterials[i].lightMapIntensity = lightmapIntensity;
-      }
-      this.nprEdgeMaterial.opacity = nprEdgeOpacity;
-      const showEdges = nprEdgeOpacity > 0.005;
-      for (let i = 0; i < this.nprEdgeLines.length; i++) {
-        this.nprEdgeLines[i].visible = showEdges;
-      }
-
-      const fillBalance = hasBakedLightmap
-        ? Math.max(0.38, 1.0 - Math.min(0.6, lightmapIntensity * 0.48))
-        : 1.0;
-      const sunBalance = hasBakedLightmap
-        ? Math.max(0.76, 1.0 - Math.min(0.22, lightmapIntensity * 0.16))
-        : 1.0;
-
-      if (isKamakura) {
-        const [sx, sy, sz] = animeStyle.sunlightDirection;
-        this.tempSunDir.set(sx, sy, sz);
-        if (this.tempSunDir.lengthSq() < 1e-4) this.tempSunDir.set(0.261, 0.6826, -0.6826);
-        this.tempSunDir.normalize();
-        this.sunLight.position.copy(this.tempSunDir).multiplyScalar(48.0);
-        this.sunLight.color.set('#FFF1CE');
-        this.sunLight.intensity = 2.65 * sunBalance;
-        this.sunLight.shadow.radius = 2.2;
-        this.hemiLight.color.set('#A6D6F8');
-        this.hemiLight.groundColor.set('#849AA8');
-        this.hemiLight.intensity = 0.82 * fillBalance;
-        this.rimLight.color.set('#96D4EC');
-        this.rimLight.intensity = 0.30 * fillBalance;
-      } else {
-        this.tempSunDir.set(-9.6, 11.7, -25.8).normalize();
-        this.sunLight.position.set(-9.6, 11.7, -25.8);
-        this.sunLight.color.set('#FFE0A8');
-        this.sunLight.intensity = 2.25 * sunBalance;
-        this.sunLight.shadow.radius = 2.6;
-        this.hemiLight.color.set('#CEE2F0');
-        this.hemiLight.groundColor.set('#C88B40');
-        this.hemiLight.intensity = 0.68 * fillBalance;
-        this.rimLight.color.set('#C2D9EB');
-        this.rimLight.intensity = 0.28 * fillBalance;
-      }
+      this.hemiLight.color.set('#DCEEFB');
+      this.hemiLight.groundColor.set('#F0B96B');
+      this.hemiLight.intensity = 0.78 * ambMul;
+      this.rimLight.color.set('#C4DEF2');
+      this.rimLight.intensity = 0.28 * ambMul;
     }
 
     // Update Kamakura Crossing dynamic animation (100% deterministic from currentTimeSec!)
     if (this.kamakuraAnimator && isKamakura) {
       this.kamakuraAnimator.update(
         currentTimeSec,
-        isAnimeMode,
         this.tempSunDir,
         animeStyle.colorWarmth,
         animeStyle.saturation
@@ -1331,7 +1071,18 @@ export class ScoreWorldEngine {
       }
     }
 
-    // 3. Layer 3/4/5 Visibility Gate — Pure Environment Preview Mode cleanly hides all gameplay & VFX layers
+    // Resolve the current projection before sizing camera-local rhythm sprites.
+    const shot = scene3d.edition === 'summer' ? summerShot(score, currentBeat, scene3d) : null;
+    if (shot) {
+      this.camera.position.set(shot[0], shot[1], shot[2]);
+      this.camera.lookAt(shot[3], shot[4], shot[5]);
+      this.camera.fov = shot[6];
+      this.camera.updateProjectionMatrix();
+    } else {
+      this.updateCinemaCamera(currentTimeSec, scene3d, isEnvPreview, sceneId);
+    }
+
+    // Hide the score and effects when previewing the environment alone.
     this.scoreRig.visible = !isEnvPreview;
     this.rhythmTrackLayer.visible = !isEnvPreview;
     this.gameplayObjectsLayer.visible = !isEnvPreview;
@@ -1352,7 +1103,8 @@ export class ScoreWorldEngine {
         this.timedHits,
         currentBeat,
         currentTimeSec,
-        rhythmTheme
+        rhythmTheme,
+        scene3d.hihatStyle !== 'tactical'
       );
 
       // Layer 3: Update 4-layer ethereal champagne-gold silk ribbons & curved measure ticks
@@ -1372,82 +1124,43 @@ export class ScoreWorldEngine {
         currentBeat,
         currentTimeSec,
         rhythmTheme,
-        scene3d.hihatStyle
+        scene3d.hihatStyle,
+        this.camera.projectionMatrix.elements[5]
       );
     }
 
-    // 4. Camera (4-Camera Verification Switcher OR Silky 360° Orbit with Measure-End-Only Thump!)
-    const measureEnd = isEnvPreview
-      ? { pulse: 0, dtSec: 1 }
-      : computeMeasureEndPulse(
-          currentBeat,
-          beatsPerMeasure,
-          score.meta.bpm,
-          rhythmTheme.measureEndShakeIntensity
-        );
-
-    this.updateCinemaCamera(
-      currentTimeSec,
-      measureEnd.pulse,
-      measureEnd.dtSec,
-      scene3d,
-      rhythmTheme,
-      isEnvPreview,
-      sceneId
-    );
-
-    // 5. Render synchronously for 100% Remotion frame determinism
+    // Render synchronously for 100% Remotion frame determinism
     const gameplayBloomStrength = isEnvPreview
       ? 0.0
       : THREE.MathUtils.clamp(rhythmTheme.bloomIntensity, 0.0, 1.5) *
         (0.92 + sectionEnergy * 0.12);
 
-    if (isAnimeMode) {
-      // Isolated 8-Stage Anime Environment Post-Processing -> Clean Rhythm Foreground Overlay -> Selective Rhythm Bloom -> AgX
-      this.animePipeline.render({
-        scene: this.scene,
-        camera: this.camera,
-        environmentLayer: this.environmentLayer,
-        scoreRig: this.scoreRig,
-        dustPoints: isKamakura ? null : this.dustPoints,
-        prepassExcludedMeshes: this.animeMaterialRig
-          ? this.animeMaterialRig.getGlassAndHiddenPrepassMeshes()
-          : [],
-        setStructuralEdgesVisible: (vis: boolean) => {
-          this.animeEdgeRig?.setVisible(vis);
-        },
-        style: animeStyle,
-        frame,
-        isEnvPreview,
-        bloomStrength: gameplayBloomStrength,
-        sceneId,
-      });
-    } else {
-      // Exact pre-upgrade 'original' EffectComposer path
-      this.bloomPass.threshold = 1.26;
-      this.bloomPass.radius = 0.36;
-      this.bloomPass.strength = isEnvPreview ? 0.22 : gameplayBloomStrength;
-
-      const enableBokeh = !isEnvPreview && scene3d.camera3d.dofAperture > 0.01;
-      this.bokehPass.enabled = enableBokeh;
-      if (enableBokeh) {
-        const bokehUniforms = this.bokehPass.uniforms as Record<string, { value: number }>;
-        if (bokehUniforms.focus) bokehUniforms.focus.value = RHYTHM_TRIGGER_DEPTH;
-        if (bokehUniforms.aperture) {
-          bokehUniforms.aperture.value = scene3d.camera3d.dofAperture * 0.00012;
-        }
-      }
-
-      this.composer.render();
-    }
+    // Isolated 8-Stage Anime Environment Post-Processing -> Clean Rhythm Foreground Overlay -> Selective Rhythm Bloom -> AgX
+    this.animePipeline.render({
+      scene: this.scene,
+      camera: this.camera,
+      environmentLayer: this.environmentLayer,
+      scoreRig: this.scoreRig,
+      dustPoints: isKamakura ? null : this.dustPoints,
+      prepassExcludedMeshes: this.animeMaterialRig
+        ? this.animeMaterialRig.getGlassAndHiddenPrepassMeshes()
+        : [],
+      setStructuralEdgesVisible: (vis: boolean) => {
+        this.animeEdgeRig?.setVisible(vis);
+      },
+      style: animeStyle,
+      frame: Math.round(currentTimeSec * 60),
+      isEnvPreview,
+      bloomStrength: gameplayBloomStrength,
+      summer: scene3d.edition === "summer",
+      staffShade: scene3d.scoreSurface.glassOpacity,
+      sceneId,
+    });
   }
 
   private updateCinemaCamera(
     timeSec: number,
-    measureEndPulse: number,
-    measureEndDtSec: number,
     scene3d: Scene3DConfig,
-    _rhythmTheme: RhythmThemeConfig,
     isEnvPreview: boolean,
     sceneId: Scene3DId = 'shohoku_gym'
   ): void {
@@ -1513,16 +1226,8 @@ export class ScoreWorldEngine {
         );
       }
 
-      if (!isEnvPreview && measureEndPulse > 0.002) {
-        const vibY = Math.sin(measureEndDtSec * 46.0) * measureEndPulse * 0.032;
-        const vibX = Math.cos(measureEndDtSec * 38.0 + 0.7) * measureEndPulse * 0.018;
-        this.camera.position.x += vibX;
-        this.camera.position.y += vibY;
-      }
-
-      const baseFov = baseCam ? baseCam.fov : fallback.fov;
-      const targetFov = isEnvPreview ? baseFov : baseFov - measureEndPulse * 0.44;
-      if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+      const targetFov = baseCam?.fov ?? fallback.fov;
+      if (Math.abs(this.camera.fov - targetFov) > 0.000001) {
         this.camera.fov = targetFov;
         this.camera.updateProjectionMatrix();
       }
@@ -1545,17 +1250,8 @@ export class ScoreWorldEngine {
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(lookX, lookY, lookZ);
 
-    // Requirement #1: ONE crisp, tasteful camera punctuation vibration strictly at the end of each measure!
-    // Zero frequent every-kick / every-crash shake or dizzying FOV pumping!
-    if (!isEnvPreview && measureEndPulse > 0.002) {
-      const vibY = Math.sin(measureEndDtSec * 46.0) * measureEndPulse * 0.036;
-      const vibX = Math.cos(measureEndDtSec * 38.0 + 0.7) * measureEndPulse * 0.020;
-      this.camera.position.x += vibX;
-      this.camera.position.y += vibY;
-    }
-
-    const targetFov = isEnvPreview ? 42 : 40 - measureEndPulse * 0.48;
-    if (Math.abs(this.camera.fov - targetFov) > 0.02) {
+    const targetFov = isEnvPreview ? 42 : 40;
+    if (Math.abs(this.camera.fov - targetFov) > 0.000001) {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
     }
@@ -1585,9 +1281,12 @@ export class ScoreWorldEngine {
       this.loadedLightmapTex = null;
     }
     this.disposeLoadedArena();
-    this.nprEdgeMaterial.dispose();
+    this.sunLight.shadow.dispose();
     this.animePipeline.dispose();
-    this.composer.dispose();
+    // StrictMode can construct another renderer on the same canvas.
+    const gl = this.renderer.getContext();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.renderer.dispose();
   }
 }

@@ -4,6 +4,7 @@ import {
   getThemeById,
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
+  SUMMER_COAST,
   type AIProviderConfig,
   type DrumScoreJSON,
   type ProjectRecord,
@@ -45,7 +46,7 @@ export function createKiramekuShowcaseProject(): ProjectRecord {
     id: KIRAMEKU_TOKI_PROJECT_ID,
     name: '捕捉闪耀的瞬间 (煌めく瞬間に捕われて)',
     animeOrGame: '灌篮高手 ED3 / SLAM DUNK',
-    themeId: 'slam-dunk-kamakura',
+    themeId: SUMMER_COAST,
     score: createKiramekuTokiFullScore(),
     createdAt: now,
     updatedAt: now,
@@ -60,12 +61,12 @@ export function createBuiltinDemoProject(): ProjectRecord {
     id: 'slam-dunk-demo',
     name: '好想大声说爱你',
     animeOrGame: '灌篮高手 / SLAM DUNK',
-    themeId: 'slam-dunk-shohoku',
+    themeId: SUMMER_COAST,
     score: createSlamDunkDemoScore(),
     createdAt: now,
     updatedAt: now,
     sourceType: 'demo',
-    thumbnailAccent: PRESET_THEMES[0].palette.accentPrimary,
+    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
   };
 }
 
@@ -107,7 +108,7 @@ function buildOfflineTheme(animeOrGame: string, moodPrompt: string): ThemePackag
     key.includes('海滨') ||
     key.includes('道口');
   const base = structuredClone(
-    isKamakura ? getThemeById('slam-dunk-kamakura') : PRESET_THEMES[0]
+    isKamakura ? getThemeById(SUMMER_COAST) : PRESET_THEMES[0]
   );
   let accentPrimary = isKamakura ? '#E63946' : '#FF4D29';
   let accentSecondary = isKamakura ? '#24B5C8' : '#FFB703';
@@ -187,7 +188,9 @@ export const kodoApi = {
 
   async listProjects(): Promise<{ projects: ProjectRecord[]; offline: boolean }> {
     try {
-      const data = await requestJson<ProjectRecord[] | { projects: ProjectRecord[] }>('/api/projects');
+      const data = await requestJson<ProjectRecord[] | { projects: ProjectRecord[] }>(
+        '/api/projects'
+      );
       const list = Array.isArray(data) ? data : data.projects;
       return {
         projects: list.length > 0 ? list : createBuiltinDemoProjects(),
@@ -221,9 +224,30 @@ export const kodoApi = {
         mix: { originalGain: 0.9, synthDrumGain: 0.95, clickGain: 0 },
       },
       sections: [
-        { id: 'sec-1', label: '前奏 INTRO', startMeasure: 1, endMeasure: 4, energy: 0.7, moodTag: 'calm_build' },
-        { id: 'sec-2', label: '主歌 A1', startMeasure: 5, endMeasure: 12, energy: 0.75, moodTag: 'groove' },
-        { id: 'sec-3', label: '副歌 CHORUS', startMeasure: 13, endMeasure: 16, energy: 1.0, moodTag: 'explosive_chorus' },
+        {
+          id: 'sec-1',
+          label: '前奏 INTRO',
+          startMeasure: 1,
+          endMeasure: 4,
+          energy: 0.7,
+          moodTag: 'calm_build',
+        },
+        {
+          id: 'sec-2',
+          label: '主歌 A1',
+          startMeasure: 5,
+          endMeasure: 12,
+          energy: 0.75,
+          moodTag: 'groove',
+        },
+        {
+          id: 'sec-3',
+          label: '副歌 CHORUS',
+          startMeasure: 13,
+          endMeasure: 16,
+          energy: 1.0,
+          moodTag: 'explosive_chorus',
+        },
       ],
       hits: [],
     };
@@ -245,14 +269,15 @@ export const kodoApi = {
         updatedAt: now,
         sourceType: payload.sourceType ?? 'demo',
         thumbnailAccent:
-          localState.themes.find((t) => t.id === payload.themeId)?.palette.accentPrimary ?? '#FF4D29',
+          localState.themes.find((t) => t.id === payload.themeId)?.palette.accentPrimary ??
+          '#FF4D29',
       };
       localState.projects = [created, ...localState.projects];
       return created;
     }
   },
 
-  async updateProject(project: ProjectRecord): Promise<ProjectRecord> {
+  async updateProject(project: ProjectRecord, requireServer = false): Promise<ProjectRecord> {
     try {
       const data = await requestJson<ProjectRecord | { project: ProjectRecord }>(
         `/api/projects/${encodeURIComponent(project.id)}`,
@@ -262,7 +287,8 @@ export const kodoApi = {
         }
       );
       return 'project' in data ? data.project : data;
-    } catch {
+    } catch (err) {
+      if (requireServer) throw err;
       const updated = { ...project, updatedAt: new Date().toISOString() };
       localState.projects = localState.projects.map((p) => (p.id === updated.id ? updated : p));
       return updated;
@@ -279,7 +305,9 @@ export const kodoApi = {
 
   async listThemes(): Promise<{ themes: ThemePackageJSON[]; offline: boolean }> {
     try {
-      const data = await requestJson<ThemePackageJSON[] | { themes: ThemePackageJSON[] }>('/api/themes');
+      const data = await requestJson<ThemePackageJSON[] | { themes: ThemePackageJSON[] }>(
+        '/api/themes'
+      );
       const list = Array.isArray(data) ? data : data.themes;
       return { themes: list.length > 0 ? list : PRESET_THEMES, offline: false };
     } catch {
@@ -287,7 +315,7 @@ export const kodoApi = {
     }
   },
 
-  async updateTheme(theme: ThemePackageJSON): Promise<ThemePackageJSON> {
+  async updateTheme(theme: ThemePackageJSON, requireServer = false): Promise<ThemePackageJSON> {
     try {
       const data = await requestJson<ThemePackageJSON | { theme: ThemePackageJSON }>(
         `/api/themes/${encodeURIComponent(theme.id)}`,
@@ -297,7 +325,8 @@ export const kodoApi = {
         }
       );
       return 'theme' in data ? data.theme : data;
-    } catch {
+    } catch (err) {
+      if (requireServer) throw err;
       localState.themes = localState.themes.map((t) => (t.id === theme.id ? theme : t));
       return theme;
     }
@@ -308,13 +337,12 @@ export const kodoApi = {
     moodPrompt: string;
   }): Promise<{ theme: ThemePackageJSON; notice?: string }> {
     try {
-      const data = await requestJson<ThemePackageJSON | { theme: ThemePackageJSON; notice?: string }>(
-        '/api/themes/generate',
-        {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        }
-      );
+      const data = await requestJson<
+        ThemePackageJSON | { theme: ThemePackageJSON; notice?: string }
+      >('/api/themes/generate', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
       if ('theme' in data) return data;
       return { theme: data };
     } catch {
@@ -329,10 +357,13 @@ export const kodoApi = {
 
   async importScore(formData: FormData): Promise<{ project: ProjectRecord; notice?: string }> {
     try {
-      const data = await requestJson<{ project: ProjectRecord; notice?: string }>('/api/import/score', {
-        method: 'POST',
-        body: formData,
-      });
+      const data = await requestJson<{ project: ProjectRecord; notice?: string }>(
+        '/api/import/score',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
       return data;
     } catch {
       const title = String(formData.get('title') || '未命名鼓谱工程');
@@ -361,10 +392,13 @@ export const kodoApi = {
 
   async importAudio(formData: FormData): Promise<{ project: ProjectRecord; notice?: string }> {
     try {
-      const data = await requestJson<{ project: ProjectRecord; notice?: string }>('/api/import/audio', {
-        method: 'POST',
-        body: formData,
-      });
+      const data = await requestJson<{ project: ProjectRecord; notice?: string }>(
+        '/api/import/audio',
+        {
+          method: 'POST',
+          body: formData,
+        }
+      );
       return data;
     } catch {
       const title = String(formData.get('title') || '音频提鼓工程');
@@ -392,7 +426,8 @@ export const kodoApi = {
       });
       return {
         project,
-        notice: '本地演示模式：已挂载本地音频并生成节拍骨架（启动后端与 RTX 5080 Python Worker 后将自动执行 Demucs 抽鼓）。',
+        notice:
+          '本地演示模式：已挂载本地音频并生成节拍骨架（启动后端与 RTX 5080 Python Worker 后将自动执行 Demucs 抽鼓）。',
       };
     }
   },
@@ -414,11 +449,14 @@ export const kodoApi = {
     }
   },
 
-  async listRenders(): Promise<RenderJobRecord[]> {
+  async listRenders(requireServer = false): Promise<RenderJobRecord[]> {
     try {
-      const data = await requestJson<RenderJobRecord[] | { jobs: RenderJobRecord[] }>('/api/renders');
+      const data = await requestJson<RenderJobRecord[] | { jobs: RenderJobRecord[] }>(
+        '/api/renders'
+      );
       return Array.isArray(data) ? data : data.jobs;
-    } catch {
+    } catch (error) {
+      if (requireServer) throw error;
       return localState.renders;
     }
   },
@@ -429,49 +467,15 @@ export const kodoApi = {
     mode: RenderJobMode;
     projectName?: string;
   }): Promise<RenderJobRecord> {
-    try {
-      const data = await requestJson<RenderJobRecord | { job: RenderJobRecord }>('/api/renders', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
-      return 'job' in data ? data.job : data;
-    } catch {
-      const is4k = payload.mode === 'full_4k60';
-      const isChorus = payload.mode === 'chorus_preview_10s';
-      const now = new Date().toISOString();
-      const job: RenderJobRecord = {
-        id: `offline-job-${Date.now().toString(36)}`,
-        projectId: payload.projectId,
-        projectName: payload.projectName || 'KODO Demo',
-        themeId: payload.themeId,
-        mode: payload.mode,
-        status: 'failed',
-        progress: 0,
-        renderedFrames: 0,
-        totalFrames: isChorus ? 600 : 3600,
-        fps: 60,
-        width: is4k ? 3840 : 1920,
-        height: is4k ? 2160 : 1080,
-        startSec: 0,
-        durationSec: isChorus ? 10 : 60,
-        etaSec: null,
-        errorMessage: '后端渲染服务 (port 3080) 未连接，请启动 @kodo/server 执行 MP4 离线渲染。',
-        createdAt: now,
-        updatedAt: now,
-      };
-      localState.renders = [job, ...localState.renders];
-      return job;
-    }
+    const data = await requestJson<RenderJobRecord | { job: RenderJobRecord }>('/api/renders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return 'job' in data ? data.job : data;
   },
 
   async cancelRender(id: string): Promise<void> {
-    try {
-      await requestJson(`/api/renders/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    } catch {
-      localState.renders = localState.renders.map((j) =>
-        j.id === id ? { ...j, status: 'cancelled' } : j
-      );
-    }
+    await requestJson(`/api/renders/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   subscribeRenderStream(
@@ -480,7 +484,8 @@ export const kodoApi = {
   ): () => void {
     if (typeof EventSource === 'undefined') return () => {};
     let closed = false;
-    const es = new EventSource('/api/renders/stream');
+    let es: EventSource;
+    let retry: number | undefined;
 
     const handlePayload = (raw: string) => {
       if (closed) return;
@@ -503,24 +508,36 @@ export const kodoApi = {
       }
     };
 
-    es.onmessage = (ev) => handlePayload(ev.data);
-    es.addEventListener('jobs', (ev) => handlePayload((ev as MessageEvent).data));
-    es.addEventListener('job', (ev) => handlePayload((ev as MessageEvent).data));
-    es.addEventListener('snapshot', (ev) => handlePayload((ev as MessageEvent).data));
-    es.addEventListener('update', (ev) => handlePayload((ev as MessageEvent).data));
-    es.onerror = () => {
-      // EventSource auto-reconnects; keep silent in offline mode
+    const connect = () => {
+      if (closed) return;
+      es = new EventSource('/api/renders/stream');
+      const receive = (ev: MessageEvent) => handlePayload(ev.data);
+      es.onmessage = receive;
+      for (const name of ['jobs', 'job', 'snapshot', 'update']) {
+        es.addEventListener(name, receive as EventListener);
+      }
+      es.onerror = () => {
+        // EventSource retries dropped connections, but terminates on proxy HTTP errors.
+        if (!closed && es.readyState === EventSource.CLOSED) {
+          window.clearTimeout(retry);
+          retry = window.setTimeout(connect, 4000);
+        }
+      };
     };
+    connect();
 
     return () => {
       closed = true;
+      window.clearTimeout(retry);
       es.close();
     };
   },
 
   async getAISettings(): Promise<AIProviderConfig> {
     try {
-      const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>('/api/settings/ai');
+      const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>(
+        '/api/settings/ai'
+      );
       return 'config' in data ? data.config : data;
     } catch {
       return localState.aiConfig;
@@ -529,10 +546,13 @@ export const kodoApi = {
 
   async saveAISettings(config: AIProviderConfig): Promise<AIProviderConfig> {
     try {
-      const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>('/api/settings/ai', {
-        method: 'PUT',
-        body: JSON.stringify(config),
-      });
+      const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>(
+        '/api/settings/ai',
+        {
+          method: 'PUT',
+          body: JSON.stringify(config),
+        }
+      );
       return 'config' in data ? data.config : data;
     } catch {
       localState.aiConfig = { ...config };

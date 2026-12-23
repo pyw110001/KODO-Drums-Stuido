@@ -46,7 +46,7 @@ export function seededSigned(seed: number): number {
   return seededRandom(seed) * 2 - 1;
 }
 
-/** Smooth 1D value noise for deterministic organic camera micro-shake & drift -> [-1, 1] */
+/** Smooth deterministic 1D value noise in [-1, 1] */
 export function seededNoise(x: number, seed = 101): number {
   const xi = Math.floor(x);
   const xf = x - xi;

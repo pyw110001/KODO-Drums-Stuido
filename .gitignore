@@ -7,6 +7,9 @@ build/
 
 # Local runtime data, rendered videos & user-uploaded audio
 data/db.json
+data/db.json.pre-summer.bak
+data/db.json.pre-anime-only.bak
+data/tmp/
 data/renders/
 data/temp/
 data/assets/*.m4a

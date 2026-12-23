@@ -48,6 +48,9 @@ const ANIME_BASKETBALL_FRAG = /* glsl */ `
   uniform vec3 uRimColor;
   uniform vec3 uHaloColor;
   uniform float uRimIntensity;
+  uniform float uInk;
+  uniform float uVariant;
+  uniform vec3 uImpactTint;
   uniform float uApproachT;
   uniform float uTriggerGlow;
   uniform float uAccentBoost;
@@ -114,6 +117,15 @@ const ANIME_BASKETBALL_FRAG = /* glsl */ `
 
     // Final linear HDR output: rich glossy anime orange interior + crisp blooming golden Fresnel rim!
     vec3 finalRgb = interior + specular + rimLight;
+    float contour = 1.0-smoothstep(.12,.34,ndotv);
+    finalRgb = mix(finalRgb,vec3(.056,.013,.011),contour*uInk*(1.-uTriggerGlow*.87));
+    if(uVariant>.5){
+      vec3 aura = uVariant>1.5 ? vec3(.025,.80,1.35) : vec3(1.55,.24,.036);
+      float band = abs(fract(vUv.y*4.0+vUv.x*2.0)-.5);
+      float line=1.-smoothstep(.025,.061,band);
+      finalRgb = aura*(.14+.42*litRamp+.34*line+.8*rimOuter)+specular;
+    }
+    finalRgb += uTriggerGlow * uImpactTint * (.16+.48*rimCore);
     gl_FragColor = vec4(finalRgb, uAlpha);
   }
 `;
@@ -340,6 +352,9 @@ export class BasketballNoteLayer {
           uSeamColor: { value: this.seamColor.clone() },
           uRimColor: { value: this.tmpRimColor.clone() },
           uHaloColor: { value: this.tmpHaloColor.clone() },
+          uInk: {value:0},
+          uVariant:{value:0},
+          uImpactTint:{value:new THREE.Color(0)},
           uRimIntensity: { value: 1.15 },
           uApproachT: { value: 0 },
           uTriggerGlow: { value: 0 },
@@ -587,6 +602,9 @@ export class BasketballNoteLayer {
         const u = entry.material.uniforms;
         u.uRimColor.value.copy(this.tmpRimColor);
         u.uHaloColor.value.copy(this.tmpHaloColor);
+        u.uVariant.value = theme.ballStyle==='cyber_core'?2:theme.ballStyle==='flame_orb'?1:0;
+        u.uImpactTint.value.set(theme.hitColor??'#000000');
+        u.uInk.value = theme.adaptiveSpacing ? .89 : 0;
         u.uRimIntensity.value = rimIntensity;
         u.uApproachT.value = stateInfo.approachT;
         u.uTriggerGlow.value = stateInfo.triggerGlow;
