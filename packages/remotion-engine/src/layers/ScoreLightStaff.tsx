@@ -298,7 +298,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
           width: STAGE_WIDTH,
           height: STAGE_HEIGHT,
           transform: `translate3d(0, ${breathY.toFixed(2)}px, 0) rotateY(${tiltDeg.toFixed(2)}deg)`,
-          transformOrigin: '36% 52%',
+          transformOrigin: `${(PLAYHEAD_X / STAGE_WIDTH) * 100}% 52%`,
         }}
       >
         <svg
@@ -361,7 +361,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
           </defs>
 
           {/* ================================================================
-              1. LEFT STRAIGHT PERCUSSION STAFF BACKDROP & LINES (0 -> 34%)
+              1. LEFT STRAIGHT PERCUSSION STAFF BACKDROP & LINES (0 -> 50%)
              ================================================================ */}
           <g>
             {/* Dark translucent reading backing panel */}
@@ -428,7 +428,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
           </g>
 
           {/* ================================================================
-              2. RIGHT UNDULATING SCORELIGHT RAILS (34% -> 100%)
+              2. RIGHT UNDULATING SCORELIGHT RAILS (50% -> 100%)
              ================================================================ */}
           <g>
             {/* Incoming Measure Wave-Gates gliding on the right rails */}
@@ -863,7 +863,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
           </g>
 
           {/* ================================================================
-              4. PLAYHEAD ("HIT GATE") LUMINOUS VERTICAL ENERGY SLIT (x = 34%)
+              4. PLAYHEAD ("HIT GATE") LUMINOUS VERTICAL ENERGY SLIT (x = 50%)
              ================================================================ */}
           <g>
             {/* Ethereal soft radial aura (zero hard box edge) */}

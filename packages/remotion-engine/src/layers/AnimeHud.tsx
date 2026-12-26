@@ -12,7 +12,6 @@ import {
   type ThemePackageJSON,
   type TimedDrumHit,
 } from '@kodo/shared';
-import type { CameraRigState } from '../utils/cameraRig';
 import { clamp, hexToRgba } from '../utils/deterministic';
 
 export interface AnimeHudProps {
@@ -23,7 +22,8 @@ export interface AnimeHudProps {
   currentMeasure: number;
   currentSection?: SectionMarker;
   sectionEnergy: number;
-  camera: CameraRigState;
+  /** The standalone player already supplies its own lower transport. */
+  headerOnly?: boolean;
   /** Optional precomputed timed hits to avoid recomputation when passed by caller */
   timedHits?: TimedDrumHit[];
 }
@@ -129,6 +129,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   currentSection,
   sectionEnergy,
   timedHits,
+  headerOnly = false,
 }) => {
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(theme), [theme]);
   const resolvedTimedHits = useMemo(
@@ -182,7 +183,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   }
 
   // Deterministic 24-bar bottom-right micro audio-energy spectrum
-  const spectrumBars = computeDeterministicSpectrum(
+  const spectrumBars = headerOnly ? [] : computeDeterministicSpectrum(
     resolvedTimedHits,
     timeSec,
     beatPulse,
@@ -193,6 +194,9 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   const warmWhite = rhythmTheme.primaryColor || '#FFF0CE';
   const champagneGold = rhythmTheme.accentColor || '#E9BA73';
   const warmHalo = rhythmTheme.haloColor || '#FFAD55';
+  const ryu = theme.scene3d?.sceneId === 'ryu_shrine';
+  const eclipse = theme.scene3d?.sceneId === 'berserk_eclipse';
+  const sunset = theme.scene3d?.sceneId === 'champloo_sunset';
   const ipSubtitle = (score.meta.animeOrGame || theme.sourceIp || '').trim();
 
   const sansSportStack =
@@ -215,8 +219,9 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
       <div
         style={{
           position: 'absolute',
-          top: 26,
-          left: 38,
+          // Leave the entire animated corona visible across all five views.
+          top: eclipse ? 44 : 26,
+          left: eclipse ? '17.5%' : 38,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'flex-start',
@@ -231,8 +236,11 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             alignItems: 'baseline',
             gap: 11,
             padding: '10px 68px 10px 22px',
-            background:
-              'linear-gradient(90deg, rgba(22,14,10,0.62) 0%, rgba(22,14,10,0.34) 68%, transparent 100%)',
+            background: ryu
+              ? 'linear-gradient(90deg, rgba(10,16,40,0.88) 0%, rgba(13,20,45,0.61) 68%, transparent 100%)'
+              : sunset
+                ? 'linear-gradient(90deg, rgba(23,11,5,.78), rgba(23,11,5,.71) calc(100% - 62px), transparent)'
+                : 'linear-gradient(90deg, rgba(22,14,10,0.62) 0%, rgba(22,14,10,0.34) 68%, transparent 100%)',
             clipPath: 'polygon(10px 0%, 100% 0%, calc(100% - 10px) 100%, 0% 100%)',
           }}
         >
@@ -297,7 +305,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
                 fontWeight: 600,
                 fontStyle: 'italic',
                 letterSpacing: '0.08em',
-                color: hexToRgba(champagneGold, 0.9),
+                color: sunset ? '#FFDA91' : hexToRgba(champagneGold, 0.9),
                 textShadow: '0 2px 10px rgba(18,10,5,0.78)',
                 whiteSpace: 'nowrap',
               }}
@@ -315,8 +323,11 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             alignItems: 'center',
             gap: 10,
             padding: '5px 18px 5px 14px',
-            background:
-              'linear-gradient(104deg, #B84C21 0%, #C85A2B 52%, #D96E39 100%)',
+            background: ryu
+              ? 'linear-gradient(104deg, #97182C 0%, #D53036 52%, #F45D3B 100%)'
+              : eclipse
+                ? 'linear-gradient(104deg, #72111A 0%, #AF3022 58%, #CD5830 100%)'
+                : 'linear-gradient(104deg, #B84C21 0%, #C85A2B 52%, #D96E39 100%)',
             transform: `skewX(-14deg) translate3d(${((1 - sectionEnterT) * -14).toFixed(1)}px, 0, 0)`,
             borderTop: `1px solid ${hexToRgba(warmWhite, 0.34)}`,
             borderBottom: '1px solid rgba(72,22,8,0.45)',
@@ -379,8 +390,9 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
           right: 0,
           width: 420,
           height: 200,
-          background:
-            'radial-gradient(ellipse 84% 78% at 76% 32%, rgba(18,11,6,0.56) 0%, rgba(18,11,6,0.34) 46%, rgba(18,11,6,0.12) 68%, transparent 88%)',
+          background: headerOnly
+            ? 'radial-gradient(ellipse 83% 76% at 73% 28%, rgba(20,10,5,.65), rgba(20,10,5,.44) 43%, transparent 86%)'
+            : 'radial-gradient(ellipse 84% 78% at 76% 32%, rgba(18,11,6,0.56) 0%, rgba(18,11,6,0.34) 46%, rgba(18,11,6,0.12) 68%, transparent 88%)',
         }}
       />
       <div
@@ -508,7 +520,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
       {/* ================================================================
           BOTTOM MARGIN: TIMECODE, 24-BAR MICRO SPECTRUM & ULTRA-THIN BAR
          ================================================================ */}
-      <div
+      {!headerOnly && <div
         style={{
           position: 'absolute',
           left: 38,
@@ -618,7 +630,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             }}
           />
         </div>
-      </div>
+      </div>}
     </AbsoluteFill>
   );
 };

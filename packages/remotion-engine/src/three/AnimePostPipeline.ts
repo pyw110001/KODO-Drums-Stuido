@@ -398,6 +398,7 @@ class RhythmForegroundOverlayPass extends Pass {
 }
 
 export interface AnimePipelineRenderArgs {
+  environmentPass?: Pass | null;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   environmentLayer: THREE.Object3D;
@@ -547,6 +548,35 @@ export class AnimePostPipeline {
       sceneId = 'shohoku_gym',
     } = args;
 
+    if (args.environmentPass) {
+      // The scene shader owns its shading and grading. Share the foreground
+      // and OutputPass, bypassing the architectural color and depth passes.
+      const renderer = this.renderer;
+      const first = this.composer.passes[0];
+      const mapping = renderer.toneMapping;
+      const exposure = renderer.toneMappingExposure;
+      const colorSpace = renderer.outputColorSpace;
+      const target = renderer.getRenderTarget();
+      const autoClear = renderer.autoClear;
+      const background = scene.background;
+      try {
+        this.composer.passes[0] = args.environmentPass;
+        renderer.toneMapping = THREE.NoToneMapping;
+        renderer.toneMappingExposure = 1;
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.composite(args);
+      } finally {
+        this.composer.passes[0] = first;
+        renderer.toneMapping = mapping;
+        renderer.toneMappingExposure = exposure;
+        renderer.outputColorSpace = colorSpace;
+        renderer.setRenderTarget(target);
+        renderer.autoClear = autoClear;
+        scene.background = background;
+      }
+      return;
+    }
+
     const prevScoreVisible = scoreRig.visible;
     const prevEnvVisible = environmentLayer.visible;
     const prevDustVisible = dustPoints ? dustPoints.visible : false;
@@ -623,6 +653,18 @@ export class AnimePostPipeline {
       sceneId
     );
 
+    environmentLayer.visible = prevEnvVisible;
+    scoreRig.visible = prevScoreVisible;
+    if (dustPoints) dustPoints.visible = prevDustVisible;
+    this.composite(args);
+  }
+
+  private composite(args: AnimePipelineRenderArgs): void {
+    const { environmentLayer, scoreRig, dustPoints, isEnvPreview, bloomStrength } = args;
+    const prevEnvVisible = environmentLayer.visible;
+    const prevScoreVisible = scoreRig.visible;
+    const prevDustVisible = dustPoints?.visible ?? false;
+    const useBloom = !isEnvPreview && bloomStrength > 0.005;
     this.fgOverlayPass.enabled = !isEnvPreview;
     this.bloomPass.enabled = useBloom;
     this.bloomPass.threshold = 1.26;
@@ -630,13 +672,14 @@ export class AnimePostPipeline {
     this.bloomPass.strength = bloomStrength;
 
     this.activeRenderState = { environmentLayer, scoreRig, dustPoints };
-    this.composer.render();
-    this.activeRenderState = null;
-
-    // Restore scene visibility cleanly
-    environmentLayer.visible = prevEnvVisible;
-    scoreRig.visible = prevScoreVisible;
-    if (dustPoints) dustPoints.visible = prevDustVisible;
+    try {
+      this.composer.render(0);
+    } finally {
+      this.activeRenderState = null;
+      environmentLayer.visible = prevEnvVisible;
+      scoreRig.visible = prevScoreVisible;
+      if (dustPoints) dustPoints.visible = prevDustVisible;
+    }
   }
 
   dispose(): void {

@@ -1,9 +1,6 @@
 import React, { useRef } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
 import { cn } from '../../lib/cn';
-
-gsap.registerPlugin(useGSAP);
+import { useNavIndicator } from './useNavIndicator';
 
 export interface LineSidebarItem {
   id: string;
@@ -31,30 +28,13 @@ export const LineSidebar: React.FC<LineSidebarProps> = ({
   brandSlot,
   className,
 }) => {
-  const containerRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  useGSAP(
-    () => {
-      const target = itemRefs.current[activeId];
-      const indicator = indicatorRef.current;
-      if (!target || !indicator) return;
-
-      gsap.to(indicator, {
-        y: target.offsetTop + 8,
-        height: target.offsetHeight - 16,
-        opacity: 1,
-        duration: 0.42,
-        ease: 'power3.out',
-      });
-    },
-    { scope: containerRef, dependencies: [activeId, items.length] }
-  );
+  useNavIndicator(indicatorRef, itemRefs, activeId, 'vertical');
 
   return (
     <aside
-      ref={containerRef}
       className={cn(
         'relative flex h-full w-[68px] shrink-0 flex-col items-center justify-between border-r border-white/[0.08] bg-[#08080C]/95 py-4 select-none z-30',
         className
@@ -85,6 +65,7 @@ export const LineSidebar: React.FC<LineSidebarProps> = ({
                   itemRefs.current[item.id] = el;
                 }}
                 type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onSelect(item.id)}
                 title={item.label}
                 className={cn(

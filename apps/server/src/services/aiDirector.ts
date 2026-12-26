@@ -1,6 +1,10 @@
 import { nanoid } from 'nanoid';
 import {
   getThemeById,
+  DMC, isDevilsThemePrompt,
+  CHAMPLOO, isChamplooThemePrompt,
+  isRyuThemePrompt,
+  RYU_SHRINE,
   SUMMER_COAST,
   SUMMER_GYM,
   type AIProviderConfig,
@@ -976,9 +980,12 @@ export function synthesizeProceduralTheme(
 ): ThemePackageJSON {
   const combined = `${animeOrGame} ${moodPrompt}`.trim();
 
+  const dmc = isDevilsThemePrompt(combined);
+  const champloo = isChamplooThemePrompt(combined);
+  const ryu = isRyuThemePrompt(combined);
   const seaside = /镰仓|鎌倉|湘南|海滨|江之电|道口|enoden|kamakura/i.test(combined);
-  if (seaside || /灌篮|slam dunk|湘北/i.test(combined)) {
-    const base = structuredClone(getThemeById(seaside ? SUMMER_COAST : SUMMER_GYM));
+  if (dmc || champloo || ryu || seaside || /灌篮|slam dunk|湘北/i.test(combined)) {
+    const base = structuredClone(getThemeById(dmc ? DMC : champloo ? CHAMPLOO : ryu ? RYU_SHRINE : seaside ? SUMMER_COAST : SUMMER_GYM));
     base.id = `theme-${nanoid(8)}`;
     if (moodPrompt.trim()) {
       base.name = `${animeOrGame} · ${moodPrompt.trim().slice(0, 14)}`;

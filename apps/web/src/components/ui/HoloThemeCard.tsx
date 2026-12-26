@@ -2,9 +2,9 @@ import React, { useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { Check, Box, Sparkles, TrainFront } from 'lucide-react';
-import { getResolvedScene3D, resolveScene3DId, type ThemePackageJSON } from '@kodo/shared';
+import { getResolvedScene3D, resolveScene3DId, RYU_SHRINE, type ThemePackageJSON } from '@kodo/shared';
 import { cn } from '../../lib/cn';
-import { scenePoster } from '../../lib/scenePoster';
+import { scenePoster, themeName } from '../../lib/scenePoster';
 import { useI18n } from '../../lib/i18n';
 
 gsap.registerPlugin(useGSAP);
@@ -66,15 +66,23 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
     setSheen((prev) => ({ ...prev, opacity: 0 }));
   });
 
-  const { tx } = useI18n();
+  const { tx, locale } = useI18n();
   const poster = scenePoster(theme.id);
   const accent = theme.palette.accentPrimary;
   const secondary = theme.palette.accentSecondary;
   const scene3d = getResolvedScene3D(theme);
   const sceneId = resolveScene3DId(theme);
   const isKamakura = sceneId === 'kamakura_crossing';
-  const noteStyleLabel =
-    scene3d.noteStyle === 'basketball'
+  const isDmc = sceneId === 'dmc_office';
+  const isChamploo = sceneId === 'champloo_sunset';
+  const isRyu = sceneId === 'ryu_shrine';
+  const translateRyu = theme.id === RYU_SHRINE && locale === 'en';
+  const hadoken = scene3d.noteStyle === 'hadoken';
+  const pendant = scene3d.noteStyle === 'behelit';
+  const noteStyleLabel = scene3d.noteStyle === 'devil_arms' ? tx('九组武器','Devil Arms') : scene3d.noteStyle === 'dual_katana' ? tx('无幻与仁 · 双刀', 'Mugen & Jin · Blades') : hadoken
+    ? tx('波动拳 · 蓝白焰尾', 'Hadoken · Blue Flame')
+    : pendant ? tx('霸王之卵', 'Crimson Behelit')
+    : scene3d.noteStyle === 'basketball'
       ? tx('3D 篮球符头', '3D Basketball Note')
       : scene3d.noteStyle === 'flame_orb'
         ? tx('炎珠晶球符头', 'Flame Orb Note')
@@ -122,9 +130,9 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.14em] text-[#8A8A96]">
               <Sparkles className="h-3 w-3 shrink-0" style={{ color: accent }} />
-              <span className="truncate">{theme.sourceIp}</span>
+              <span className="truncate">{translateRyu ? 'Street Fighter II' : theme.sourceIp}</span>
             </div>
-            <h4 className="mt-1 truncate text-sm font-semibold text-[#F4F4F6]">{theme.name}</h4>
+            <h4 className="mt-1 truncate text-sm font-semibold text-[#F4F4F6]">{themeName(theme, locale)}</h4>
           </div>
 
           {active && (
@@ -138,7 +146,9 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
         </div>
 
         <p className="relative z-10 mt-2 line-clamp-2 text-[11px] leading-relaxed text-[#8A8A96]">
-          {theme.description}
+          {isDmc && locale === 'en' ? 'Dante and Vergil duel over the last slice to the sound of nine weapons.' : isChamploo && locale === 'en' ? 'Crimson and silver blades glide over the field at sunset.' : translateRyu
+            ? 'Cherry blossoms fall past the stone lantern as blue-white Hadokens travel along the golden staff.'
+            : theme.description}
         </p>
 
         {/* Unified 3D Material & Arena Preview Strip */}
@@ -151,13 +161,19 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
           }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <div
+            {scene3d.noteStyle === 'devil_arms' ? <span className="h-8 w-14 shrink-0" style={{background:'url(/sprites/dmc-arsenal.png) left top / 300% 300%'}} /> : scene3d.noteStyle === 'dual_katana' ? (
+              <img className="h-9 w-14 shrink-0" src="/previews/katana.svg" alt="" />
+            ) : hadoken ? (
+              <img className="h-9 w-14 shrink-0 object-contain" src="/previews/hadoken.png" alt="" />
+            ) : pendant ? (
+              <img className="h-9 w-8 shrink-0 object-contain" src="/previews/behelit.png" alt="" />
+            ) : <div
               className="h-8 w-8 shrink-0 rounded-full ring-1 ring-white/20"
               style={{
                 background: `radial-gradient(circle at 30% 28%, #FFFFFFCC 0%, ${scene3d.noteMaterial.hitEmissiveColor} 38%, ${scene3d.noteMaterial.restColor} 80%, #09070B 100%)`,
                 boxShadow: `0 0 18px ${scene3d.noteMaterial.hitEmissiveColor}88`,
               }}
-            />
+            />}
             <div className="min-w-0">
               <div className="truncate text-[11px] font-medium text-[#F4F4F6]">{noteStyleLabel}</div>
               <div className="flex items-center gap-1 text-[10px] font-mono-num text-[#7A7A86] truncate">
@@ -166,7 +182,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
                 ) : (
                   <Box className="h-3 w-3 shrink-0" style={{ color: accent }} />
                 )}
-                <span className="truncate">{scene3d.arenaLabel}</span>
+                <span className="truncate">{isDmc ? tx('但丁事务所','Dante’s Office') : isChamploo ? tx('夕照下的双刀', 'Sunset Blades') : isRyu ? tx('樱下神社', 'Sakura Shrine') : scene3d.arenaLabel}</span>
               </div>
             </div>
           </div>
@@ -185,7 +201,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
         {/* Tags strip */}
         {theme.tags && theme.tags.length > 0 && (
           <div className="relative z-10 mt-2.5 flex flex-wrap gap-1">
-            {theme.tags.slice(0, 4).map((tag) => (
+            {(translateRyu ? ['Street Fighter II', 'Ryu', '3D', 'Ryu Stage Theme'] : theme.tags.slice(0, 4)).map((tag) => (
               <span
                 key={tag}
                 className="rounded-md border border-white/[0.07] bg-white/[0.025] px-1.5 py-0.5 text-[9.5px] text-[#9A9AA8]"
@@ -213,7 +229,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
             ))}
           </div>
           <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-mono-num text-[#9A9AA8]">
-            {scene3d.edition === 'summer'
+            {scene3d.edition === 'summer' || scene3d.edition === 'eclipse' || isRyu || isDmc || isChamploo
               ? (scene3d.verificationCamera && scene3d.verificationCamera !== 'game_orbit'
                 ? tx('固定机位','Fixed')
                 : scene3d.cameraMode === 'music' ? tx('音乐分镜','Music')

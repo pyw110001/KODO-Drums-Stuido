@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { EclipsePass } from './EclipsePass.js';
+import { OfficePass } from './OfficePass.js';
+import { DevilArms } from '../rhythm/DevilArms.js';
+import { ChamplooPass } from './ChamplooPass.js';
+import { RyuPass } from './RyuPass.js';
+import { chibiAtlasForStyle } from '../rhythm/ChibiHihatLayer.js';
 import {
   computeTimedHits,
   summerShot,
@@ -12,6 +18,7 @@ import {
   timeSecToGlobalBeat,
   type AnimeStyleConfig,
   type DrumScoreJSON,
+  type HiHatVisualStyle,
   type Scene3DConfig,
   type Scene3DId,
   type ThemePackageJSON,
@@ -27,6 +34,23 @@ import { buildAnimeEnvMaterialRig, type AnimeEnvMaterialRig } from './AnimeEnvMa
 import { buildAnimeStructuralEdgeRig, type AnimeStructuralEdgeRig } from './AnimeLinework.js';
 import { AnimePostPipeline } from './AnimePostPipeline.js';
 import { KamakuraCrossingAnimator } from './KamakuraCrossingAnimator.js';
+
+const DEFAULT_HIHAT_STYLE: Record<Scene3DId, HiHatVisualStyle> = {
+  shohoku_gym: 'chibi_shohoku',
+  kamakura_crossing: 'chibi_kamakura',
+  berserk_eclipse: 'chibi_eclipse',
+  dmc_office: 'chibi_dmc',
+  champloo_sunset: 'chibi_champloo',
+  ryu_shrine: 'chibi_ryu',
+};
+
+// These scenes bring their own camera, lighting and color grading.
+const ENVIRONMENT_PASSES: Partial<Record<Scene3DId, typeof OfficePass | typeof ChamplooPass | typeof EclipsePass | typeof RyuPass>> = {
+  berserk_eclipse: EclipsePass,
+  dmc_office: OfficePass,
+  champloo_sunset: ChamplooPass,
+  ryu_shrine: RyuPass,
+};
 
 // --- Verification Camera Specs ---
 interface StaticCameraPose {
@@ -159,6 +183,9 @@ export class ScoreWorldEngine {
   private gymEnvRT: THREE.WebGLRenderTarget | null = null;
   private coastalEnvRT: THREE.WebGLRenderTarget | null = null;
   private activeSceneId: Scene3DId = 'shohoku_gym';
+  private readonly devilArms = new DevilArms();
+  private environmentPass: OfficePass | ChamplooPass | EclipsePass | RyuPass | null = null;
+  private assetGeneration = 0;
   private loadedArenaUrl: string | null = null;
   private loadedArenaScene: THREE.Object3D | null = null;
   private loadedLightmapUrl: string | null = null;
@@ -270,7 +297,7 @@ export class ScoreWorldEngine {
     // Layer 4: Stylized Anime Rim-Lit Orange Basketballs + Coach Playbook Tactical Cards
     this.basketballNoteLayer = new BasketballNoteLayer();
     this.tacticalMarkerLayer = new TacticalMarkerLayer();
-    this.gameplayObjectsLayer.add(this.basketballNoteLayer.group);
+    this.gameplayObjectsLayer.add(this.basketballNoteLayer.group, this.devilArms.group);
     this.gameplayObjectsLayer.add(this.tacticalMarkerLayer.group);
 
     // Layer 5: Concentric Contact Halos, Delicate Sparks, Silky Connection Arcs & Warm Floor Lights
@@ -662,7 +689,33 @@ export class ScoreWorldEngine {
     this.sunLight.shadow.camera.updateProjectionMatrix();
   }
 
+  private disposeModel(root: THREE.Object3D): void {
+    root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+      if ((obj as THREE.Mesh).isMesh) {
+        const m = obj as THREE.Mesh;
+        m.geometry?.dispose();
+        if (m.customDepthMaterial) {
+          m.customDepthMaterial.dispose();
+          m.customDepthMaterial = undefined;
+        }
+        const mats = Array.isArray(m.material) ? m.material : [m.material];
+        for (const mat of mats) {
+          if (mat) {
+            for(const tex of Object.values(mat)) {
+              if(tex instanceof THREE.Texture && !tex.isRenderTargetTexture) tex.dispose();
+            }
+            mat.dispose();
+          }
+        }
+      }
+    });
+  }
+
   private disposeLoadedArena(): void {
+    this.environmentPass?.dispose();
+    this.environmentPass = null;
+    this.loadedArenaUrl = null;
     if (this.kamakuraAnimator) {
       this.kamakuraAnimator.dispose();
       this.kamakuraAnimator = null;
@@ -679,27 +732,17 @@ export class ScoreWorldEngine {
 
     if (this.loadedArenaScene) {
       this.environmentLayer.remove(this.loadedArenaScene);
-      this.loadedArenaScene.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const m = obj as THREE.Mesh;
-          m.geometry?.dispose();
-          if (m.customDepthMaterial) {
-            m.customDepthMaterial.dispose();
-            m.customDepthMaterial = undefined;
-          }
-          const mats = Array.isArray(m.material) ? m.material : [m.material];
-          for (const mat of mats) {
-            if (mat) {
-              for(const tex of Object.values(mat)) {
-                if(tex instanceof THREE.Texture && !tex.isRenderTargetTexture) tex.dispose();
-              }
-              mat.dispose();
-            }
-          }
-        }
-      });
+      this.disposeModel(this.loadedArenaScene);
       this.loadedArenaScene = null;
     }
+  }
+
+  setOfficeView(x:number, y:number, zoom:number): void {
+    if(this.environmentPass instanceof OfficePass)this.environmentPass.trim.set(x,y,zoom);
+  }
+
+  setChamplooView(x: number, y: number, zoom: number): void {
+    if (this.environmentPass instanceof ChamplooPass) this.environmentPass.trim.set(x, y, zoom);
   }
 
   async ensureAssetsLoaded(
@@ -710,17 +753,15 @@ export class ScoreWorldEngine {
     sceneIdHint?: Scene3DId,
     hihatStyle?: Scene3DConfig["hihatStyle"]
   ): Promise<void> {
-    const tasks: Promise<void>[] = [
-      this.tacticalMarkerLayer.preloadChibiAtlas(
-        hihatStyle ? (hihatStyle==='chibi_kamakura' ? 'kamakura' : 'shohoku')
-          : (sceneIdHint==='kamakura_crossing'?'kamakura':'shohoku')
-      ),
-    ];
+    const generation = ++this.assetGeneration;
+    const stale = () => this.disposed || generation !== this.assetGeneration;
+    const nextSceneId = sceneIdHint ?? resolveScene3DId({ arenaModelUrl: arenaUrl } as Scene3DConfig);
+    const EnvironmentPass = ENVIRONMENT_PASSES[nextSceneId];
+    const atlas = chibiAtlasForStyle(hihatStyle ?? DEFAULT_HIHAT_STYLE[nextSceneId]);
+    const tasks: Promise<void>[] = atlas ? [this.tacticalMarkerLayer.preloadChibiAtlas(atlas, atlas === 'champloo' || atlas === 'dmc' ? resolveUrl('/sprites/'+atlas+'.png') : undefined)] : [];
+    if(nextSceneId==='dmc_office') tasks.push(this.devilArms.preload(resolveUrl('/sprites/dmc-arsenal.png')));
     let arenaChanged = false;
     let lightmapChanged = false;
-    const nextSceneId: Scene3DId =
-      sceneIdHint ??
-      ((arenaUrl || '').toLowerCase().includes('kamakura') ? 'kamakura_crossing' : 'shohoku_gym');
 
     if (arenaUrl && arenaUrl !== this.loadedArenaUrl) {
       const resolved = resolveUrl(arenaUrl);
@@ -729,12 +770,24 @@ export class ScoreWorldEngine {
           this.loader.load(
             resolved,
             (gltf) => {
-              if (this.disposed) {
+              if (stale()) {
+                this.disposeModel(gltf.scene);
                 resolve();
                 return;
               }
               this.disposeLoadedArena();
               this.activeSceneId = nextSceneId;
+              if (EnvironmentPass) {
+                try {
+                  this.environmentPass = new EnvironmentPass(gltf, this.renderer);
+                  this.loadedArenaUrl = arenaUrl;
+                  resolve();
+                } catch (error) {
+                  this.disposeModel(gltf.scene);
+                  reject(error);
+                }
+                return;
+              }
               this.configureSceneShadowAndFar(nextSceneId);
 
               const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
@@ -839,6 +892,7 @@ export class ScoreWorldEngine {
             },
             undefined,
             () => {
+              if (stale()) return resolve();
               reject(new Error('无法加载场景模型 '+arenaUrl));
             }
           );
@@ -846,7 +900,7 @@ export class ScoreWorldEngine {
       );
     }
 
-    const effectiveLightmapUrl = lightmapUrl?.trim() || '';
+    const effectiveLightmapUrl = EnvironmentPass ? '' : lightmapUrl?.trim() || '';
     if (effectiveLightmapUrl !== (this.loadedLightmapUrl ?? '')) {
       if (!effectiveLightmapUrl) {
         if (this.loadedLightmapTex) {
@@ -862,7 +916,7 @@ export class ScoreWorldEngine {
             this.textureLoader.load(
               resolvedLm,
               (tex) => {
-                if (this.disposed) {
+                if (stale()) {
                   tex.dispose();
                   resolve();
                   return;
@@ -880,7 +934,7 @@ export class ScoreWorldEngine {
               },
               undefined,
               () => {
-                if(this.disposed){resolve();return;}
+                if (stale()) return resolve();
                 this.assetWarning='光照贴图不可用，已使用实时光照';
                 console.warn('[Kodo] '+this.assetWarning,effectiveLightmapUrl);
                 this.loadedLightmapTex = null;
@@ -901,7 +955,8 @@ export class ScoreWorldEngine {
           this.loader.load(
             resolved,
             (gltf) => {
-              if (this.disposed) {
+              if (stale()) {
+                this.disposeModel(gltf.scene);
                 resolve();
                 return;
               }
@@ -934,7 +989,7 @@ export class ScoreWorldEngine {
     }
 
     await Promise.all(tasks);
-    if(this.disposed) return;
+    if (stale()) return;
 
     // Re-bind UV2 lightmap whenever either the GLB arena or the lightmap texture changes
     if ((arenaChanged || lightmapChanged) && this.loadedArenaScene) {
@@ -975,10 +1030,11 @@ export class ScoreWorldEngine {
 
     const scene3d = getResolvedScene3D(theme);
     const sceneId = resolveScene3DId(theme);
+    if (this.activeSceneId !== sceneId) return;
     const isKamakura = sceneId === 'kamakura_crossing';
     const rhythmTheme = getResolvedRhythmTheme(theme);
     rhythmTheme.ballStyle = scene3d.noteStyle;
-    if(scene3d.edition==='summer') {
+    if (scene3d.edition === 'summer' || scene3d.edition === 'eclipse' || scene3d.edition === 'ryu' || scene3d.edition === 'champloo' || scene3d.edition === 'dmc') {
       rhythmTheme.arcGain = scene3d.camera3d.arcGlowIntensity ?? 1;
       rhythmTheme.hitColor=scene3d.noteMaterial.hitEmissiveColor;
       rhythmTheme.cymbalGlow=scene3d.noteMaterial.cymbalHitColor;
@@ -994,99 +1050,143 @@ export class ScoreWorldEngine {
     const gymExposure = THREE.MathUtils.clamp(scene3d.camera3d.gymExposure ?? 1.0, 0.25, 1.8);
     const lightmapIntensity = THREE.MathUtils.clamp(scene3d.lightmapIntensity ?? 1.0, 0, 2.0);
 
-    // 0. Color Management & Tone Mapping (AgX or ACESFilmic)
-    const targetToneMapping =
-      (scene3d.toneMapping ?? 'agx') === 'aces'
-        ? THREE.ACESFilmicToneMapping
-        : THREE.AgXToneMapping;
-    if (this.renderer.toneMapping !== targetToneMapping) {
-      this.renderer.toneMapping = targetToneMapping;
-    }
-
-    // Hand-painted environment, contour lines and afternoon sunlight.
-    this.renderer.toneMappingExposure = (isKamakura ? 1.08 : 1.18) * gymExposure;
-    (this.scene.background as THREE.Color).set(isKamakura ? '#58A8E6' : '#EEF4F2');
-    if (this.scene.fog instanceof THREE.FogExp2) {
-      this.scene.fog.color.set(isKamakura ? '#C2E2F5' : '#F2ECE0');
-      this.scene.fog.density = isKamakura ? 0.00042 : 0.0009;
-    }
-
-    this.animeMaterialRig?.updateFromStyle(animeStyle, lightmapIntensity);
-    this.animeEdgeRig?.updateFromStyle(animeStyle);
-
-    // Primary directional sunlight (Shohoku clerestory sun OR Kamakura summer coastal sun)
-    const [sx, sy, sz] = animeStyle.sunlightDirection;
-    this.tempSunDir.set(sx, sy, sz);
-    if (this.tempSunDir.lengthSq() < 1e-4) {
-      if (isKamakura) {
-        this.tempSunDir.set(0.261, 0.6826, -0.6826);
-      } else {
-        this.tempSunDir.set(-0.32, 0.39, -0.86);
+    const arms = scene3d.noteStyle==='devil_arms' && sceneId==='dmc_office';
+    const hr = sceneId==='dmc_office' && score.meta.title==='Devils Never Cry (HR Ver.)' && score.audio.durationSec===216.479;
+    if (ENVIRONMENT_PASSES[sceneId]) {
+      if (!this.environmentPass) return;
+      if (this.environmentPass instanceof ChamplooPass) {
+        this.environmentPass.luvSic = score.meta.title === 'Luv Sic Part 3' && score.audio.durationSec === 299.642;
+        if (this.environmentPass.luvSic) {
+          // The last pickup leaves the frame before the staff dissolves.
+          const fadeOut = THREE.MathUtils.smoothstep(currentTimeSec, 201.35, 202.75);
+          const fadeIn = THREE.MathUtils.smoothstep(currentTimeSec, 207.12, 208.58);
+          // Let the silhouettes carry the final silence after the recording fades.
+          const outro = THREE.MathUtils.smoothstep(currentTimeSec, 292.2, 299.1);
+          rhythmTheme.scoreOpacity = (1 - fadeOut * (1 - fadeIn)) * (1 - outro);
+          rhythmTheme.laneOpacity *= rhythmTheme.scoreOpacity;
+          rhythmTheme.ribbonOpacity *= rhythmTheme.scoreOpacity;
+          rhythmTheme.bloomIntensity *= rhythmTheme.scoreOpacity;
+        }
       }
-    }
-    this.tempSunDir.normalize();
-    this.sunLight.position.copy(this.tempSunDir).multiplyScalar(isKamakura ? 48.0 : 30.0);
-    this.sunLight.color.set(isKamakura ? '#FFF3D4' : '#FFE6B2');
-    this.sunLight.intensity =
-      THREE.MathUtils.clamp(animeStyle.sunlightIntensity, 0.5, 3.5) *
-      (isKamakura ? 1.46 : 1.42);
-    this.sunLight.shadow.radius = THREE.MathUtils.lerp(
-      1.6,
-      5.8,
-      THREE.MathUtils.clamp(animeStyle.shadowSoftness, 0, 1)
-    );
-
-    // Scene-calibrated hemisphere & rim bounce
-    const ambMul = THREE.MathUtils.clamp(animeStyle.ambientLightIntensity, 0.3, 2.2);
-    if (isKamakura) {
-      this.hemiLight.color.set('#A8DCFF');
-      this.hemiLight.groundColor.set('#8DA8BC');
-      this.hemiLight.intensity = 0.86 * ambMul;
-      this.rimLight.color.set('#96DDF0');
-      this.rimLight.intensity = 0.32 * ambMul;
+      if(this.environmentPass instanceof OfficePass) {
+        const s=THREE.MathUtils.smoothstep;
+        const opacity=hr?(1-s(currentTimeSec,90.2,91.8)*(1-s(currentTimeSec,126.1,127.9)))*(1-s(currentTimeSec,193,195.6)):1;
+        rhythmTheme.scoreOpacity=opacity;
+        rhythmTheme.bloomIntensity*=opacity;
+        this.environmentPass.shade = isEnvPreview?0:scene3d.scoreSurface.glassOpacity*opacity;
+        this.ensureScoreTimedHits(score);
+        this.environmentPass.pulse = this.timedHits.reduce((p,h)=>{
+          const age=currentTimeSec-h.timeSec;
+          return age>=0 && age<.36 && (h.piece==='kick'||h.piece==='snare') ? Math.max(p,h.velocity*Math.exp(-age*10)) : p;
+        },0);
+      }
+      this.environmentPass.update(currentTimeSec, scene3d.verificationCamera,
+        scene3d.camera3d.orbitSpeed ?? 1, gymExposure);
+      // The GLB owns its framing. Keep the score in stable camera space.
+      this.camera.position.set(0, 0, 0);
+      this.camera.quaternion.identity();
+      // Match the gym's 40° score projection independently of the background lens.
+      this.camera.fov = sceneId === 'dmc_office' || sceneId === 'champloo_sunset' ? 40 : 41;
+      // Leave room for the bass lane and the progress strip at the bottom.
+      this.camera.setViewOffset(this.width, this.height, 0, sceneId==='dmc_office' ? -.009*this.height : sceneId === 'champloo_sunset' ? 0 : this.height * 0.085, this.width, this.height);
     } else {
-      this.hemiLight.color.set('#DCEEFB');
-      this.hemiLight.groundColor.set('#F0B96B');
-      this.hemiLight.intensity = 0.78 * ambMul;
-      this.rimLight.color.set('#C4DEF2');
-      this.rimLight.intensity = 0.28 * ambMul;
-    }
+      if (this.camera.view?.enabled) this.camera.clearViewOffset();
+      // 0. Color Management & Tone Mapping (AgX or ACESFilmic)
+      const targetToneMapping =
+        (scene3d.toneMapping ?? 'agx') === 'aces'
+          ? THREE.ACESFilmicToneMapping
+          : THREE.AgXToneMapping;
+      if (this.renderer.toneMapping !== targetToneMapping) {
+        this.renderer.toneMapping = targetToneMapping;
+      }
 
-    // Update Kamakura Crossing dynamic animation (100% deterministic from currentTimeSec!)
-    if (this.kamakuraAnimator && isKamakura) {
-      this.kamakuraAnimator.update(
-        currentTimeSec,
-        this.tempSunDir,
-        animeStyle.colorWarmth,
-        animeStyle.saturation
+      // Hand-painted environment, contour lines and afternoon sunlight.
+      this.renderer.toneMappingExposure = (isKamakura ? 1.08 : 1.18) * gymExposure;
+      (this.scene.background as THREE.Color).set(isKamakura ? '#58A8E6' : '#EEF4F2');
+      if (this.scene.fog instanceof THREE.FogExp2) {
+        this.scene.fog.color.set(isKamakura ? '#C2E2F5' : '#F2ECE0');
+        this.scene.fog.density = isKamakura ? 0.00042 : 0.0009;
+      }
+
+      this.animeMaterialRig?.updateFromStyle(animeStyle, lightmapIntensity);
+      this.animeEdgeRig?.updateFromStyle(animeStyle);
+
+      // Primary directional sunlight (Shohoku clerestory sun OR Kamakura summer coastal sun)
+      const [sx, sy, sz] = animeStyle.sunlightDirection;
+      this.tempSunDir.set(sx, sy, sz);
+      if (this.tempSunDir.lengthSq() < 1e-4) {
+        if (isKamakura) {
+          this.tempSunDir.set(0.261, 0.6826, -0.6826);
+        } else {
+          this.tempSunDir.set(-0.32, 0.39, -0.86);
+        }
+      }
+      this.tempSunDir.normalize();
+      this.sunLight.position.copy(this.tempSunDir).multiplyScalar(isKamakura ? 48.0 : 30.0);
+      this.sunLight.color.set(isKamakura ? '#FFF3D4' : '#FFE6B2');
+      this.sunLight.intensity =
+        THREE.MathUtils.clamp(animeStyle.sunlightIntensity, 0.5, 3.5) *
+        (isKamakura ? 1.46 : 1.42);
+      this.sunLight.shadow.radius = THREE.MathUtils.lerp(
+        1.6,
+        5.8,
+        THREE.MathUtils.clamp(animeStyle.shadowSoftness, 0, 1)
       );
-    }
 
-    // Gentle afternoon dust drift (indoor Shohoku Gym only; hidden in outdoor coastal Kamakura!)
-    if (this.dustPoints) {
-      this.dustPoints.visible = !isKamakura;
-      if (!isKamakura) {
-        this.dustPoints.position.y = Math.sin(currentTimeSec * 0.35) * 0.14;
-        this.dustPoints.position.x = Math.cos(currentTimeSec * 0.22) * 0.18;
+      // Scene-calibrated hemisphere & rim bounce
+      const ambMul = THREE.MathUtils.clamp(animeStyle.ambientLightIntensity, 0.3, 2.2);
+      if (isKamakura) {
+        this.hemiLight.color.set('#A8DCFF');
+        this.hemiLight.groundColor.set('#8DA8BC');
+        this.hemiLight.intensity = 0.86 * ambMul;
+        this.rimLight.color.set('#96DDF0');
+        this.rimLight.intensity = 0.32 * ambMul;
+      } else {
+        this.hemiLight.color.set('#DCEEFB');
+        this.hemiLight.groundColor.set('#F0B96B');
+        this.hemiLight.intensity = 0.78 * ambMul;
+        this.rimLight.color.set('#C4DEF2');
+        this.rimLight.intensity = 0.28 * ambMul;
       }
-    }
 
-    // Resolve the current projection before sizing camera-local rhythm sprites.
-    const shot = scene3d.edition === 'summer' ? summerShot(score, currentBeat, scene3d) : null;
-    if (shot) {
-      this.camera.position.set(shot[0], shot[1], shot[2]);
-      this.camera.lookAt(shot[3], shot[4], shot[5]);
-      this.camera.fov = shot[6];
-      this.camera.updateProjectionMatrix();
-    } else {
-      this.updateCinemaCamera(currentTimeSec, scene3d, isEnvPreview, sceneId);
+      // Update Kamakura Crossing dynamic animation (100% deterministic from currentTimeSec!)
+      if (this.kamakuraAnimator && isKamakura) {
+        this.kamakuraAnimator.update(
+          currentTimeSec,
+          this.tempSunDir,
+          animeStyle.colorWarmth,
+          animeStyle.saturation
+        );
+      }
+
+      // Gentle afternoon dust drift (indoor Shohoku Gym only; hidden in outdoor coastal Kamakura!)
+      if (this.dustPoints) {
+        this.dustPoints.visible = !isKamakura;
+        if (!isKamakura) {
+          this.dustPoints.position.y = Math.sin(currentTimeSec * 0.35) * 0.14;
+          this.dustPoints.position.x = Math.cos(currentTimeSec * 0.22) * 0.18;
+        }
+      }
+
+      // Resolve the current projection before sizing camera-local rhythm sprites.
+      const shot = scene3d.edition === 'summer' ? summerShot(score, currentBeat, scene3d) : null;
+      if (shot) {
+        this.camera.position.set(shot[0], shot[1], shot[2]);
+        this.camera.lookAt(shot[3], shot[4], shot[5]);
+        this.camera.fov = shot[6];
+        this.camera.updateProjectionMatrix();
+      } else {
+        this.updateCinemaCamera(currentTimeSec, scene3d, isEnvPreview, sceneId);
+      }
     }
 
     // Hide the score and effects when previewing the environment alone.
     this.scoreRig.visible = !isEnvPreview;
     this.rhythmTrackLayer.visible = !isEnvPreview;
     this.gameplayObjectsLayer.visible = !isEnvPreview;
-    this.vfxLayer.visible = !isEnvPreview;
+    this.vfxLayer.visible = !isEnvPreview && !arms;
+    this.devilArms.group.visible=arms;
+    this.basketballNoteLayer.group.visible=!arms;
 
     if (isEnvPreview) {
       this.hitEffectsLayer.resetLights();
@@ -1099,7 +1199,9 @@ export class ScoreWorldEngine {
       this.scoreRig.scale.setScalar(1);
 
       // Layer 5: Evaluate active hit ripples, sparks, silk arcs & localized trigger pulse
-      const { triggerPulse } = this.hitEffectsLayer.update(
+      const { triggerPulse } = arms && this.environmentPass instanceof OfficePass
+        ? {triggerPulse:this.environmentPass.pulse}
+        : this.hitEffectsLayer.update(
         this.timedHits,
         currentBeat,
         currentTimeSec,
@@ -1118,7 +1220,8 @@ export class ScoreWorldEngine {
       );
 
       // Layer 4: Update stylized anime rim-lit basketballs, curved trails, hold ribbons & Shohoku 5 Chibi / tactical markers
-      this.basketballNoteLayer.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme);
+      if(arms)this.devilArms.update(this.timedHits,currentBeat,currentTimeSec,rhythmTheme,this.camera,hr);
+      else this.basketballNoteLayer.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme);
       this.tacticalMarkerLayer.update(
         this.timedHits,
         currentBeat,
@@ -1154,6 +1257,7 @@ export class ScoreWorldEngine {
       bloomStrength: gameplayBloomStrength,
       summer: scene3d.edition === "summer",
       staffShade: scene3d.scoreSurface.glassOpacity,
+      environmentPass: this.environmentPass,
       sceneId,
     });
   }
@@ -1260,6 +1364,7 @@ export class ScoreWorldEngine {
   dispose(): void {
     this.disposed = true;
     this.flowingStaff.dispose();
+    this.devilArms.dispose();
     this.basketballNoteLayer.dispose();
     this.tacticalMarkerLayer.dispose();
     this.hitEffectsLayer.dispose();

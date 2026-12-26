@@ -9,6 +9,20 @@ import { SLAM_DUNK_GOLDEN_FLOW } from './rhythmThemes.js';
 
 export const SUMMER_COAST = 'slam-dunk-kamakura-summer';
 export const SUMMER_GYM = 'slam-dunk-shohoku-summer';
+export const DMC = 'dmc-office';
+export function isDevilsThemePrompt(text:string):boolean {
+  return /鬼泣|但丁|维吉尔|devil\s*may\s*cry|\bdmc\s*3?\b|devils\s*never\s*cry/i.test(text);
+}
+export const CHAMPLOO = 'champloo-sunset';
+export function isChamplooThemePrompt(text: string): boolean {
+  return /混沌武士|琉球武士|杂烩武士|无幻|champloo|luv\s*\(?sic\)?\s*(part\s*)?3/i.test(text);
+}
+export const RYU_SHRINE = 'ryu-shrine';
+export const BERSERK_ECLIPSE = 'berserk-eclipse';
+
+export function isRyuThemePrompt(text: string): boolean {
+  return /街头霸王|街霸|波动拳|樱下神社|street\s*fighter|\bryu\b|hadou?ken|\bsf2\b/i.test(text);
+}
 
 /** Preserve old score references without registering retired themes in the library. */
 export function currentThemeId(id: string): string {
@@ -39,6 +53,34 @@ export const SCENE_CAMERA_OPTIONS: Record<Scene3DId, VerificationCameraOption[]>
     { id: 'cam03_baseline', labelZh: '信号灯特写', labelEn: 'Signal Closeup' },
     { id: 'cam04_game_still', labelZh: '坡道中景', labelEn: 'Overview' },
   ],
+  dmc_office: [
+    { id:'game_orbit',labelZh:'事务所漫游',labelEn:'Office drift' },
+    { id:'cam01_balcony',labelZh:'维吉尔与披萨',labelEn:'Vergil' },
+    { id:'cam02_courtside',labelZh:'但丁的抗议',labelEn:'Dante' },
+    { id:'cam03_baseline',labelZh:'高位俯瞰',labelEn:'Loft overhead' },
+    { id:'cam04_game_still',labelZh:'事务所正面',labelEn:'Office wide' },
+  ],
+  champloo_sunset: [
+    { id: 'game_orbit', labelZh: '随风横移', labelEn: 'Wind drift' },
+    { id: 'cam01_balcony', labelZh: '无幻近景', labelEn: 'Mugen' },
+    { id: 'cam02_courtside', labelZh: '仁与远山', labelEn: 'Jin' },
+    { id: 'cam03_baseline', labelZh: '刀阵俯瞰', labelEn: 'High field' },
+    { id: 'cam04_game_still', labelZh: '夕照正面', labelEn: 'Sunset' },
+  ],
+  ryu_shrine: [
+    { id: 'game_orbit', labelZh: '樱下运镜', labelEn: 'Shrine Drift' },
+    { id: 'cam01_balcony', labelZh: '石灯侧俯', labelEn: 'Lantern View' },
+    { id: 'cam02_courtside', labelZh: '参道侧望', labelEn: 'Side View' },
+    { id: 'cam03_baseline', labelZh: '庭院高位', labelEn: 'High View' },
+    { id: 'cam04_game_still', labelZh: '神社定帧', labelEn: 'Courtyard' },
+  ],
+  berserk_eclipse: [
+    { id: 'game_orbit', labelZh: '黑日游移', labelEn: 'Eclipse Drift' },
+    { id: 'cam01_balcony', labelZh: '高位俯视', labelEn: 'High View' },
+    { id: 'cam02_courtside', labelZh: '侧面远眺', labelEn: 'Side View' },
+    { id: 'cam03_baseline', labelZh: '深渊仰视', labelEn: 'Low View' },
+    { id: 'cam04_game_still', labelZh: '黑日定帧', labelEn: 'Hero' },
+  ],
 };
 
 export function resolveScene3DId(
@@ -51,6 +93,16 @@ export function resolveScene3DId(
       : (themeOrScene as Scene3DConfig);
   if (scene3d?.sceneId) return scene3d.sceneId;
   const url = (scene3d?.arenaModelUrl || '').toLowerCase();
+  if (url.includes('dmc-office.glb') || ('id' in themeOrScene && themeOrScene.id === DMC)) return 'dmc_office';
+  if (url.includes('champloo.glb') || ('id' in themeOrScene && themeOrScene.id === CHAMPLOO)) {
+    return 'champloo_sunset';
+  }
+  if (url.includes('ryu.glb') || ('id' in themeOrScene && themeOrScene.id === RYU_SHRINE)) {
+    return 'ryu_shrine';
+  }
+  if (url.includes('eclipse.glb') || ('id' in themeOrScene && themeOrScene.id === BERSERK_ECLIPSE)) {
+    return 'berserk_eclipse';
+  }
   if (url.includes('kamakura')) return 'kamakura_crossing';
   if ('id' in themeOrScene && currentThemeId(themeOrScene.id) === SUMMER_COAST) {
     return 'kamakura_crossing';
@@ -129,9 +181,139 @@ export const DEFAULT_SCENE_3D: Scene3DConfig = {
   hihatStyle: 'chibi_shohoku',
 };
 
+const ECLIPSE_SCENE: Scene3DConfig = {
+  enabled: true,
+  edition: 'eclipse',
+  cameraMode: 'orbit',
+  sceneId: 'berserk_eclipse',
+  arenaLabel: '剑风传奇 · 蚀之刻',
+  arenaModelUrl: '/models/eclipse.glb',
+  environmentPreviewMode: false,
+  verificationCamera: 'game_orbit',
+  lightmapUrl: '',
+  lightmapIntensity: 0,
+  nprEdgeOpacity: 0,
+  camera3d: {
+    ...DEFAULT_SCENE_3D.camera3d,
+    gymExposure: 1,
+    dofAperture: 0,
+    bloomStrength: 0.24,
+  },
+  noteStyle: 'behelit',
+  noteMaterial: {
+    ...DEFAULT_SCENE_3D.noteMaterial,
+    restColor: '#AB3426',
+    hitEmissiveColor: '#FF9C4A',
+    cymbalHitColor: '#FFDE9A',
+  },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#170608' },
+  hihatStyle: 'chibi_eclipse',
+  rhythmTheme: {
+    ...SLAM_DUNK_GOLDEN_FLOW,
+    id: 'ECLIPSE',
+    primaryColor: '#FFF1D3',
+    accentColor: '#E4B679',
+    haloColor: '#FF7944',
+    bloomIntensity: 0.24,
+    adaptiveSpacing: true,
+    ribbonOpacity: 0.18,
+    laneOpacity: 0.76,
+    noteScale: 0.96,
+  },
+};
+
+const RYU_SCENE: Scene3DConfig = {
+  enabled: true,
+  edition: 'ryu',
+  cameraMode: 'orbit',
+  sceneId: 'ryu_shrine',
+  arenaLabel: '隆 · 樱下神社',
+  arenaModelUrl: '/models/ryu.glb',
+  environmentPreviewMode: false,
+  verificationCamera: 'game_orbit',
+  lightmapUrl: '',
+  lightmapIntensity: 0,
+  nprEdgeOpacity: 0,
+  camera3d: {
+    ...DEFAULT_SCENE_3D.camera3d,
+    gymExposure: 1,
+    dofAperture: 0,
+    bloomStrength: 0.24,
+  },
+  noteStyle: 'hadoken',
+  noteMaterial: {
+    ...DEFAULT_SCENE_3D.noteMaterial,
+    restColor: '#278AFF',
+    hitEmissiveColor: '#7DDFFF',
+    cymbalHitColor: '#FFDE9A',
+  },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#0A1028' },
+  hihatStyle: 'chibi_ryu',
+  rhythmTheme: {
+    ...SLAM_DUNK_GOLDEN_FLOW,
+    id: 'RYU',
+    primaryColor: '#FFF5DE',
+    accentColor: '#EDBA7B',
+    haloColor: '#F89254',
+    bloomIntensity: 0.24,
+    adaptiveSpacing: true,
+    beatSpacing: 1.5,
+    ribbonOpacity: 0.15,
+    laneOpacity: 0.69,
+    noteScale: 0.98,
+  },
+};
+
+const DMC_SCENE: Scene3DConfig = {
+  enabled:true,edition:'dmc',cameraMode:'orbit',sceneId:'dmc_office',
+  arenaModelUrl:'/models/dmc-office.glb',arenaLabel:'鬼泣 3 · 最后一片披萨',
+  verificationCamera:'game_orbit',environmentPreviewMode:false,
+  lightmapUrl:'',lightmapIntensity:0,nprEdgeOpacity:0,
+  camera3d:{...DEFAULT_SCENE_3D.camera3d,gymExposure:1,dofAperture:0,bloomStrength:.14},
+  noteStyle:'devil_arms',hihatStyle:'chibi_dmc',
+  noteMaterial:{...DEFAULT_SCENE_3D.noteMaterial,restColor:'#AB2220',hitEmissiveColor:'#FF9534',cymbalHitColor:'#FFCE69'},
+  scoreSurface:{...DEFAULT_SCENE_3D.scoreSurface,tintColor:'#180B08',glassOpacity:.44},
+  rhythmTheme:{...SLAM_DUNK_GOLDEN_FLOW,id:'DMC',primaryColor:'#FFE6B8',accentColor:'#FFBD74',haloColor:'#FF852B',
+    adaptiveSpacing:true,beatSpacing:1,laneSpacing:.917,laneCurvature:.425,laneWidth:.114,coreLineWidth:.0105,laneOpacity:.68,
+    environmentBlend:.87,ribbonOpacity:.095,pulseIntensity:.55,noteScale:1,bloomIntensity:.14,trailLength:.62,particleCount:10},
+};
+
+const CHAMPLOO_SCENE: Scene3DConfig = {
+  enabled: true, edition: 'champloo', cameraMode: 'orbit', sceneId: 'champloo_sunset',
+  arenaModelUrl: '/models/champloo.glb', arenaLabel: '混沌武士 · 夕照下的双刀',
+  verificationCamera: 'game_orbit', environmentPreviewMode: false,
+  lightmapUrl: '', lightmapIntensity: 0, nprEdgeOpacity: 0,
+  camera3d: { ...DEFAULT_SCENE_3D.camera3d, gymExposure: 1, dofAperture: 0, bloomStrength: .15 },
+  noteStyle: 'dual_katana', hihatStyle: 'chibi_champloo',
+  noteMaterial: { ...DEFAULT_SCENE_3D.noteMaterial, restColor: '#BA2E12',
+    hitEmissiveColor: '#FF9E36', cymbalHitColor: '#FFDE80' },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#180B08', glassOpacity: .48 },
+  rhythmTheme: { ...SLAM_DUNK_GOLDEN_FLOW, id:'CHAMPLOO', primaryColor:'#FFE4AA',
+    accentColor:'#FFBA5E', haloColor:'#F5701F', adaptiveSpacing:true, beatSpacing:1,
+    laneCurvature:.62, laneSpacing:1, laneOpacity:.73, ribbonOpacity:.12,
+    coreLineWidth:.013, bloomIntensity:.15, noteScale:1, rippleRadius:.56,
+    trailLength:.62, particleCount:10, pulseIntensity:.49 },
+};
+
 export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   const resolvedAnimeStyle = getResolvedAnimeStyle(theme);
   const resolvedSceneId = resolveScene3DId(theme);
+  if (resolvedSceneId === 'dmc_office' || resolvedSceneId === 'champloo_sunset' || resolvedSceneId === 'berserk_eclipse' || resolvedSceneId === 'ryu_shrine') {
+    const defaults = resolvedSceneId === 'dmc_office' ? DMC_SCENE : resolvedSceneId === 'champloo_sunset' ? CHAMPLOO_SCENE : resolvedSceneId === 'ryu_shrine' ? RYU_SCENE : ECLIPSE_SCENE;
+    const scene = theme.scene3d;
+    return {
+      ...defaults,
+      ...scene,
+      sceneId: resolvedSceneId,
+      edition: defaults.edition,
+      lightmapUrl: '',
+      camera3d: { ...defaults.camera3d, ...scene?.camera3d },
+      noteMaterial: { ...defaults.noteMaterial, ...scene?.noteMaterial },
+      scoreSurface: { ...defaults.scoreSurface, ...scene?.scoreSurface },
+      rhythmTheme: { ...defaults.rhythmTheme!, ...theme.rhythmTheme, ...scene?.rhythmTheme },
+      animeStyle: resolvedAnimeStyle,
+    };
+  }
   const isShohoku = resolvedSceneId === 'shohoku_gym' && currentThemeId(theme.id) === SUMMER_GYM;
   const isKamakura = resolvedSceneId === 'kamakura_crossing';
   const defaultHihatStyle = isKamakura
@@ -182,7 +364,7 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   };
 }
 
-export const PRESET_THEMES: ThemePackageJSON[] = [
+const summerThemes: ThemePackageJSON[] = [
   {
     id: SUMMER_GYM,
     name: '湘北 · 午后球馆 · 夏日手绘',
@@ -477,6 +659,121 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
       showSectionBanner: true,
       showBpmMeter: true,
     },
+  },
+];
+
+const motifs = summerThemes[0].pieceMotifs;
+
+export const PRESET_THEMES: ThemePackageJSON[] = [
+  ...summerThemes,
+  {
+    id: BERSERK_ECLIPSE,
+    name: '剑风传奇 · 蚀之刻',
+    sourceIp: '剑风传奇 / BERSERK',
+    description: '黑日下的人面之海，日冕与飞灰在赤色天幕上流动。',
+    tags: ['剑风传奇', '蚀之刻', '3D', 'Forces'],
+    scene3d: ECLIPSE_SCENE,
+    palette: {
+      bgBase: '#0C0609',
+      bgGradientTop: '#2B080D',
+      bgGradientBottom: '#160809',
+      railCore: '#FFEAC6',
+      railGlow: '#E86B3C',
+      staffInk: '#FFF1D3',
+      staffBackdrop: 'rgba(18, 6, 8, 0.78)',
+      playheadLaser: '#FFDA82',
+      accentPrimary: '#D64030',
+      accentSecondary: '#FFCB86',
+    },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails },
+    camera: { baseDriftIntensity: 0.5, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: 1, ambientStyle: 'embers' },
+    pieceMotifs: {
+      kick: { ...motifs.toms, label: '烙印火球', primaryColor: '#E25532', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '银刃', primaryColor: '#FFE7C8', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '鹰之团', primaryColor: '#FFD493', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '日冕', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '金色火星', primaryColor: '#F2AD6D', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '余烬', cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
+  },
+  {
+    id: RYU_SHRINE,
+    name: '隆 · 樱下神社',
+    sourceIp: '街头霸王 II / STREET FIGHTER II',
+    description: '樱花掠过石灯与注连绳，蓝白波动拳沿金色谱线飞向击打点。',
+    tags: ['街头霸王 II', '隆', '3D', 'Ryu Stage Theme'],
+    scene3d: RYU_SCENE,
+    palette: {
+      bgBase: '#0A1028',
+      bgGradientTop: '#19233C',
+      bgGradientBottom: '#241827',
+      railCore: '#FFF5DE',
+      railGlow: '#F89254',
+      staffInk: '#FFF5DE',
+      staffBackdrop: 'rgba(10, 16, 40, 0.78)',
+      playheadLaser: '#FFDA82',
+      accentPrimary: '#329CFF',
+      accentSecondary: '#FFE1AD',
+    },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails },
+    camera: { baseDriftIntensity: 0.5, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: 1, ambientStyle: 'petals' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label: '波动拳', primaryColor: '#328DFF', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '蓝白焰尾', primaryColor: '#7DDFFF', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '格斗家', primaryColor: '#FFD493', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '击打闪光', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '金色火星', primaryColor: '#FFDE9A', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '气焰', primaryColor: '#348BFF', cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
+  },
+  {
+    id:DMC,name:'鬼泣 3 · 最后一片披萨',sourceIp:'鬼泣 3 / Devil May Cry 3',
+    description:'点唱机亮起，维吉尔咬下最后一片披萨。但丁的六组武器与维吉尔的三种剑光在谱线上交锋。',
+    tags:['鬼泣 3','但丁','维吉尔','Devils Never Cry','3D'],scene3d:DMC_SCENE,
+    palette:{bgBase:'#160E0D',bgGradientTop:'#77391C',bgGradientBottom:'#220E0A',
+      railCore:'#FFE6B8',railGlow:'#FA8F27',staffInk:'#FFDC9B',staffBackdrop:'rgba(16,8,3,.5)',
+      playheadLaser:'#FFC35B',accentPrimary:'#E65334',accentSecondary:'#75D5FF'},
+    backdrop:{...summerThemes[0].backdrop,scenePreset:'custom'},
+    rails:{...summerThemes[0].rails,trailStyle:'ink_brush'},
+    camera:{baseDriftIntensity:.42,chorusIntensityMultiplier:1,speedLinesOnChorus:false},
+    particles:{density:.7,ambientStyle:'petals'},
+    pieceMotifs:{
+      kick:{...motifs.kick,label:'但丁 · 魔具',primaryColor:'#FE4824',hitVfx:'slash_streak',cameraImpulse:0},
+      snare:{...motifs.snare,label:'维吉尔 · 剑光',primaryColor:'#92D7FF',hitVfx:'slash_streak',cameraImpulse:0},
+      hihat:{...motifs.hihat,label:'六人头像',primaryColor:'#FFCC60',cameraImpulse:0},
+      ride:{...motifs.ride,label:'点唱机',cameraImpulse:0},
+      crash:{...motifs.crash,label:'星光',cameraImpulse:0},
+      toms:{...motifs.toms,label:'三节棍',cameraImpulse:0},
+    },
+    hud:{...summerThemes[0].hud,badgeStyle:'ink_seal'},
+  },
+  {
+    id: CHAMPLOO,
+    name: '混沌武士 · 夕照下的双刀', sourceIp: '混沌武士 / SAMURAI CHAMPLOO',
+    description: '风过芒草，无幻的朱红刀锋与仁的银蓝长刀沿金色谱线相继掠过。',
+    tags: ['混沌武士','无幻与仁','3D','Luv Sic Part 3'], scene3d: CHAMPLOO_SCENE,
+    palette: { bgBase:'#100A09', bgGradientTop:'#F87917',bgGradientBottom:'#251109',
+      railCore:'#FFE6B8',railGlow:'#FA8F27',staffInk:'#FFDC9B',staffBackdrop:'rgba(16,8,3,.5)',
+      playheadLaser:'#FFC35B',accentPrimary:'#F25A18',accentSecondary:'#72CEFE' },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset:'custom' },
+    rails: { ...summerThemes[0].rails, trailStyle:'ink_brush' },
+    camera: { baseDriftIntensity:.5, chorusIntensityMultiplier:1, speedLinesOnChorus:false },
+    particles: { density:1, ambientStyle:'petals' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label:'无幻 · 朱刃', primaryColor:'#E64419', hitVfx:'slash_streak', cameraImpulse:0 },
+      snare: { ...motifs.snare, label:'仁 · 银刃', primaryColor:'#92D7FF', hitVfx:'slash_streak', cameraImpulse:0 },
+      hihat: { ...motifs.hihat, label:'旅伴', primaryColor:'#FFCC60', cameraImpulse:0 },
+      ride: { ...motifs.ride, label:'向日葵', cameraImpulse:0 },
+      crash: { ...motifs.crash, label:'风斩', cameraImpulse:0 },
+      toms: { ...motifs.toms, label:'双刀', cameraImpulse:0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle:'ink_seal' },
   },
 ];
 

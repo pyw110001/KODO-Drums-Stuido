@@ -13,6 +13,7 @@ data/tmp/
 data/renders/
 data/temp/
 data/assets/*.m4a
+packages/remotion-engine/public/local-audio/
 data/assets/*.mp3
 data/assets/*.wav
 data/assets/*.flac

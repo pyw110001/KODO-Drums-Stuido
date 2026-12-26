@@ -1,4 +1,4 @@
-import type { DrumHit, DrumScoreJSON, SectionMarker, WarpMarker } from './types.js';
+import type { DrumHit, DrumScoreJSON, Scene3DConfig, SectionMarker, WarpMarker } from './types.js';
 
 export interface TimedDrumHit extends DrumHit {
   /** Absolute beat index from 0.0 (Measure 1, Beat 1 = 0.0) */
@@ -124,7 +124,9 @@ export function computeTimedHits(score: DrumScoreJSON): TimedDrumHit[] {
 export function getScoreDurationSec(score: DrumScoreJSON): number {
   const beatsPerMeasure = getBeatsPerMeasure(score);
   const totalBeats = score.meta.totalMeasures * beatsPerMeasure;
-  return Math.max(4, globalBeatToTimeSec(totalBeats, score) + 1.5);
+  const end = globalBeatToTimeSec(totalBeats, score);
+  const duration = score.audio.durationSec;
+  return Math.max(4, end, duration && Number.isFinite(duration) ? duration : end + 1.5);
 }
 
 export function getSectionAtMeasure(
@@ -139,6 +141,11 @@ export function getEnergyAtBeat(globalBeat: number, score: DrumScoreJSON): numbe
   const measure = Math.max(1, Math.floor(globalBeat / beatsPerMeasure) + 1);
   const section = getSectionAtMeasure(measure, score.sections);
   return section ? section.energy : 0.65;
+}
+
+/** Resolve the same preview window in the editor and the render queue. */
+export function getScenePreviewRange(score: DrumScoreJSON, edition?: Scene3DConfig['edition']) {
+  return getChorusPreviewRange(score, edition !== undefined);
 }
 
 export function getChorusPreviewRange(
@@ -156,7 +163,7 @@ export function getChorusPreviewRange(
   const startBeat = (((first ?? peakSection)?.startMeasure ?? 1) - 1) * beatsPerMeasure;
   const cue = globalBeatToTimeSec(startBeat, score);
   // A short lead-in shows the transition. Align the start to a 30 fps preview frame.
-  const startSec = Math.max(0, first ? Math.floor((cue - 1.5) * 30) / 30 : cue);
+  const startSec = Math.max(0, first ? Math.floor((cue - 1.5) * 30 + 1e-8) / 30 : cue);
   const totalDur = getScoreDurationSec(score);
   return {
     startSec: Math.min(startSec, Math.max(0, totalDur - 10)),

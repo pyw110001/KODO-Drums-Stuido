@@ -1,9 +1,6 @@
 import React, { useRef } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
 import { cn } from '../../lib/cn';
-
-gsap.registerPlugin(useGSAP);
+import { useNavIndicator } from './useNavIndicator';
 
 export interface PillNavOption<T extends string = string> {
   id: T;
@@ -26,30 +23,13 @@ export function PillNav<T extends string = string>({
   size = 'md',
   className,
 }: PillNavProps<T>) {
-  const scopeRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
   const btnRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
-  useGSAP(
-    () => {
-      const btn = btnRefs.current[value];
-      const pill = pillRef.current;
-      if (!btn || !pill) return;
-
-      gsap.to(pill, {
-        x: btn.offsetLeft,
-        width: btn.offsetWidth,
-        opacity: 1,
-        duration: 0.36,
-        ease: 'power3.out',
-      });
-    },
-    { scope: scopeRef, dependencies: [value, options.length] }
-  );
+  useNavIndicator(pillRef, btnRefs, value, 'horizontal');
 
   return (
     <div
-      ref={scopeRef}
       className={cn(
         'relative inline-flex items-center rounded-full border border-white/[0.08] bg-[#0B0B10]/90 p-1 backdrop-blur-md select-none',
         className
@@ -76,6 +56,7 @@ export function PillNav<T extends string = string>({
               btnRefs.current[opt.id] = el;
             }}
             type="button"
+            aria-current={active ? 'page' : undefined}
             onClick={() => onChange(opt.id)}
             className={cn(
               'relative z-10 inline-flex items-center gap-1.5 rounded-full font-medium transition-colors duration-200 cursor-pointer whitespace-nowrap',

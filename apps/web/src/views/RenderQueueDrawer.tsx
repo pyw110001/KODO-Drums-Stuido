@@ -9,7 +9,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { RenderJobRecord } from '@kodo/shared';
+import { DMC_PROJECT_ID, RYU_PROJECT_ID, type RenderJobRecord } from '@kodo/shared';
 import { RollingCounter, SpecularButton } from '../components/ui';
 import { cn } from '../lib/cn';
 import { useI18n } from '../lib/i18n';
@@ -114,7 +114,10 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                         {job.projectName}
                       </div>
                       <div className="mt-0.5 flex items-center gap-2 text-[10px] font-mono-num text-[#8A8A96]">
-                        <span>{locale === 'en' ? MODE_LABELS[job.mode].en : MODE_LABELS[job.mode].zh}</span>
+                        <span>{job.projectId === DMC_PROJECT_ID && job.mode === 'chorus_preview_10s'
+                          ? tx('10 秒双踩预览', '10s Double Kick Preview')
+                          : job.projectId === RYU_PROJECT_ID && job.mode === 'chorus_preview_10s'
+                          ? tx('10 秒主旋律预览', '10s Main Theme Preview') : MODE_LABELS[job.mode][locale]}</span>
                         <span>·</span>
                         <span>
                           {job.width}×{job.height}@{job.fps}

@@ -3,7 +3,7 @@ import { AbsoluteFill } from 'remotion';
 import type { ThemePackageJSON } from '@kodo/shared';
 import type { CameraRigState } from '../utils/cameraRig';
 import { clamp, hexToRgba, seededRandom } from '../utils/deterministic';
-import { STAGE_HEIGHT, STAGE_WIDTH } from '../utils/staffGeometry';
+import { PLAYHEAD_X, STAGE_HEIGHT, STAGE_WIDTH } from '../utils/staffGeometry';
 
 export interface ClimaxOverlayProps {
   theme: ThemePackageJSON;
@@ -28,7 +28,7 @@ export const ClimaxOverlay: React.FC<ClimaxOverlayProps> = ({
   // Step every 2 frames (~30fps anime cel cadence) for authentic manga action speed-line crackle
   const celStep = Math.floor(frame / 2);
   const lineCount = qualityMode === 'preview' ? 36 : 64;
-  const cx = STAGE_WIDTH * 0.48;
+  const cx = PLAYHEAD_X;
   const cy = STAGE_HEIGHT * 0.52;
 
   const hasImpactFlash = camera.crashFlashOpacity > 0.008;
@@ -115,7 +115,7 @@ export const ClimaxOverlay: React.FC<ClimaxOverlayProps> = ({
           style={{
             position: 'absolute',
             inset: 0,
-            background: `radial-gradient(circle at 34% 52%, ${hexToRgba('#FFFFFF', camera.crashFlashOpacity * 0.85)} 0%, ${hexToRgba(theme.palette.playheadLaser, camera.crashFlashOpacity * 0.55)} 34%, ${hexToRgba(theme.palette.accentPrimary, camera.crashFlashOpacity * 0.22)} 75%, transparent 100%)`,
+            background: `radial-gradient(circle at ${(PLAYHEAD_X / STAGE_WIDTH) * 100}% 52%, ${hexToRgba('#FFFFFF', camera.crashFlashOpacity * 0.85)} 0%, ${hexToRgba(theme.palette.playheadLaser, camera.crashFlashOpacity * 0.55)} 34%, ${hexToRgba(theme.palette.accentPrimary, camera.crashFlashOpacity * 0.22)} 75%, transparent 100%)`,
             mixBlendMode: 'screen',
           }}
         />

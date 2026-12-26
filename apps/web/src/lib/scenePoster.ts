@@ -1,8 +1,28 @@
-import { SUMMER_COAST, SUMMER_GYM } from '@kodo/shared';
+import {
+  BERSERK_ECLIPSE, DMC, CHAMPLOO, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, type ThemePackageJSON,
+} from '@kodo/shared';
+import type { Locale } from './i18n';
 
-const posters = new Set([SUMMER_COAST, SUMMER_GYM]);
+const scenes: Record<string, { zh: [string, string]; en: [string, string] }> = {
+  [DMC]: { zh: ['鬼泣 3', '但丁事务所'], en: ['Devil May Cry 3', 'Dante’s Office'] },
+  [CHAMPLOO]: { zh: ['混沌武士', '夕照双刀'], en: ['Champloo', 'Sunset Blades'] },
+  [RYU_SHRINE]: { zh: ['街头霸王 II', '樱下神社'], en: ['Street Fighter II', 'Sakura Shrine'] },
+  [BERSERK_ECLIPSE]: { zh: ['剑风传奇', '蚀之刻'], en: ['Berserk', 'Eclipse'] },
+  [SUMMER_GYM]: { zh: ['灌篮高手', '湘北球馆'], en: ['Slam Dunk', 'Shohoku Gym'] },
+  [SUMMER_COAST]: { zh: ['灌篮高手', '镰仓道口'], en: ['Slam Dunk', 'Kamakura'] },
+};
+
+export function sceneLabels(theme: ThemePackageJSON, locale: Locale) {
+  return scenes[theme.id]?.[locale] ?? [theme.sourceIp, theme.name];
+}
+
+export function themeName(theme: ThemePackageJSON, locale: Locale) {
+  if (theme.id === DMC && locale === 'en') return 'DMC 3 · The Last Slice';
+  if (theme.id === CHAMPLOO && locale === 'en') return 'Champloo · Sunset Blades';
+  return theme.id === RYU_SHRINE && locale === 'en' ? 'Ryu · Sakura Shrine' : theme.name;
+}
 
 /** Environment stills are only for the project picker. The stage loads the full GLB. */
 export function scenePoster(themeId: string) {
-  return posters.has(themeId) ? '/previews/' + themeId + '.webp' : undefined;
+  return Object.hasOwn(scenes, themeId) ? '/previews/' + themeId + '.webp' : undefined;
 }

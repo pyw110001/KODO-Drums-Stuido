@@ -1,9 +1,15 @@
 import {
+  createForcesProject,
   createKiramekuTokiFullScore,
+  DMC, isDevilsThemePrompt, createDevilsProject,
+  CHAMPLOO, isChamplooThemePrompt, createChamplooProject,
+  createRyuProject,
   createSlamDunkDemoScore,
   getThemeById,
+  isRyuThemePrompt,
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
+  RYU_SHRINE,
   SUMMER_COAST,
   type AIProviderConfig,
   type DrumScoreJSON,
@@ -51,7 +57,7 @@ export function createKiramekuShowcaseProject(): ProjectRecord {
     createdAt: now,
     updatedAt: now,
     sourceType: 'demo',
-    thumbnailAccent: '#0EA5E9',
+    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
   };
 }
 
@@ -71,7 +77,16 @@ export function createBuiltinDemoProject(): ProjectRecord {
 }
 
 export function createBuiltinDemoProjects(): ProjectRecord[] {
-  return [createKiramekuShowcaseProject(), createBuiltinDemoProject()];
+  // Allow a direct stage link to paint the correct scene before hydration.
+  // Only the server project has access to the original recording.
+  return [
+    createKiramekuShowcaseProject(),
+    createBuiltinDemoProject(),
+    createForcesProject(new Date().toISOString()),
+    createRyuProject(new Date().toISOString()),
+    createDevilsProject(new Date().toISOString()),
+    createChamplooProject(new Date().toISOString()),
+  ];
 }
 
 // Local fallback store when backend is offline
@@ -99,6 +114,19 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 function buildOfflineTheme(animeOrGame: string, moodPrompt: string): ThemePackageJSON {
   const key = `${animeOrGame} ${moodPrompt}`.toLowerCase();
+  if (isDevilsThemePrompt(key) || isChamplooThemePrompt(key)) {
+    const dmc=isDevilsThemePrompt(key);
+    const base = structuredClone(getThemeById(dmc ? DMC : CHAMPLOO));
+    base.id = (dmc ? 'custom-dmc-' : 'custom-champloo-') + Date.now().toString(36);
+    if (moodPrompt.trim()) base.name += ' · ' + moodPrompt.trim().slice(0,14);
+    return base;
+  }
+  if (isRyuThemePrompt(key)) {
+    const base = structuredClone(getThemeById(RYU_SHRINE));
+    base.id = `custom-ryu-${Date.now().toString(36)}`;
+    if (moodPrompt.trim()) base.name = `${animeOrGame || base.name} · ${moodPrompt.trim().slice(0, 14)}`;
+    return base;
+  }
   const isKamakura =
     key.includes('镰仓') ||
     key.includes('kamakura') ||
@@ -465,6 +493,8 @@ export const kodoApi = {
     projectId: string;
     themeId: string;
     mode: RenderJobMode;
+    startSec?: number;
+    durationSec?: number;
     projectName?: string;
   }): Promise<RenderJobRecord> {
     const data = await requestJson<RenderJobRecord | { job: RenderJobRecord }>('/api/renders', {

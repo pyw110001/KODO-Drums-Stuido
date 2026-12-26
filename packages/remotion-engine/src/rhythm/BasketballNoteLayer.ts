@@ -8,11 +8,16 @@ import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
   evaluateLanePoint,
+  getBeatSpacing,
+  offsetOnBeat,
   getNoteState,
   sampleRibbonCurve,
   sampleTrailPoints,
 } from './RhythmPathMapping.js';
 import { seededRandom } from '../utils/deterministic.js';
+import { KatanaNotes } from './KatanaNotes.js';
+import { HadokenNote } from './HadokenNote.js';
+import { BehelitNote } from './BehelitNote.js';
 
 const MAX_BALL_POOL = 72;
 const MAX_HOLD_POOL = 24;
@@ -282,6 +287,9 @@ function createHighResAnimeBasketballTexture(): THREE.CanvasTexture {
 interface BallPoolEntry {
   mesh: THREE.Mesh;
   material: THREE.ShaderMaterial;
+  bladeMaterial?: THREE.ShaderMaterial;
+  waveMaterial?: THREE.ShaderMaterial;
+  pendantMaterial?: THREE.ShaderMaterial;
   trailMesh: THREE.Mesh;
   trailGeo: THREE.BufferGeometry;
   trailPositions: Float32Array;
@@ -311,6 +319,9 @@ export class BasketballNoteLayer {
   private activeGeometry: THREE.BufferGeometry;
   private activeTexture: THREE.Texture;
 
+  private blades?: KatanaNotes;
+  private wave?: HadokenNote;
+  private pendant?: BehelitNote;
   private ballPool: BallPoolEntry[] = [];
   private holdPool: HoldPoolEntry[] = [];
 
@@ -499,6 +510,13 @@ export class BasketballNoteLayer {
     currentTimeSec: number,
     theme: RhythmThemeConfig
   ): void {
+    const blades = theme.ballStyle === 'dual_katana' ? (this.blades ??= new KatanaNotes()) : null;
+    const wave = theme.ballStyle === 'hadoken'
+      ? (this.wave ??= new HadokenNote(BASE_BALL_RADIUS))
+      : null;
+    const pendant = theme.ballStyle === 'behelit'
+      ? (this.pendant ??= new BehelitNote(BASE_BALL_RADIUS))
+      : null;
     this.tmpPrimaryColor.set(theme.primaryColor || '#FFF0CE');
     this.tmpAccentColor.set(theme.accentColor || '#E9BA73');
     this.tmpHaloColor.set(theme.haloColor || '#FFAD55');
@@ -508,7 +526,7 @@ export class BasketballNoteLayer {
     const rimIntensity = THREE.MathUtils.clamp(theme.noteRimIntensity ?? 1.15, 0.1, 2.5);
     const rotSpeed = theme.noteRotationSpeed ?? 1.65;
     const baseTrailBeats = THREE.MathUtils.clamp(theme.trailLength ?? 0.85, 0.0, 2.5);
-    const baseTrailOpacity = THREE.MathUtils.clamp(theme.trailOpacity ?? 0.68, 0.0, 1.0);
+    const baseTrailOpacity = wave || blades ? 0 : THREE.MathUtils.clamp(theme.trailOpacity ?? 0.68, 0.0, 1.0);
 
     // Pre-collect visible drum (non-cymbal) hits for clean neighbor spacing analysis (16th-note runs vs sparse hits)
     const visibleDrums: { hit: TimedDrumHit; index: number; staffSlot: number; deltaBeat: number }[] = [];
@@ -545,9 +563,16 @@ export class BasketballNoteLayer {
 
       // Detect dense rapid 16th-note runs (neighbor drum hit within 0.30 beats) to prevent visual clumping
       let minNeighborBeats = 99;
+      let nextGap = Infinity;
       for (let j = Math.max(0, k - 4); j < Math.min(visibleDrums.length, k + 5); j++) {
         if (j === k) continue;
-        const dtB = Math.abs(visibleDrums[j].hit.globalBeat - hit.globalBeat);
+        const other = visibleDrums[j];
+        // Only a note in the same lane can collide with this wave's wake.
+        if (blades && other.staffSlot !== staffSlot) continue;
+        if (wave && Math.abs(other.staffSlot - staffSlot) > 1) continue;
+        const dt = other.hit.globalBeat - hit.globalBeat;
+        if (dt > 0.02) nextGap = Math.min(nextGap, dt);
+        const dtB = Math.abs(dt);
         if (dtB > 0.02 && dtB < minNeighborBeats) {
           minNeighborBeats = dtB;
         }
@@ -563,7 +588,9 @@ export class BasketballNoteLayer {
 
         // Scale discipline: kick slightly fuller, rapid 16th-note runs slightly sleeker for sharp countability
         const pieceScale = hit.piece === 'kick' ? 1.07 : hit.piece === 'snare' ? 1.02 : 0.98;
-        const runCompact = isRapidRun ? 0.9 : 1.0;
+        const runCompact = wave
+          ? Math.min(isRapidRun ? 0.90 : 1, (isRapidRun ? 0.88 : 1.16) / sample.perspectiveScale)
+          : isRapidRun ? 0.9 : 1.0;
 
         // 4-state subtle scale choreography:
         // - upcoming: 1.0
@@ -579,25 +606,45 @@ export class BasketballNoteLayer {
           stateScale = 0.94 + stateInfo.releaseFade * 0.08;
         }
 
-        const finalScale = noteScaleCfg * pieceScale * runCompact * stateScale;
-        // Seat each basketball cleanly ON TOP of the silk ribbon & concentric contact halo (zero clipping!)
-        const seatedLift = BASE_BALL_RADIUS * finalScale * 0.94;
+        // Leave room for the pendant cap or the outer plasma contour.
+        const finalScale = noteScaleCfg * pieceScale * runCompact * stateScale * (pendant || wave ? 0.957 : 1);
+        // Keep the note seated on its ribbon and contact halo.
+        const seatedLift = blades ? 0 : BASE_BALL_RADIUS * finalScale * 0.94;
 
         // Logical center strictly locked to RhythmPathMapping (spin NEVER shifts timing or center!)
-        entry.mesh.position
-          .copy(sample.position)
-          .addScaledVector(sample.normal, seatedLift);
+        offsetOnBeat(sample.position, sample.normal, seatedLift, entry.mesh.position);
         entry.mesh.scale.setScalar(finalScale);
 
-        // 100% deterministic frame-based basketball spin
         const seedA = seededRandom(index * 13.7 + 1.1) * Math.PI * 2;
-        const seedB = seededRandom(index * 29.3 + 4.7) * Math.PI * 2;
-        const spinBoost = stateInfo.state === 'triggered' ? 0.45 * (1.0 - stateInfo.triggerGlow) : 0;
-        entry.mesh.rotation.set(
-          0.35 + seedA * 0.25 + currentTimeSec * rotSpeed * 0.95 + spinBoost,
-          0.45 + seedB * 0.35 + currentTimeSec * rotSpeed * 1.35 + spinBoost * 1.4,
-          -0.24 + Math.sin(currentTimeSec * rotSpeed * 0.55 + seedA) * 0.16
-        );
+        if (blades) {
+          entry.bladeMaterial ??= blades.material(entry.material.uniforms);
+          entry.mesh.material = entry.bladeMaterial;
+          const { x,y,z } = sample.position;
+          const dir = sample.tangent;
+          const slope = (dir.y-dir.z*y/z)/(dir.x-dir.z*x/z);
+          blades.pose(entry.mesh, staffSlot >= 4, currentTimeSec, stateInfo.triggerGlow, slope,
+            getBeatSpacing(theme), nextGap, theme, noteScaleCfg);
+        } else if (wave) {
+          entry.mesh.geometry = wave.geometry;
+          entry.waveMaterial ??= wave.material(entry.material.uniforms);
+          entry.mesh.material = entry.waveMaterial;
+          wave.pose(entry.mesh, currentTimeSec, seedA, stateInfo.triggerGlow, sample.tangent, nextGap, baseTrailBeats);
+        } else if (pendant) {
+          entry.mesh.geometry = pendant.geometry;
+          entry.pendantMaterial ??= pendant.material(entry.material.uniforms);
+          entry.mesh.material = entry.pendantMaterial;
+          pendant.pose(entry.mesh, currentTimeSec, seedA, stateInfo.triggerGlow);
+        } else {
+          entry.mesh.geometry = this.activeGeometry;
+          entry.mesh.material = entry.material;
+          const seedB = seededRandom(index * 29.3 + 4.7) * Math.PI * 2;
+          const spinBoost = stateInfo.state === 'triggered' ? 0.45 * (1.0 - stateInfo.triggerGlow) : 0;
+          entry.mesh.rotation.set(
+            0.35 + seedA * 0.25 + currentTimeSec * rotSpeed * 0.95 + spinBoost,
+            0.45 + seedB * 0.35 + currentTimeSec * rotSpeed * 1.35 + spinBoost * 1.4,
+            -0.24 + Math.sin(currentTimeSec * rotSpeed * 0.55 + seedA) * 0.16
+          );
+        }
 
         const u = entry.material.uniforms;
         u.uRimColor.value.copy(this.tmpRimColor);
@@ -644,17 +691,18 @@ export class BasketballNoteLayer {
             const taper = Math.pow(1.0 - p.t, 1.35);
             const hw = Math.max(0.005, headHalfW * taper);
             const lift = 0.015 + seatedLift * 0.24 * (1.0 - p.t);
+            const center = offsetOnBeat(p.position, p.normal, lift, p.position);
 
             const v0 = s * 2;
             const v1 = v0 + 1;
 
-            entry.trailPositions[v0 * 3] = p.position.x + p.normal.x * lift - p.binormal.x * hw;
-            entry.trailPositions[v0 * 3 + 1] = p.position.y + p.normal.y * lift - p.binormal.y * hw;
-            entry.trailPositions[v0 * 3 + 2] = p.position.z + p.normal.z * lift - p.binormal.z * hw;
+            entry.trailPositions[v0 * 3] = center.x - p.binormal.x * hw;
+            entry.trailPositions[v0 * 3 + 1] = center.y - p.binormal.y * hw;
+            entry.trailPositions[v0 * 3 + 2] = center.z - p.binormal.z * hw;
 
-            entry.trailPositions[v1 * 3] = p.position.x + p.normal.x * lift + p.binormal.x * hw;
-            entry.trailPositions[v1 * 3 + 1] = p.position.y + p.normal.y * lift + p.binormal.y * hw;
-            entry.trailPositions[v1 * 3 + 2] = p.position.z + p.normal.z * lift + p.binormal.z * hw;
+            entry.trailPositions[v1 * 3] = center.x + p.binormal.x * hw;
+            entry.trailPositions[v1 * 3 + 1] = center.y + p.binormal.y * hw;
+            entry.trailPositions[v1 * 3 + 2] = center.z + p.binormal.z * hw;
 
             entry.trailUvs[v0 * 2] = p.t;
             entry.trailUvs[v0 * 2 + 1] = 0;
@@ -701,16 +749,17 @@ export class BasketballNoteLayer {
           for (let s = 0; s <= HOLD_SEGMENTS; s++) {
             const p = holdSamples[s];
             const frac = s / HOLD_SEGMENTS;
+            const center = offsetOnBeat(p.position, p.normal, 0.014, p.position);
             const v0 = s * 2;
             const v1 = v0 + 1;
 
-            hold.positions[v0 * 3] = p.position.x + p.normal.x * 0.014 - p.binormal.x * halfW;
-            hold.positions[v0 * 3 + 1] = p.position.y + p.normal.y * 0.014 - p.binormal.y * halfW;
-            hold.positions[v0 * 3 + 2] = p.position.z + p.normal.z * 0.014 - p.binormal.z * halfW;
+            hold.positions[v0 * 3] = center.x - p.binormal.x * halfW;
+            hold.positions[v0 * 3 + 1] = center.y - p.binormal.y * halfW;
+            hold.positions[v0 * 3 + 2] = center.z - p.binormal.z * halfW;
 
-            hold.positions[v1 * 3] = p.position.x + p.normal.x * 0.014 + p.binormal.x * halfW;
-            hold.positions[v1 * 3 + 1] = p.position.y + p.normal.y * 0.014 + p.binormal.y * halfW;
-            hold.positions[v1 * 3 + 2] = p.position.z + p.normal.z * 0.014 + p.binormal.z * halfW;
+            hold.positions[v1 * 3] = center.x + p.binormal.x * halfW;
+            hold.positions[v1 * 3 + 1] = center.y + p.binormal.y * halfW;
+            hold.positions[v1 * 3 + 2] = center.z + p.binormal.z * halfW;
 
             hold.uvs[v0 * 2] = frac;
             hold.uvs[v0 * 2 + 1] = 0;
@@ -747,6 +796,9 @@ export class BasketballNoteLayer {
   }
 
   public dispose(): void {
+    this.blades?.dispose();
+    this.wave?.dispose();
+    this.pendant?.dispose();
     this.fallbackGeometry.dispose();
     this.fallbackTexture.dispose();
     if (this.activeGeometry !== this.fallbackGeometry) {
@@ -754,6 +806,9 @@ export class BasketballNoteLayer {
     }
     for (const entry of this.ballPool) {
       entry.material.dispose();
+      entry.bladeMaterial?.dispose();
+      entry.waveMaterial?.dispose();
+      entry.pendantMaterial?.dispose();
       entry.trailGeo.dispose();
       entry.trailMat.dispose();
     }

@@ -5,7 +5,13 @@ import { nanoid } from 'nanoid';
 import { bundle } from '@remotion/bundler';
 import { makeCancelSignal, renderMedia, selectComposition } from '@remotion/renderer';
 import {
-  getChorusPreviewRange,
+  FORCES_PROJECT_ID,
+  FORCES_AUDIO_FILE,
+  DMC_AUDIO_FILE, DMC_PROJECT_ID,
+  CHAMPLOO_AUDIO_FILE, CHAMPLOO_PROJECT_ID,
+  RYU_PROJECT_ID,
+  RYU_AUDIO_FILE,
+  getScenePreviewRange,
   getScoreDurationSec,
   type ProjectRecord,
   type DrumCompositionProps,
@@ -15,6 +21,7 @@ import {
   type ThemePackageJSON,
 } from '@kodo/shared';
 import {
+  ASSETS_DIR,
   KODO_COMPOSITION_ID,
   REMOTION_ENTRY,
   REMOTION_PUBLIC_DIR,
@@ -99,7 +106,23 @@ class RenderQueueService {
       throw new Error(`Project not found: ${input.projectId}`);
     }
 
-    const themeId = input.themeId || project.themeId;
+    // A moved workspace can retain an absolute path from a different machine.
+    const audio = project.score.audio;
+    const localAudio = project.id === FORCES_PROJECT_ID
+      ? FORCES_AUDIO_FILE
+      : project.id === DMC_PROJECT_ID ? DMC_AUDIO_FILE
+      : project.id === CHAMPLOO_PROJECT_ID ? CHAMPLOO_AUDIO_FILE
+      : project.id === RYU_PROJECT_ID ? RYU_AUDIO_FILE : undefined;
+    if (localAudio && audio.originalAudioUrl === '/api/assets/' + localAudio) {
+      const localFile = path.join(ASSETS_DIR, localAudio);
+      if (fs.existsSync(localFile)) audio.originalAudioPath = localFile;
+      if (audio.mix.originalGain > 0 && (!audio.originalAudioPath || !fs.existsSync(audio.originalAudioPath))) {
+        throw new Error('未找到 ' + project.score.meta.title + ' 原曲，请检查 data/assets/' + localAudio);
+      }
+    }
+
+    // Never let a stale client override the song's scene for export.
+    const themeId = project.themeId;
     const theme = store.getTheme(themeId);
     if (!theme) throw new Error('Unknown render theme ' + themeId);
     const mode: RenderJobMode = input.mode || 'chorus_preview_10s';
@@ -114,7 +137,8 @@ class RenderQueueService {
       width = 1920;
       height = 1080;
       fps = 30;
-      const chorus = getChorusPreviewRange(project.score, theme.scene3d?.edition === 'summer');
+      const edition = theme.scene3d?.edition;
+      const chorus = getScenePreviewRange(project.score, edition);
       startSec = input.startSec ?? chorus.startSec;
       durationSec = input.durationSec ?? chorus.durationSec;
     } else if (mode === 'full_4k60') {

@@ -124,7 +124,8 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
           currentMeasure={currentMeasure}
           currentSection={currentSection}
           sectionEnergy={sectionEnergy}
-          camera={camera}
+          timedHits={timedHits}
+          headerOnly={scene3d.sceneId === 'dmc_office' || scene3d.sceneId === 'champloo_sunset'}
         />
       )}
 

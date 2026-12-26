@@ -121,6 +121,8 @@ export interface DrumScoreJSON {
   audio: {
     originalAudioUrl?: string;
     originalAudioPath?: string;
+    /** Optional complete recording length, including any live intro and applause. */
+    durationSec?: number;
     startOffsetSec: number;
     warpMarkers: WarpMarker[];
     mix: {
@@ -160,8 +162,8 @@ export interface PieceMotifSpec {
   rotationSpeed: number; // deg per second while flying
 }
 
-export type Note3DStyle = 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
-export type Scene3DId = 'shohoku_gym' | 'kamakura_crossing';
+export type Note3DStyle = 'devil_arms' | 'dual_katana' | 'hadoken' | 'behelit' | 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
+export type Scene3DId = 'dmc_office' | 'champloo_sunset' | 'shohoku_gym' | 'kamakura_crossing' | 'berserk_eclipse' | 'ryu_shrine';
 export type Camera3DPreset = 'diagonal_read' | 'macro_graze' | 'high_overview';
 export type VerificationCameraId =
   | 'game_orbit'
@@ -177,7 +179,7 @@ export interface VerificationCameraOption {
 }
 export type ToneMappingMode = 'agx' | 'aces';
 export type RhythmVisualPreset = 'CLEAN' | 'CINEMATIC' | 'ENERGETIC';
-export type HiHatVisualStyle = 'chibi_shohoku' | 'chibi_kamakura' | 'tactical';
+export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_shohoku' | 'chibi_kamakura' | 'chibi_eclipse' | 'chibi_ryu' | 'tactical';
 
 /**
  * Centralized visual theme configuration for the 3D Rhythm Flow engine.
@@ -187,6 +189,10 @@ export type HiHatVisualStyle = 'chibi_shohoku' | 'chibi_kamakura' | 'tactical';
 export interface RhythmThemeConfig {
   /** Shorten cymbal accents in fast passages without scaling individual heads. */
   adaptiveSpacing?: boolean;
+  /** Scale the distance between beats along the ribbon without changing the clock. */
+  beatSpacing?: number;
+  /** Per-frame opacity of the rhythm track, including markers and strike effects. */
+  scoreOpacity?: number;
   arcGain?: number;
   ballStyle?: Note3DStyle;
   hitColor?: string;
@@ -238,7 +244,7 @@ export interface RhythmThemeConfig {
 }
 
 export interface Scene3DConfig {
-  edition?: 'summer';
+  edition?: 'dmc' | 'champloo' | 'summer' | 'eclipse' | 'ryu';
   cameraMode?: 'music' | 'orbit' | 'manual';
   /** Whether to render with the Three.js 3D Cinema Engine (default true) */
   enabled: boolean;

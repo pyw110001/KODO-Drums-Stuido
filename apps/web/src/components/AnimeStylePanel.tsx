@@ -63,6 +63,28 @@ const HIHAT_STYLE_OPTIONS: {
     subEn: 'Haruko · Sendoh · Maki · Hanagata · Fujima',
   },
   {
+    id: 'chibi_eclipse',
+    labelZh: '剑风六人 Q 版',
+    labelEn: 'Berserk 6',
+    subZh: '格斯 / 格里菲斯 / 卡思嘉等',
+    subEn: 'Guts · Griffith · Casca & more',
+  },
+  {
+    id:'chibi_dmc',labelZh:'鬼泣 3 六人 Q 版',labelEn:'DMC 3 · Six Faces',
+    subZh:'但丁 / 维吉尔 / 蕾蒂等 · 三组表情',subEn:'Dante · Vergil · Lady & more',
+  },
+  {
+    id: 'chibi_champloo', labelZh: '混沌武士六人 Q 版', labelEn: 'Champloo 6',
+    subZh: '无幻 / 仁 / 风等 · 三组表情', subEn: 'Mugen · Jin · Fuu & friends',
+  },
+  {
+    id: 'chibi_ryu',
+    labelZh: '街霸六人 Q 版',
+    labelEn: 'SF · 6 Fighters',
+    subZh: '隆 / 肯 / 春丽 / 古烈 / 嘉米 / 豪鬼',
+    subEn: 'Ryu · Ken · Chun-Li · Guile · Cammy · Akuma',
+  },
+  {
     id: 'tactical',
     labelZh: '战术线框',
     labelEn: 'Tactical',
@@ -204,6 +226,11 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
   });
 
   const isKamakura = sceneId === 'kamakura_crossing';
+  const isEclipse = sceneId === 'berserk_eclipse';
+  const isRyu = sceneId === 'ryu_shrine';
+  const isDmc = sceneId === 'dmc_office';
+  const isChamploo = sceneId === 'champloo_sunset';
+  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo;
   const cameraAngleOptions = useMemo(() => getVerificationCameraOptions(sceneId), [sceneId]);
   const activeCameraOption = useMemo(
     () => cameraAngleOptions.find((c) => c.id === verificationCamera),
@@ -240,10 +267,12 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#9A9AA8]">
           <Brush className="h-3.5 w-3.5 text-[#E9BA73]" />
-          <span>{tx('ANIME NPR · 90s 动漫风格', 'ANIME NPR · 90s STYLE')}</span>
+          <span>{isDmc ? tx('鬼泣 3 · 事务所','DMC 3 · OFFICE') : isChamploo ? tx('混沌武士 · 夕照', 'CHAMPLOO · SUNSET') : isRyu ? tx('RYU · 樱下神社', 'RYU · SAKURA SHRINE')
+            : isEclipse ? tx('ECLIPSE · 蚀之刻', 'BERSERK · ECLIPSE')
+            : tx('ANIME NPR · 90s 动漫风格', 'ANIME NPR · 90s STYLE')}</span>
         </div>
 
-        <button
+        {!usesScenePass && <button
           type="button"
           onClick={onResetAnimeStyle}
           title={tx('重置全部 14 项动漫风格参数为默认值', 'Reset all 14 Anime Style parameters to defaults')}
@@ -256,7 +285,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         >
           <RotateCcw className="h-2.5 w-2.5" />
           <span>{tx('重置默认', 'Reset')}</span>
-        </button>
+        </button>}
       </div>
 
       {/* Environment Preview Mode + 4 Camera Angle Selector */}
@@ -282,12 +311,13 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
             />
             <div className="min-w-0">
               <div className="text-[11px] font-medium leading-tight">
-                {isKamakura
+                {usesScenePass ? tx('纯环境预览', 'Environment Preview') : isKamakura
                   ? tx('纯海滨道口预览 (Environment Preview)', 'Environment Preview Mode')
                   : tx('纯球馆环境预览 (Environment Preview)', 'Environment Preview Mode')}
               </div>
               <div className="mt-0.5 text-[9px] text-[#747482] truncate">
-                {isKamakura
+                {isDmc ? tx('隐藏鼓谱，只看事务所和两兄弟','Just the brothers and the office') : isChamploo ? tx('隐藏鼓谱，只看夕阳、双人剪影和草浪','View sunset and silhouettes only') : isRyu ? tx('隐藏鼓谱与界面，只看神社、石灯和落樱', 'Show the shrine, lantern and falling blossoms')
+                  : isEclipse ? tx('隐藏鼓谱与界面，只看黑日、日冕和飞灰', 'Show the eclipse, corona and drifting ash alone') : isKamakura
                   ? tx('隐藏音符、光轨与 HUD，专注检视镰仓道口与江之电', 'Hide notes, ribbons & HUD to inspect Kamakura Crossing & Enoden')
                   : tx('隐藏音符、光轨与 HUD，专注检视动漫球馆', 'Hide notes, ribbons & HUD to inspect the 3D gym')}
               </div>
@@ -338,6 +368,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
                 <button
                   key={cam.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => onSelectVerificationCamera(cam.id)}
                   className={cn(
                     'flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-left transition-all cursor-pointer',
@@ -372,21 +403,18 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.12em] text-[#7A7A88]">
           <span>{tx('CYMBAL ICON · 镲片音符样式', 'CYMBAL ICON STYLE')}</span>
           <span className="text-[#E9BA73]">
-            {hihatStyle === 'chibi_kamakura'
-              ? 'KAMAKURA 6'
-              : hihatStyle === 'chibi_shohoku'
-                ? 'SHOHOKU 5'
-                : 'TACTICAL'}
+            {HIHAT_STYLE_OPTIONS.find((opt) => opt.id === hihatStyle)?.labelEn.toUpperCase()}
           </span>
         </div>
 
-        <div className="grid grid-cols-3 gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 [&>button:last-child]:col-span-2">
           {HIHAT_STYLE_OPTIONS.map((opt) => {
             const active = hihatStyle === opt.id;
             return (
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onChangeHihatStyle(opt.id)}
                 className={cn(
                   'flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition-all cursor-pointer',
@@ -408,7 +436,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
       </div>
 
       {/* 4. Grouped 14 Anime Style Controls */}
-      <div className="space-y-2">
+      {!usesScenePass && <div className="space-y-2">
         {/* Group 1: Linework (3 controls) */}
         <ControlGroup
           title="LINEWORK"
@@ -669,7 +697,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
             onChange={(v) => setNumeric('filmGrain', v)}
           />
         </ControlGroup>
-      </div>
+      </div>}
     </section>
   );
 };

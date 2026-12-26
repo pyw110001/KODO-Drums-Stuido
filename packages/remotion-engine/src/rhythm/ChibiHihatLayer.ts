@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { continueRender, delayRender, staticFile } from 'remotion';
-import type { DrumPiece, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
+import type { DrumPiece, HiHatVisualStyle, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
+import { eclipseAtlas, eclipseHeadHeights } from './EclipseAtlas.js';
+import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas } from './RyuAtlas.js';
 import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
   evaluateLanePoint,
+  offsetOnBeat,
   getNoteState,
 } from './RhythmPathMapping.js';
 import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/deterministic.js';
@@ -25,13 +28,26 @@ import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/det
  * Per-cell heights measure the connected head silhouette in the 512px source cell.
  * Exclude the detached star and transparent padding when normalizing each expression.
  */
-export type ChibiAtlasId = 'shohoku' | 'kamakura';
+export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc';
+
+export function chibiAtlasForStyle(style: HiHatVisualStyle): ChibiAtlasId | null {
+  switch (style) {
+    case 'chibi_eclipse': return 'eclipse';
+    case 'chibi_dmc': return 'dmc';
+    case 'chibi_champloo': return 'champloo';
+    case 'chibi_ryu': return 'ryu';
+    case 'chibi_kamakura': return 'kamakura';
+    case 'chibi_shohoku': return 'shohoku';
+    case 'tactical': return null;
+  }
+}
 
 interface ChibiAtlasSpec {
   id: ChibiAtlasId;
   cols: number;
   rows: number;
   relativePath: string;
+  prepareAtlas?: (source: HTMLImageElement) => HTMLCanvasElement;
   headAnchorXNorm: number;
   headAnchorYNorm: number;
   headHeights: ReadonlyArray<readonly [number, number, number]>;
@@ -71,6 +87,38 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
       [313, 313, 313],
     ],
     label: 'Kamakura 6',
+  },
+  eclipse: {
+    id: 'eclipse',
+    cols: 3,
+    rows: 6,
+    relativePath: 'sprites/eclipse_chibi.webp',
+    prepareAtlas: eclipseAtlas,
+    headAnchorXNorm: 234 / 512,
+    headAnchorYNorm: 0.5,
+    headHeights: eclipseHeadHeights,
+    label: 'Eclipse 6',
+  },
+  dmc: {
+    id: 'dmc', cols: 3, rows: 6, relativePath: 'sprites/dmc.png',
+    prepareAtlas: devilsAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
+    headHeights: ryuHeadHeights, label: 'Devil May Cry 3',
+  },
+  champloo: {
+    id: 'champloo', cols: 3, rows: 6, relativePath: 'sprites/champloo.png',
+    prepareAtlas: champlooAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
+    headHeights: ryuHeadHeights, label: 'Champloo 6',
+  },
+  ryu: {
+    id: 'ryu',
+    cols: 3,
+    rows: 6,
+    relativePath: 'sprites/ryu.png',
+    prepareAtlas: ryuAtlas,
+    headAnchorXNorm: 234 / 512,
+    headAnchorYNorm: 0.5,
+    headHeights: ryuHeadHeights,
+    label: 'Ryu 6',
   },
 };
 
@@ -470,9 +518,6 @@ export class ChibiHihatLayer {
     this.starHdrAttr = starInit.hdrAttr;
     this.group.add(this.starMesh);
 
-    // Preload both chibi atlases immediately so Remotion & instant scene swaps never miss a frame
-    void this.preloadAtlas('shohoku');
-    void this.preloadAtlas('kamakura');
   }
 
   private initSpritePool(): void {
@@ -587,7 +632,7 @@ export class ChibiHihatLayer {
     }
   }
 
-  public preloadAtlas(atlasId: ChibiAtlasId): Promise<void> {
+  public preloadAtlas(atlasId: ChibiAtlasId, url?: string): Promise<void> {
     if (typeof window === 'undefined' || this.disposed) return Promise.resolve();
     if (this.atlasTextures.has(atlasId) || this.failedAtlases.has(atlasId)) {
       return Promise.resolve();
@@ -610,7 +655,7 @@ export class ChibiHihatLayer {
 
     const promise = new Promise<void>((resolve) => {
       const loader = new THREE.TextureLoader();
-      const primaryUrl = resolveSpriteAssetUrl(`/${spec.relativePath}`);
+      const primaryUrl = url ?? resolveSpriteAssetUrl(`/${spec.relativePath}`);
       const fallbackUrl = `/${spec.relativePath}`;
 
       const finish = () => {
@@ -624,6 +669,16 @@ export class ChibiHihatLayer {
           tex.dispose();
           finish();
           return;
+        }
+        if (spec.prepareAtlas) {
+          try {
+            tex.image = spec.prepareAtlas(tex.image as HTMLImageElement);
+          } catch (error) {
+            tex.dispose();
+            console.error('[Kodo] ' + spec.label + ' sprite loading failed', error);
+            handleFailure();
+            return;
+          }
         }
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.wrapS = THREE.ClampToEdgeWrapping;
@@ -779,10 +834,12 @@ export class ChibiHihatLayer {
 
       // The score is in camera space. Counter perspective at this exact depth
       // and compensate for the atlas padding without stretching the artwork.
-      const headCenterX = sample.position.x + sample.normal.x * 0.028;
-      const headCenterZ = sample.position.z + sample.normal.z * 0.028 + 0.032;
+      const anchor = offsetOnBeat(sample.position, sample.normal, 0.028, sample.position, 0.032);
+      const headCenterX = anchor.x;
+      const headCenterZ = anchor.z;
       const headHeight = -headCenterZ * heightPerDepth;
-      const headCenterY = sample.position.y + sample.normal.y * 0.028 + stack * headHeight * ROW_PITCH;
+      const headCenterY = anchor.y + stack * headHeight * ROW_PITCH
+        + (atlasId === 'dmc' || atlasId === 'champloo' ? headHeight * .07 : 0);
       if (spriteIdx < MAX_CHIBI_POOL) {
         const slot = this.spritePool[spriteIdx++];
         const quadSize = (headHeight * 512) / spec.headHeights[characterRow][expressionCol];

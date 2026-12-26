@@ -7,6 +7,7 @@ import {
 } from '@kodo/shared';
 import {
   evaluateLanePoint,
+  offsetOnBeat,
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
 } from './RhythmPathMapping.js';
@@ -525,11 +526,12 @@ export class HitEffectsLayer {
       }
 
       const slot = resolveEffectSlot(hit.piece);
-      const sample = evaluateLanePoint(deltaBeat, slot, theme, currentTimeSec);
+      // Leave the strike on the playhead as the released note travels left.
+      const sample = evaluateLanePoint(0, slot, theme, currentTimeSec);
       if (sample.alphaFade < 0.02) continue;
 
       // Chibi sprites draw a separate halo at each face, including simultaneous crashes.
-      if ((!isCymbal || (crash && !hasChibiHalos)) && ageSec >= -0.02 && ageSec <= life) {
+      if (theme.ballStyle !== 'dual_katana' && (!isCymbal || (crash && !hasChibiHalos)) && ageSec >= -0.02 && ageSec <= life) {
         const progress = THREE.MathUtils.clamp((ageSec + 0.02) / (life + 0.02), 0, 1);
         const pieceRadius = hit.piece.startsWith('crash')
           ? 0.96
@@ -557,7 +559,7 @@ export class HitEffectsLayer {
         const lum = lightDecay * hit.velocity * (isAccent ? 1.05 : 0.72) * (0.65 + pulseScale * 0.35);
         if (lum > 0.04) {
           activeLights.push({
-            position: sample.position.clone().addScaledVector(sample.normal, 0.22),
+            position: offsetOnBeat(sample.position, sample.normal, 0.22),
             intensity: Math.min(1.15, lum),
           });
         }
@@ -589,7 +591,7 @@ export class HitEffectsLayer {
       this.tmpBasis.makeBasis(src.tangent, src.binormal, src.normal);
       this.tmpQuat.setFromRotationMatrix(this.tmpBasis);
 
-      slot.mesh.position.copy(src.position).addScaledVector(src.normal, 0.008);
+      offsetOnBeat(src.position, src.normal, 0.008, slot.mesh.position);
       slot.mesh.quaternion.copy(this.tmpQuat);
       slot.mesh.scale.set(src.radius, src.radius, 1);
 
@@ -690,7 +692,7 @@ export class HitEffectsLayer {
 
     for (let i = 0; i < this.voiceLinks.length && slotIdx < MAX_ARC_POOL; i++) {
       const link = this.voiceLinks[i];
-      if (link.isCymbal && theme.showTacticalMarkers === false) continue;
+      if (link.isCymbal && (theme.showTacticalMarkers === false || theme.ballStyle === 'dual_katana')) continue;
 
       const dur = Math.max(0.06, link.to.timeSec - link.from.timeSec);
       const rawT = (currentTimeSec - link.from.timeSec) / dur;
@@ -709,12 +711,13 @@ export class HitEffectsLayer {
 
       const s0 = evaluateLanePoint(dBeatFrom, resolveEffectSlot(link.from.piece), theme, currentTimeSec);
       const s1 = evaluateLanePoint(dBeatTo, resolveEffectSlot(link.to.piece), theme, currentTimeSec);
-      const curveAlpha = Math.min(s0.alphaFade, s1.alphaFade) * (theme.arcGain ?? 1) * (theme.adaptiveSpacing && dur<.17 ? .48 : 1);
+      const curveAlpha = Math.min(s0.alphaFade, s1.alphaFade) * (theme.arcGain ?? 1) *
+        (theme.ballStyle === 'dual_katana' ? .28 : 1) * (theme.adaptiveSpacing && dur<.17 ? .48 : 1);
       if (curveAlpha < 0.02) continue;
 
       const lift = link.isCymbal ? 0.04 : 0.14;
-      this.tmpP0.copy(s0.position).addScaledVector(s0.normal, lift);
-      this.tmpP1.copy(s1.position).addScaledVector(s1.normal, lift);
+      offsetOnBeat(s0.position, s0.normal, lift, this.tmpP0);
+      offsetOnBeat(s1.position, s1.normal, lift, this.tmpP1);
 
       // Parabolic apex lifted smoothly along average ribbon normal
       this.tmpCtrl

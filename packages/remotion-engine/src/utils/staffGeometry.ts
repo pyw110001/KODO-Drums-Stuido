@@ -5,8 +5,8 @@ import { smoothstep } from './deterministic';
 export const STAGE_WIDTH = 1920;
 export const STAGE_HEIGHT = 1080;
 
-/** Horizontal playhead ("Hit Gate") sits at ~34% of stage width */
-export const PLAYHEAD_X = 652;
+/** Align the 2D fallback with the camera-space 3D trigger at NDC x=0. */
+export const PLAYHEAD_X = STAGE_WIDTH / 2;
 export const LEFT_STAFF_EDGE = 44;
 export const RIGHT_RAIL_EDGE = 1960;
 

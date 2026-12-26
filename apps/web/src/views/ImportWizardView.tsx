@@ -317,7 +317,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
               <label className="space-y-1.5">
                 <span className="text-xs text-[#9A9AA8] flex items-center gap-1.5">
                   <Sparkles className="h-3 w-3" style={{ color: 'var(--accent)' }} />
-                  {tx('关联动漫 / 游戏 IP（供 AI 主题导演定制光轨与剪影）', 'Anime / Game IP (guides AI Theme Director)')}
+                  {tx('关联动漫 / 游戏 IP', 'Anime / Game IP')}
                 </span>
                 <input
                   type="text"

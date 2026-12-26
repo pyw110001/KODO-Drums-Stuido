@@ -10,9 +10,10 @@ import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
   evaluateLanePoint,
+  offsetOnBeat,
   getNoteState,
 } from './RhythmPathMapping.js';
-import { ChibiHihatLayer, isChibiHihatPiece, type ChibiAtlasId } from './ChibiHihatLayer.js';
+import { chibiAtlasForStyle, ChibiHihatLayer, isChibiHihatPiece, type ChibiAtlasId } from './ChibiHihatLayer.js';
 
 const MAX_MARKER_POOL = 72;
 
@@ -342,9 +343,7 @@ export class TacticalMarkerLayer {
       return;
     }
 
-    const useChibiHihats = hihatStyle === 'chibi_shohoku' || hihatStyle === 'chibi_kamakura';
-    const chibiAtlasId: ChibiAtlasId =
-      hihatStyle === 'chibi_kamakura' ? 'kamakura' : 'shohoku';
+    const chibiAtlasId = chibiAtlasForStyle(hihatStyle);
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const laneOpacity = THREE.MathUtils.clamp(theme.laneOpacity ?? 0.78, 0.25, 1.0);
     const primaryCol = new THREE.Color(theme.primaryColor || '#FFF0CE');
@@ -360,9 +359,7 @@ export class TacticalMarkerLayer {
       const isCymbal = meta.group === 'hihat' || meta.group === 'crash' || meta.group === 'ride';
       if (!isCymbal) continue;
 
-      // In Shohoku Chibi mode, all cymbal-line markers (hi-hat / crash / ride) render as
-      // alpha-cutout Shohoku Starting 5 chibi sprites with NO rectangular card backing!
-      if (useChibiHihats && isChibiHihatPiece(hit.piece)) continue;
+      if (chibiAtlasId && isChibiHihatPiece(hit.piece)) continue;
 
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
@@ -394,9 +391,7 @@ export class TacticalMarkerLayer {
         (stateInfo.state === 'approaching' ? stateInfo.approachT * 0.04 : 0) +
         stateInfo.triggerGlow * (isCrash ? 0.14 : 0.09);
 
-      entry.mesh.position
-        .copy(sample.position)
-        .addScaledVector(sample.normal, 0.018 + stateInfo.triggerGlow * 0.025);
+      offsetOnBeat(sample.position, sample.normal, 0.018 + stateInfo.triggerGlow * 0.025, entry.mesh.position);
       entry.mesh.quaternion.copy(this.tmpQuat);
       entry.mesh.scale.set(baseW * pop, baseH * pop, 1);
 
@@ -420,7 +415,7 @@ export class TacticalMarkerLayer {
       this.pool[i].mesh.visible = false;
     }
 
-    if (useChibiHihats) {
+    if (chibiAtlasId) {
       this.chibiHihatLayer.update(
         timedHits, currentBeat, currentTimeSec, theme, chibiAtlasId, projectionY
       );
@@ -429,8 +424,8 @@ export class TacticalMarkerLayer {
     }
   }
 
-  public preloadChibiAtlas(atlasId: ChibiAtlasId): Promise<void> {
-    return this.chibiHihatLayer.preloadAtlas(atlasId);
+  public preloadChibiAtlas(atlasId: ChibiAtlasId, url?: string): Promise<void> {
+    return this.chibiHihatLayer.preloadAtlas(atlasId, url);
   }
 
   public dispose(): void {

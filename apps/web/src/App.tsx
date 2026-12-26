@@ -10,8 +10,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import {
+  getScenePreviewRange,
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
+  projectSceneId,
   type ProjectRecord,
   type RenderJobMode,
   type RenderJobRecord,
@@ -34,7 +36,10 @@ export const App: React.FC = () => {
   const { locale, setLocale, tx } = useI18n();
   const [view, setView] = useState<StudioView>(() => window.location.hash === '#stage' ? 'studio' : 'hub');
   const [projects, setProjects] = useState<ProjectRecord[]>(() => createBuiltinDemoProjects());
-  const [activeProjectId, setActiveProjectId] = useState<string>(KIRAMEKU_TOKI_PROJECT_ID);
+  const [activeProjectId, setActiveProjectId] = useState<string>(
+    () => new URLSearchParams(window.location.search).get('project') ||
+      (window.location.hash === '#stage' ? KIRAMEKU_TOKI_PROJECT_ID : '')
+  );
   const [themes, setThemes] = useState<ThemePackageJSON[]>(() => PRESET_THEMES);
   const [renders, setRenders] = useState<RenderJobRecord[]>([]);
   const [health, setHealth] = useState<ServerHealth>({ ok: false, offline: true });
@@ -119,10 +124,20 @@ export const App: React.FC = () => {
     [projects, activeProjectId]
   );
 
-  const activeTheme = useMemo(
-    () => themes.find((t) => t.id === activeProject?.themeId) ?? themes[0] ?? PRESET_THEMES[0],
-    [themes, activeProject?.themeId]
-  );
+  const sceneId = activeProject && projectSceneId(activeProject);
+  const activeTheme = themes.find((theme) => theme.id === sceneId) ?? themes[0] ?? PRESET_THEMES[0];
+
+  // Refreshing a stage link should retain the selected recording and its scene.
+  useEffect(() => {
+    if (activeProject?.id !== activeProjectId) return;
+    const url = new URL(window.location.href);
+    const stage = view === 'studio';
+    url.searchParams.set('project', activeProjectId);
+    url.searchParams.delete('pair');
+    if (stage) url.hash = 'stage';
+    else if (url.hash === '#stage') url.hash = '';
+    window.history.replaceState(window.history.state, '', url);
+  }, [view, activeProjectId, activeProject?.id]);
 
   // Sync dynamic CSS --accent variables to active Anime/Game theme
   useEffect(() => {
@@ -234,27 +249,9 @@ export const App: React.FC = () => {
     showToast(tx('已删除工程', 'Project deleted'));
   };
 
-  const handleSelectTheme = (theme: ThemePackageJSON) => {
-    if (!activeProject) return;
-    const nextProject: ProjectRecord = {
-      ...activeProject,
-      themeId: theme.id,
-      thumbnailAccent: theme.palette.accentPrimary,
-    };
-    handleUpdateProject(nextProject);
-    void serialize(()=>saveProject(nextProject)).catch(offline);
-    showToast(tx(`已切换主题：${theme.name}`, `Switched theme: ${theme.name}`));
-  };
-
   const handleUpdateTheme = (updated: ThemePackageJSON) => {
     setThemes((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     void serialize(()=>saveTheme(updated)).catch(offline);
-  };
-
-  const handleThemeGenerated = (theme: ThemePackageJSON, notice?: string) => {
-    setThemes((prev) => [theme, ...prev.filter((t) => t.id !== theme.id)]);
-    handleSelectTheme(theme);
-    showToast(notice || tx(`AI 主题导演已生成并应用「${theme.name}」`, `AI Theme Director applied "${theme.name}"`));
   };
 
   const handleImported = (project: ProjectRecord, notice?: string) => {
@@ -281,6 +278,9 @@ export const App: React.FC = () => {
         projectName: activeProject.name,
         themeId: activeTheme.id,
         mode,
+        ...(mode === 'chorus_preview_10s'
+          ? getScenePreviewRange(activeProject.score, activeTheme.scene3d?.edition)
+          : {}),
       });
       setRenders((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev]));
       setRenderDrawerOpen(true);
@@ -320,10 +320,10 @@ export const App: React.FC = () => {
   );
 
   const sidebarItems: LineSidebarItem[] = [
-    { id: 'hub', label: tx('工程大厅与主题库', 'Projects & Theme Library'), icon: <FolderKanban className="h-[18px] w-[18px]" /> },
+    { id: 'hub', label: tx('工程大厅', 'Projects'), icon: <FolderKanban className="h-[18px] w-[18px]" /> },
     { id: 'import', label: tx('导入鼓谱 / 音频提鼓', 'Import Score / Audio'), icon: <Import className="h-[18px] w-[18px]" /> },
     { id: 'editor', label: tx('鼓谱与对轨编辑器', 'Score & Sync Editor'), icon: <FileMusic className="h-[18px] w-[18px]" /> },
-    { id: 'studio', label: tx('AI 导演与 16:9 光轨舞台', 'AI Director & 16:9 Stage'), icon: <Film className="h-[18px] w-[18px]" /> },
+    { id: 'studio', label: tx('16:9 光轨舞台', '16:9 Stage'), icon: <Film className="h-[18px] w-[18px]" /> },
   ];
 
   const footerItems: LineSidebarItem[] = [
@@ -341,9 +341,10 @@ export const App: React.FC = () => {
   ];
 
   return (
-    <div className="obsidian-backdrop flex h-screen w-screen overflow-hidden text-[#F4F4F6]">
+    <div data-view={view} className="obsidian-backdrop flex h-dvh w-full overflow-hidden text-[#F4F4F6]">
       {/* Left Ultra-Minimal Line Sidebar */}
       <LineSidebar
+        className="app-rail"
         items={sidebarItems}
         activeId={view}
         onSelect={(id) => setView(id as StudioView)}
@@ -368,10 +369,10 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Minimal Header Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#08080C]/85 px-6 backdrop-blur-md">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="app-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#08080C]/85 px-6 backdrop-blur-md">
+          <div className="app-crumb flex items-center gap-3 min-w-0">
             <span className="font-display text-sm font-bold tracking-[0.14em] text-white">
               KODO
             </span>
@@ -386,7 +387,7 @@ export const App: React.FC = () => {
             value={view}
             onChange={setView}
             size="sm"
-            className="hidden md:inline-flex"
+            className="app-nav hidden md:inline-flex"
           />
 
           <div className="flex items-center gap-2">
@@ -455,18 +456,17 @@ export const App: React.FC = () => {
         </header>
 
         {/* Active View Canvas */}
-        <main className="relative flex-1 overflow-hidden">
+        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
           {view === 'hub' && (
             <ProjectsHubView
               projects={projects}
               activeProjectId={activeProject?.id ?? ''}
               themes={themes}
-              activeThemeId={activeTheme.id}
+              activeTheme={activeTheme}
+              onSelectProject={setActiveProjectId}
               onOpenProject={handleOpenProject}
               onCreateNew={() => setView('import')}
               onDeleteProject={handleDeleteProject}
-              onSelectTheme={handleSelectTheme}
-              onOpenAIDirector={() => setView('studio')}
             />
           )}
 
@@ -490,12 +490,9 @@ export const App: React.FC = () => {
             <StudioPreviewView
               project={activeProject}
               projects={projects}
-              themes={themes}
               activeTheme={activeTheme}
               onSwitchProject={handleSwitchProject}
-              onSelectTheme={handleSelectTheme}
               onUpdateTheme={handleUpdateTheme}
-              onThemeGenerated={handleThemeGenerated}
               onTriggerRender={handleTriggerRender}
             />
           )}

@@ -2,10 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import {
+  FORCES_AUDIO_FILE,
+  createForcesProject,
+  DMC_AUDIO_FILE, DMC_PROJECT_ID, createDevilsProject,
+  CHAMPLOO_AUDIO_FILE, CHAMPLOO_PROJECT_ID, createChamplooProject,
+  RYU_AUDIO_FILE,
+  RYU_PROJECT_ID,
+  createRyuProject,
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
   SUMMER_COAST,
   currentThemeId,
+  getThemeById,
+  projectSceneId,
   createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
   type AIProviderConfig,
@@ -18,6 +27,7 @@ import { ASSETS_DIR, DATA_DIR, DB_FILE, RENDERS_DIR, TEMP_DIR } from '../config.
 export interface DatabaseSchema {
   version: number;
   projects: ProjectRecord[];
+  seededAudioProjectIds?: string[];
   themes: ThemePackageJSON[];
   renderJobs: RenderJobRecord[];
   aiSettings: AIProviderConfig;
@@ -42,6 +52,16 @@ function cloneDeep<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+// Repair old cross-scene selections without rewriting scores, theme edits or edit times.
+function restoreProjectScene(project: ProjectRecord, themes: ThemePackageJSON[]): boolean {
+  const themeId = projectSceneId(project);
+  if (themeId === project.themeId) return false;
+  project.themeId = themeId;
+  const theme = themes.find(t => t.id === themeId);
+  if (theme) project.thumbnailAccent = theme.palette.accentPrimary;
+  return true;
+}
+
 function createKiramekuProject(timestamp: string): ProjectRecord {
   return {
     id: KIRAMEKU_TOKI_PROJECT_ID,
@@ -52,7 +72,7 @@ function createKiramekuProject(timestamp: string): ProjectRecord {
     createdAt: timestamp,
     updatedAt: timestamp,
     sourceType: 'demo',
-    thumbnailAccent: '#0EA5E9',
+    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
   };
 }
 
@@ -68,7 +88,7 @@ function createInitialSeed(): DatabaseSchema {
     createdAt: now,
     updatedAt: now,
     sourceType: 'demo',
-    thumbnailAccent: '#FF4D29',
+    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
   };
 
   return {
@@ -78,6 +98,27 @@ function createInitialSeed(): DatabaseSchema {
     renderJobs: [],
     aiSettings: cloneDeep(DEFAULT_AI_CONFIG),
   };
+}
+
+// An existing workspace may receive the local recording after its first run.
+// Remember the first import independently of projects so a deletion persists.
+function seedLocalRecordings(db: DatabaseSchema): boolean {
+  let changed = false;
+  for (const [id, file, create] of [
+    [RYU_PROJECT_ID, RYU_AUDIO_FILE, createRyuProject],
+    [DMC_PROJECT_ID, DMC_AUDIO_FILE, createDevilsProject],
+    [CHAMPLOO_PROJECT_ID, CHAMPLOO_AUDIO_FILE, createChamplooProject],
+  ] as const) {
+    if (db.seededAudioProjectIds?.includes(id)) continue;
+    if (!db.projects.some(p => p.id === id)) {
+      const audioPath = path.join(ASSETS_DIR, file);
+      if (!fs.statSync(audioPath, { throwIfNoEntry: false })?.isFile()) continue;
+      db.projects.push(create(new Date().toISOString(), audioPath));
+    }
+    (db.seededAudioProjectIds ??= []).push(id);
+    changed = true;
+  }
+  return changed;
 }
 
 export class LocalStore {
@@ -97,6 +138,11 @@ export class LocalStore {
   private loadOrSeed(): DatabaseSchema {
     if (!fs.existsSync(DB_FILE)) {
       const seed = createInitialSeed();
+      const forcesPath = path.join(ASSETS_DIR, FORCES_AUDIO_FILE);
+      if (fs.existsSync(forcesPath)) {
+        seed.projects.push(createForcesProject(new Date().toISOString(), forcesPath));
+      }
+      seedLocalRecordings(seed);
       this.writeAtomic(seed);
       return seed;
     }
@@ -109,6 +155,8 @@ export class LocalStore {
       const merged: DatabaseSchema = {
         version: Math.max(3, parsed.version ?? 1),
         projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
+        seededAudioProjectIds: Array.isArray(parsed.seededAudioProjectIds)
+          ? parsed.seededAudioProjectIds : [],
         themes: Array.isArray(parsed.themes) ? parsed.themes : seed.themes,
         renderJobs: Array.isArray(parsed.renderJobs) ? parsed.renderJobs : [],
         aiSettings: {
@@ -117,9 +165,9 @@ export class LocalStore {
         },
       };
 
-      // Keep edits to the two current presets and any user-created themes.
+      // Keep edits to the current presets and any user-created themes.
       // Retired built-ins must not reappear when a stale client saves a project.
-      let dirty = (parsed.version ?? 1) < 3;
+      let dirty = seedLocalRecordings(merged) || (parsed.version ?? 1) < 3;
       const active = merged.themes.filter(t => currentThemeId(t.id) === t.id);
       dirty ||= active.length !== merged.themes.length;
       for (const theme of active) {
@@ -146,11 +194,7 @@ export class LocalStore {
         ...active.filter(t => !builtIns.some(p => p.id === t.id)),
       ];
       for (const project of merged.projects) {
-        const next = currentThemeId(project.themeId);
-        if (next !== project.themeId) {
-          project.themeId = next;
-          dirty = true;
-        }
+        if (restoreProjectScene(project, merged.themes)) dirty = true;
       }
       if ((parsed.version ?? 1) < 3) {
         const backup = DB_FILE + '.pre-anime-only.bak';
@@ -234,11 +278,11 @@ export class LocalStore {
     const now = new Date().toISOString();
     const record: ProjectRecord = {
       ...cloneDeep(input),
-      themeId: currentThemeId(input.themeId),
       id: input.id || `proj-${nanoid(8)}`,
       createdAt: now,
       updatedAt: now,
     };
+    restoreProjectScene(record, this.state.themes);
     this.state.projects.unshift(record);
     this.persist();
     return cloneDeep(record);
@@ -254,7 +298,9 @@ export class LocalStore {
     const updated: ProjectRecord = {
       ...existing,
       ...cloneDeep(patch),
-      themeId: currentThemeId(patch.themeId ?? existing.themeId),
+      // Older editors may include a previously selected scene when saving a score.
+      themeId: existing.themeId,
+      thumbnailAccent: existing.thumbnailAccent,
       id: existing.id,
       createdAt: existing.createdAt,
       updatedAt: new Date().toISOString(),

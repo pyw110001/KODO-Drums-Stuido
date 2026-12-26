@@ -3,7 +3,8 @@ import type { RhythmThemeConfig } from '@kodo/shared';
 import {
   RHYTHM_STAFF_LINE_SLOTS,
   RHYTHM_VISIBLE_AHEAD_BEATS,
-  RHYTHM_VISIBLE_BEHIND_BEATS,
+  getBeatSpacing,
+  offsetOnBeat,
   evaluateLanePoint,
   sampleRibbonCurve,
 } from './RhythmPathMapping.js';
@@ -386,13 +387,9 @@ export class FlowingStaff {
 
     const pos = entry.positions;
     // Bottom-left / Bottom-right
-    this.tmpPosA
-      .copy(low.position)
-      .addScaledVector(low.normal, normalLift)
+    offsetOnBeat(low.position, low.normal, normalLift, this.tmpPosA)
       .addScaledVector(low.tangent, -halfWidthAlongTangent);
-    this.tmpPosB
-      .copy(low.position)
-      .addScaledVector(low.normal, normalLift)
+    offsetOnBeat(low.position, low.normal, normalLift, this.tmpPosB)
       .addScaledVector(low.tangent, halfWidthAlongTangent);
     pos[0] = this.tmpPosA.x;
     pos[1] = this.tmpPosA.y;
@@ -402,13 +399,9 @@ export class FlowingStaff {
     pos[5] = this.tmpPosB.z;
 
     // Top-left / Top-right
-    this.tmpPosA
-      .copy(high.position)
-      .addScaledVector(high.normal, normalLift)
+    offsetOnBeat(high.position, high.normal, normalLift, this.tmpPosA)
       .addScaledVector(high.tangent, -halfWidthAlongTangent);
-    this.tmpPosB
-      .copy(high.position)
-      .addScaledVector(high.normal, normalLift)
+    offsetOnBeat(high.position, high.normal, normalLift, this.tmpPosB)
       .addScaledVector(high.tangent, halfWidthAlongTangent);
     pos[6] = this.tmpPosA.x;
     pos[7] = this.tmpPosA.y;
@@ -436,8 +429,10 @@ export class FlowingStaff {
     triggerPulse: number,
     theme: RhythmThemeConfig
   ): void {
-    const minBeat = -RHYTHM_VISIBLE_BEHIND_BEATS;
-    const maxBeat = RHYTHM_VISIBLE_AHEAD_BEATS;
+    // The staff continues past the last released note. Equal extents keep
+    // a curve vertex at beat zero and avoid oversampling offscreen sections.
+    const maxBeat = RHYTHM_VISIBLE_AHEAD_BEATS / getBeatSpacing(theme);
+    const minBeat = -maxBeat;
 
     const primaryColor = new THREE.Color(theme.primaryColor || '#FFF0CE');
     const accentColor = new THREE.Color(theme.accentColor || '#E9BA73');
@@ -493,7 +488,7 @@ export class FlowingStaff {
     for (let r = 0; r < this.ribbons.length; r++) {
       const entry = this.ribbons[r];
       // Hide upper tactical guide filament cleanly if tactical markers are disabled
-      if (entry.slot > 8.5 && !theme.showTacticalMarkers) {
+      if (entry.slot > 8.5 && (!theme.showTacticalMarkers || theme.id === 'CHAMPLOO' || theme.id === 'DMC')) {
         entry.mesh.visible = false;
         continue;
       }

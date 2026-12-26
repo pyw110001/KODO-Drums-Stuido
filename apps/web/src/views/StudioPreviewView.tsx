@@ -14,6 +14,7 @@ import {
   getBeatsPerMeasure,
   getDefaultAnimeStyleForTheme,
   PRESET_THEMES,
+  RYU_PROJECT_ID, DMC_PROJECT_ID,
   getResolvedAnimeStyle,
   getResolvedRhythmTheme,
   getResolvedScene3D,
@@ -47,13 +48,12 @@ import {
   PanelRightOpen,
   Pause,
   Play,
-  Sparkles,
   Sun,
   Upload,
-  Wand2,
   Zap,
 } from 'lucide-react';
 import { kodoApi } from '../lib/api';
+import { themeName } from '../lib/scenePoster';
 import { AnimeStylePanel } from '../components/AnimeStylePanel';
 import {
   BorderGlow,
@@ -61,7 +61,6 @@ import {
   GlassDock,
   GlassDockItem,
   RollingCounter,
-  ScrambleStatus,
   SpecularButton,
 } from '../components/ui';
 import { cn } from '../lib/cn';
@@ -72,12 +71,9 @@ gsap.registerPlugin(Flip, useGSAP);
 interface StudioPreviewViewProps {
   project: ProjectRecord;
   projects?: ProjectRecord[];
-  themes: ThemePackageJSON[];
   activeTheme: ThemePackageJSON;
   onSwitchProject?: (project: ProjectRecord) => void;
-  onSelectTheme: (theme: ThemePackageJSON) => void;
   onUpdateTheme: (theme: ThemePackageJSON) => void;
-  onThemeGenerated: (theme: ThemePackageJSON, notice?: string) => void;
   onTriggerRender: (mode: RenderJobMode) => void;
 }
 
@@ -121,6 +117,26 @@ const NOTE_3D_STYLES: { id: Note3DStyle; labelZh: string; labelEn: string; subZh
   { id: 'cyber_core', labelZh: '赛博晶核', labelEn: 'Cyber Core', subZh: '高反光多面晶体', subEn: 'Faceted crystal' },
 ];
 
+const ECLIPSE_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'behelit', labelZh: '霸王之卵', labelEn: 'Crimson Behelit', subZh: '绯红人面 · 黄铜吊环', subEn: 'Crimson shell · Brass loop' },
+  ...NOTE_3D_STYLES,
+];
+
+const DMC_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id:'devil_arms',labelZh:'但丁与维吉尔 · 九组武器',labelEn:'Devil Arms',subZh:'红光底鼓 · 蓝光军鼓',subEn:'Dante kick · Vergil snare' },
+  ...NOTE_3D_STYLES,
+];
+
+const CHAMPLOO_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'dual_katana', labelZh: '无幻与仁 · 双刀', labelEn: 'Mugen & Jin', subZh: '底鼓朱刃 · 军鼓银刃', subEn: 'Red kick · Blue snare' },
+  ...NOTE_3D_STYLES,
+];
+
+const RYU_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'hadoken', labelZh: '波动拳', labelEn: 'Hadoken', subZh: '蓝白焰尾 · 连击时收短', subEn: 'Shorter flames on fast hits' },
+  ...NOTE_3D_STYLES,
+];
+
 interface VerificationCameraCardItem {
   id: Exclude<VerificationCameraId, 'game_orbit'>;
   labelZh: string;
@@ -142,6 +158,11 @@ const VERIFICATION_CAMERAS_BY_SCENE: Record<Scene3DId, VerificationCameraCardIte
     { id: 'cam03_baseline', labelZh: 'Cam 03 信号灯特写', labelEn: 'Cam 03 Signal Closeup', subZh: '红灯警报与列车', subEn: 'Signals & train' },
     { id: 'cam04_game_still', labelZh: 'Cam 04 演奏视角', labelEn: 'Cam 04 Game Orbit', subZh: '海滨舞台定格', subEn: 'Coastal stage view' },
   ],
+  // These scenes have their own camera selector in AnimeStylePanel.
+  berserk_eclipse: [],
+  dmc_office: [],
+  champloo_sunset: [],
+  ryu_shrine: [],
 };
 
 const RHYTHM_PRESET_BUTTONS: {
@@ -159,12 +180,9 @@ const RHYTHM_PRESET_BUTTONS: {
 export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   project,
   projects,
-  themes,
   activeTheme,
   onSwitchProject,
-  onSelectTheme,
   onUpdateTheme,
-  onThemeGenerated,
   onTriggerRender,
 }) => {
   const { locale, tx } = useI18n();
@@ -181,22 +199,13 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     project.score.sections[0]?.id ?? ''
   );
 
-  // AI Theme Director state
-  const [ipPrompt, setIpPrompt] = useState(project.animeOrGame || '');
-  const [moodPrompt, setMoodPrompt] = useState(
-    resolveScene3DId(activeTheme) === 'kamakura_crossing'
-      ? 'Blender 镰仓高校前海滨道口，盛夏湘南海岸、江之电 356 与手绘动漫流光谱面'
-      : 'Blender 动漫篮球馆，暗调磨砂乐谱与质感篮球光弧'
-  );
-  const [generatingTheme, setGeneratingTheme] = useState(false);
   const [uploadingGlb, setUploadingGlb] = useState(false);
 
   // Sync local stage state smoothly when switching between projects (e.g. Shohoku <-> Kamakura)
   useEffect(() => {
     setPlaying(false);
     setActiveSectionId(project.score.sections[0]?.id ?? '');
-    setIpPrompt(project.animeOrGame || '');
-  }, [project.id, project.animeOrGame, project.score.sections]);
+  }, [project.id, project.score.sections]);
 
   const { contextSafe } = useGSAP({ scope: scopeRef });
 
@@ -256,20 +265,6 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     setActiveSectionId(sectionId);
   };
 
-  const handleGenerateTheme = async () => {
-    if (!ipPrompt.trim() && !moodPrompt.trim()) return;
-    setGeneratingTheme(true);
-    try {
-      const res = await kodoApi.generateTheme({
-        animeOrGame: ipPrompt.trim() || project.animeOrGame || '热血动漫',
-        moodPrompt: moodPrompt.trim(),
-      });
-      onThemeGenerated(res.theme, res.notice);
-    } finally {
-      setGeneratingTheme(false);
-    }
-  };
-
   const patchTheme = (updater: (t: ThemePackageJSON) => ThemePackageJSON) => {
     const next = updater(activeTheme);
     onUpdateTheme(next);
@@ -278,6 +273,12 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const scene3d = useMemo(() => getResolvedScene3D(activeTheme), [activeTheme]);
   const sceneId = useMemo(() => resolveScene3DId(activeTheme), [activeTheme]);
   const isKamakura = sceneId === 'kamakura_crossing';
+  const isEclipse = sceneId === 'berserk_eclipse';
+  const isRyu = sceneId === 'ryu_shrine';
+  const isDmc = sceneId === 'dmc_office';
+  const isChamploo = sceneId === 'champloo_sunset';
+  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo;
+  const noteStyles = isDmc ? DMC_NOTE_STYLES : isChamploo ? CHAMPLOO_NOTE_STYLES : isRyu ? RYU_NOTE_STYLES : isEclipse ? ECLIPSE_NOTE_STYLES : NOTE_3D_STYLES;
   const summer = scene3d.edition === 'summer';
   const fixed = (scene3d.verificationCamera ?? 'game_orbit') !== 'game_orbit';
   const mode = scene3d.cameraMode ?? 'orbit';
@@ -404,7 +405,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                       : 'border-white/[0.08] bg-white/[0.03] text-[#9A9AA8]'
                   )}
                 >
-                  {activeTheme.name}
+                  {themeName(activeTheme, locale)}
                 </span>
               </div>
             </div>
@@ -456,7 +457,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => setInspectorOpen((v) => !v)}
-                title={tx('切换右侧导演面板', 'Toggle Director Inspector')}
+                title={tx('切换舞台设置面板', 'Toggle Stage Settings')}
                 className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.1] bg-[#0E0E14] text-[#9A9AA8] transition-colors hover:text-white cursor-pointer"
               >
                 {inspectorOpen ? (
@@ -531,7 +532,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             {/* Render actions */}
             <GlassDockItem onClick={() => onTriggerRender('chorus_preview_10s')}>
               <Zap className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
-              <span>{summer && project.score.sections.some(s=>s.moodTag==='explosive_chorus') ? tx('首段副歌 10 秒','First chorus 10s') : tx('副歌 10 秒', 'Chorus 10s')}</span>
+              <span>{project.id === DMC_PROJECT_ID ? tx('双踩预览 10 秒', 'Double kick 10s')
+                : project.id === RYU_PROJECT_ID ? tx('主旋律 10 秒', 'Main theme 10s')
+                : (summer || usesScenePass) && project.score.sections.some(s => s.moodTag === 'explosive_chorus')
+                  ? tx('首段副歌 10 秒', 'First chorus 10s') : tx('副歌 10 秒', 'Chorus 10s')}</span>
             </GlassDockItem>
 
             <GlassDockItem onClick={() => onTriggerRender('full_1080p60')}>
@@ -550,118 +554,15 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
       {/* Collapsible Right Inspector Panel */}
       {!theaterMode && inspectorOpen && (
         <aside className="max-lg:absolute max-lg:right-0 max-lg:z-20 flex h-full w-[356px] shrink-0 flex-col border-l border-white/[0.08] bg-[#09090D]/95">
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-              <span className="text-xs font-mono-num uppercase tracking-[0.16em] text-white">
-                AI THEME DIRECTOR
-              </span>
-            </div>
-            <span className="text-[10px] font-mono-num text-[#747482]">LIVE SYNC</span>
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+            <h2 className="flex shrink-0 items-center gap-2 text-xs font-semibold text-white">
+              <Clapperboard className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+              {tx('舞台设置', 'Stage settings')}
+            </h2>
+            <span className="text-right text-xs text-[#B8B8C4]">{themeName(activeTheme, locale)}</span>
           </div>
 
           <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
-            {/* AI Theme Director Prompt Box */}
-            <section className="space-y-2.5 rounded-xl border border-white/[0.08] bg-[#0D0D14] p-3.5">
-              <div className="text-[11px] font-medium text-[#D6D6E0]">
-                {tx(
-                  '输入任意动漫 / 游戏名称，AI 定制光轨与 6 件套鼓点剪影',
-                  'Enter any anime or game title to generate custom ribbons & theme palette'
-                )}
-              </div>
-              <input
-                type="text"
-                value={ipPrompt}
-                onChange={(e) => setIpPrompt(e.target.value)}
-                placeholder={tx('动漫/游戏 IP（如：鬼灭之刃、火影忍者、EVA）', 'Anime / Game IP (e.g. Slam Dunk, Demon Slayer, EVA)')}
-                className="w-full rounded-lg border border-white/[0.09] bg-[#060609] px-3 py-2 text-xs text-white placeholder:text-[#565664] focus:border-white/30 focus:outline-none"
-              />
-              <textarea
-                rows={2}
-                value={moodPrompt}
-                onChange={(e) => setMoodPrompt(e.target.value)}
-                placeholder={tx('视觉氛围关键词（配色、光轨质感、高潮特效）', 'Visual mood keywords (palette, ribbon texture, climax VFX)')}
-                className="w-full resize-none rounded-lg border border-white/[0.09] bg-[#060609] px-3 py-2 text-xs text-white placeholder:text-[#565664] focus:border-white/30 focus:outline-none"
-              />
-              <SpecularButton
-                variant="accent"
-                size="sm"
-                className="w-full"
-                disabled={generatingTheme}
-                icon={<Wand2 className="h-3.5 w-3.5" />}
-                onClick={handleGenerateTheme}
-              >
-                {generatingTheme ? (
-                  <ScrambleStatus text="SYNTHESIZING ANIME THEME..." />
-                ) : (
-                  tx('生成并实时应用定制主题', 'Generate & Apply Custom Theme')
-                )}
-              </SpecularButton>
-            </section>
-
-            {/* Theme / 3D Scene Selector Cards */}
-            <section className="space-y-2">
-              <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
-                <span>{tx('THEME & 3D SCENE · 主题与场景切换', 'THEME & 3D SCENE PRESETS')}</span>
-                <span className="text-[#747482]">{themes.length}</span>
-              </div>
-              <div className="grid grid-cols-1 gap-1.5">
-                {themes.map((t) => {
-                  const selected = t.id === activeTheme.id;
-                  const tSceneId = resolveScene3DId(t);
-                  const tIsKamakura = tSceneId === 'kamakura_crossing';
-                  const tScene = getResolvedScene3D(t);
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => onSelectTheme(t)}
-                      className={cn(
-                        'flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left transition-all cursor-pointer',
-                        selected
-                          ? tIsKamakura
-                            ? 'border-[#24B5C8]/55 bg-gradient-to-r from-[#155B96]/25 via-[#0F1B24] to-[#166B7A]/20 text-white shadow-[0_0_16px_rgba(36,181,200,0.16)]'
-                            : 'border-white/35 bg-white/[0.10] text-white'
-                          : 'border-white/[0.07] bg-[#0C0C12] text-[#9A9AA8] hover:border-white/[0.18] hover:text-white'
-                      )}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="flex shrink-0 items-center -space-x-1">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full ring-1 ring-black/60"
-                            style={{ backgroundColor: t.palette.accentPrimary }}
-                          />
-                          <span
-                            className="h-2.5 w-2.5 rounded-full ring-1 ring-black/60"
-                            style={{ backgroundColor: t.palette.accentSecondary }}
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="truncate text-[11px] font-medium leading-tight">
-                            {t.name}
-                          </div>
-                          <div className="mt-0.5 truncate text-[9px] text-[#747482]">
-                            {tScene.arenaLabel}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={cn(
-                          'shrink-0 rounded-md border px-1.5 py-0.5 text-[8.5px] font-mono-num uppercase',
-                          tIsKamakura
-                            ? 'border-[#24B5C8]/40 bg-[#24B5C8]/[0.12] text-[#9EEAF4]'
-                            : 'border-white/[0.08] bg-white/[0.03] text-[#8A8A96]'
-                        )}
-                      >
-                        {selected ? tx('当前场景', 'ACTIVE') : tx('切换', 'SELECT')}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs text-[#bdbdc7]">{tx('监看画质', 'Stage quality')}</span>
               <div className="flex gap-1" role="group" aria-label={tx('监看画质', 'Stage quality')}>
@@ -705,7 +606,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               verificationCamera={scene3d.verificationCamera ?? 'game_orbit'}
               hihatStyle={
                 scene3d.hihatStyle ??
-                (sceneId === 'kamakura_crossing' ? 'chibi_kamakura' : 'chibi_shohoku')
+                (isDmc ? 'chibi_dmc' : isChamploo ? 'chibi_champloo' : isRyu ? 'chibi_ryu' : isEclipse ? 'chibi_eclipse' : isKamakura ? 'chibi_kamakura' : 'chibi_shohoku')
               }
               onChangeAnimeStyle={patchAnimeStyle}
               onResetAnimeStyle={resetAnimeStyle}
@@ -754,7 +655,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                         {locale === 'en' ? presetBtn.labelEn : presetBtn.labelZh}
                       </span>
                       <span className="mt-0.5 text-[9px] text-[#7A7A88]">
-                        {locale === 'en' ? presetBtn.subEn : presetBtn.subZh}
+                        {isRyu && presetBtn.id === 'CINEMATIC' ? tx('金色流光', 'Golden silk flow')
+                          : locale === 'en' ? presetBtn.subEn : presetBtn.subZh}
                       </span>
                     </button>
                   );
@@ -791,7 +693,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               />
 
               <ElasticSlider
-                label={tx('篮球暖金边缘光 (Note Rim Light)', 'Note Rim Light')}
+                label={tx('音符边缘光 (Note Rim Light)', 'Note Rim Light')}
                 value={rhythmTheme.noteRimIntensity}
                 min={0.2}
                 max={2.2}
@@ -804,7 +706,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               />
 
               <ElasticSlider
-                label={tx('拖尾长度 (Trail Length)', 'Trail Length')}
+                label={scene3d.noteStyle === 'dual_katana' ? tx('刀光长度','Blade wake') : scene3d.noteStyle === 'hadoken' ? tx('波动拳焰尾长度', 'Hadoken Flame Length') : tx('拖尾长度 (Trail Length)', 'Trail Length')}
                 value={rhythmTheme.trailLength}
                 min={0}
                 max={2.0}
@@ -839,7 +741,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     {tx('顶部镲片音符层 (Cymbal Markers)', 'Show Cymbal Markers')}
                   </div>
                   <div className="mt-0.5 text-[9px] text-[#747482]">
-                    {tx('显示湘北五人 Q 版头像或教练板线框符号', 'Display Shohoku chibi heads or playbook wireframe symbols')}
+                    {tx('按上方选择的样式显示镲片头像或线框符号', 'Show the selected character or wireframe markers')}
                   </div>
                 </div>
                 <span
@@ -861,6 +763,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             </section>
 
             {/* Environment Art QA & Lookdev Inspector */}
+            {!usesScenePass && (
             <section className="space-y-3 border-t border-white/[0.07] pt-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
@@ -1002,6 +905,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 </div>
               </div>
             </section>
+            )}
 
             {/* 3D Camera Pose & Score Placement Presets (Img 2 <-> Img 3) */}
             <section className="space-y-3 border-t border-white/[0.07] pt-4">
@@ -1104,7 +1008,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 onChange={v=>patchScene3D(s=>({...s,scoreSurface:{...s.scoreSurface,glassOpacity:v/100}}))} />}
               </>}
               {!manual && !fixed && <ElasticSlider
-                label={summer && mode==='music' ? tx('镜头移动幅度','Shot travel') : tx('运镜速度','Camera speed')}
+                label={usesScenePass ? tx('游移速度', 'Drift speed') : summer && mode==='music' ? tx('镜头移动幅度','Shot travel') : tx('运镜速度','Camera speed')}
                 value={scene3d.camera3d.orbitSpeed ?? 1.0}
                 min={0}
                 max={summer && mode==='music'?1.45:2.5}
@@ -1118,7 +1022,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
               <ElasticSlider
                 label={
-                  isKamakura
+                  isDmc ? tx('事务所曝光','Office exposure') : isChamploo ? tx('夕照曝光','Sunset exposure') : isRyu ? tx('神社场景曝光', 'Shrine exposure') : isEclipse ? tx('黑日场景曝光', 'Eclipse exposure') : isKamakura
                     ? tx('3D 海滨采光曝光 (Scene Exposure)', 'Scene Exposure')
                     : tx('3D 球馆采光曝光 (Gym Exposure)', 'Gym Exposure')
                 }
@@ -1140,13 +1044,14 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 {tx('UNIFIED 3D NOTEHEAD · 统一主题质感音符', 'UNIFIED 3D NOTEHEAD')}
               </div>
 
-              <div className="grid grid-cols-3 gap-1.5">
-                {NOTE_3D_STYLES.map((st) => {
+              <div className={cn('grid gap-1.5', usesScenePass ? 'grid-cols-2' : 'grid-cols-3')}>
+                {noteStyles.map((st) => {
                   const active = scene3d.noteStyle === st.id;
                   return (
                     <button
                       key={st.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() =>
                         patchScene3D((s) => ({
                           ...s,
@@ -1161,7 +1066,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                           : 'border-white/[0.07] bg-[#0C0C12] text-[#8A8A96] hover:border-white/[0.18]'
                       )}
                     >
-                      <span className="text-[11px] font-medium">
+                      <span className="flex items-center gap-1 text-[11px] font-medium">
+                        {st.id === 'devil_arms' && <span className="h-5 w-9" style={{background:'url(/sprites/dmc-arsenal.png) left top / 300% 300%'}} />}
+                        {st.id === 'dual_katana' && <img src="/previews/katana.svg" alt="" className="h-4 w-8" />}
+                        {st.id === 'hadoken' && <img src="/previews/hadoken.png" alt="" className="h-4 w-8 object-contain" />}
                         {locale === 'en' ? st.labelEn : st.labelZh}
                       </span>
                       <span className="mt-0.5 text-[9px] text-[#6E6E7A]">
@@ -1174,7 +1082,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0C0C12] px-2.5 py-1.5 text-[11px] text-[#9A9AA8]">
-                  <span>{tx('击打熔金光色', 'Hit Glow')}</span>
+                  <span>{tx(isRyu || isDmc || isChamploo ? '击打光色' : '击打熔金光色', 'Hit Glow')}</span>
                   <input
                     type="color"
                     value={scene3d.noteMaterial.hitEmissiveColor}
@@ -1206,41 +1114,37 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               </div>
             </section>
 
-            {/* Blender 3D Arena Scene (.glb) Manager */}
-            <section className="space-y-2.5 border-t border-white/[0.07] pt-4 pb-4">
-              <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#8A8A96]">
-                <Box className="h-3.5 w-3.5" style={{ color: activeTheme.palette.accentPrimary }} />
-                <span>{tx('BLENDER 3D ARENA · 场馆模型 (.GLB)', 'BLENDER 3D ARENA (.GLB)')}</span>
-              </div>
-
-              <div className="rounded-xl border border-white/[0.08] bg-[#0C0C12] px-3 py-2 text-[11px]">
-                <div className="text-[10px] font-mono-num text-[#6E6E7A]">CURRENT 3D SCENE</div>
-                <div className="mt-0.5 truncate font-medium text-[#F4F4F6]">{scene3d.arenaLabel}</div>
-              </div>
-
-              <input
-                ref={glbUploadRef}
-                type="file"
-                accept=".glb,.gltf"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleGlbUpload(f);
-                }}
-              />
-              <SpecularButton
-                variant="obsidian"
-                size="sm"
-                className="w-full"
-                disabled={uploadingGlb}
-                icon={<Upload className="h-3.5 w-3.5" />}
-                onClick={() => glbUploadRef.current?.click()}
-              >
-                {uploadingGlb
-                  ? tx('导入 3D 场馆中...', 'Uploading 3D Scene...')
-                  : tx('导入自定义 Blender / .GLB 动漫场景', 'Upload Custom Blender / .GLB Scene')}
-              </SpecularButton>
-            </section>
+            {/* User-created themes can edit their own model without replacing a bundled scene. */}
+            {!usesScenePass && !PRESET_THEMES.some(t => t.id === activeTheme.id) && (
+              <section className="space-y-2.5 border-t border-white/[0.07] py-4">
+                <div className="flex items-center gap-1.5 text-[11px] text-[#B8B8C4]">
+                  <Box className="h-3.5 w-3.5" style={{ color: activeTheme.palette.accentPrimary }} />
+                  {scene3d.arenaLabel}
+                </div>
+                <input
+                  ref={glbUploadRef}
+                  type="file"
+                  accept=".glb,.gltf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleGlbUpload(f);
+                  }}
+                />
+                <SpecularButton
+                  variant="obsidian"
+                  size="sm"
+                  className="w-full"
+                  disabled={uploadingGlb}
+                  icon={<Upload className="h-3.5 w-3.5" />}
+                  onClick={() => glbUploadRef.current?.click()}
+                >
+                  {uploadingGlb
+                    ? tx('导入 3D 场馆中...', 'Uploading 3D Scene...')
+                    : tx('导入自定义 Blender / .GLB 动漫场景', 'Upload Custom Blender / .GLB Scene')}
+                </SpecularButton>
+              </section>
+            )}
           </div>
         </aside>
       )}

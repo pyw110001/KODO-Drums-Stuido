@@ -10,7 +10,7 @@ import type { RhythmThemeConfig } from '@kodo/shared';
  * - Camera looks along `-Z`, `+X` is screen right, `+Y` is screen up, `-Z` is depth into the gym.
  * - `deltaBeat = hit.globalBeat - currentBeat`:
  *   - `deltaBeat > 0`: upcoming notes entering from lower-right foreground (larger perspective).
- *   - `deltaBeat = 0`: Trigger Zone around lower-mid-left (~24% from left, ~63% from top, z = -6.30).
+ *   - `deltaBeat = 0`: The contact point is on the horizontal midpoint for every staff slot.
  *   - `deltaBeat < 0`: released/past notes sweeping gracefully into upper-left background and fading out.
  * - Orthonormal ribbon frame at every point:
  *   - `tangent`  (T): unit vector along +deltaBeat (past upper-left -> upcoming lower-right).
@@ -27,6 +27,15 @@ export const RHYTHM_BASE_SLOT_STEP = 0.132;
 export const RHYTHM_TRIGGER_DEPTH = 6.3;
 export const RHYTHM_VISIBLE_BEHIND_BEATS = 4.2;
 export const RHYTHM_VISIBLE_AHEAD_BEATS = 8.8;
+
+// Use the same positive scale for the lane and its inverse (visible beat range).
+export function getBeatSpacing(theme: RhythmThemeConfig): number {
+  const scale = theme.beatSpacing ?? 1;
+  // Saved projects can still contain the original, stretched weapon presets.
+  // Accept those values on load without rewriting the user's other settings.
+  if ((theme.id === 'DMC' && scale === 2.25) || (theme.id === 'CHAMPLOO' && scale === 2.45)) return 1;
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
 
 const REF_FOV_DEG = 40;
 const REF_ASPECT = 16 / 9;
@@ -91,7 +100,7 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Lateral world offset from the middle staff line (slot 4) along `binormal`.
+ * Lateral offset from the middle staff line (slot 4), before projection correction.
  */
 export function getStaffSlotOffset(staffSlot: number, theme: RhythmThemeConfig): number {
   const spacing = THREE.MathUtils.clamp(theme.laneSpacing ?? 1.0, 0.5, 1.8);
@@ -99,13 +108,13 @@ export function getStaffSlotOffset(staffSlot: number, theme: RhythmThemeConfig):
 }
 
 /**
- * Smooth edge visibility fade along the flowing ribbon:
- * - Upper-left past exit fades smoothly across [-4.0, -1.6]
- * - Lower-right upcoming entry fades smoothly across [+6.4, +8.8]
+ * Fade the past side more softly than the incoming side. Both ends extend
+ * beyond the left and right edges even on the wide verification cameras.
  */
-export function computeRibbonAlphaFade(deltaBeat: number): number {
-  const leftFade = smoothstep(-4.05, -1.55, deltaBeat);
-  const rightFade = 1.0 - smoothstep(6.35, 8.75, deltaBeat);
+export function computeRibbonAlphaFade(deltaBeat: number, spacing = 1): number {
+  const distance = deltaBeat * spacing;
+  const leftFade = smoothstep(-8.75, -2.4, distance);
+  const rightFade = 1.0 - smoothstep(6.35, 8.75, distance);
   return clamp01(leftFade * rightFade);
 }
 
@@ -117,7 +126,8 @@ function evaluateSpinePosition(
   deltaBeat: number,
   curvature: number,
   timeSec: number,
-  target = new THREE.Vector3()
+  target = new THREE.Vector3(),
+  sunset = false
 ): THREE.Vector3 {
   const k = THREE.MathUtils.clamp(curvature, 0, 2.0);
   const u = deltaBeat;
@@ -125,18 +135,20 @@ function evaluateSpinePosition(
   // Smooth C∞ monotonic depth:
   // u=-3.5 -> d≈8.73 (far upper-left), u=0 -> d=6.30 (trigger zone), u=+7.5 -> d≈3.80 (near lower-right)
   const clampedExpArg = THREE.MathUtils.clamp(-0.14 * u, -4.0, 2.5);
-  const depth = 2.45 + 3.85 * Math.exp(clampedExpArg);
+  const depth = sunset ? 6.3 - .126 * u : 2.45 + 3.85 * Math.exp(clampedExpArg);
 
   const halfH = depth * REF_TAN_HALF_FOV;
   const halfW = halfH * REF_ASPECT;
 
-  // Screen-space NDC trajectory matching the golden-hour Shohoku reference sweep:
-  // Enters lower-right (+1.02, -0.85), sweeps through trigger zone (-0.52, -0.26), crests gently upper-left (-1.15, +0.03)
-  const ndcX = -0.52 + 0.205 * u + 0.012 * k * Math.sin(u * 0.34);
+  // Keep beat zero on the midline. Curvature bends the staff vertically
+  // without speeding up or slowing down its horizontal travel.
+  const ndcX = 0.205 * u + 0.012 * Math.sin(u * 0.34);
 
   const envelope = Math.exp(-Math.pow((u - 0.6) / 4.8, 2));
   const sWave = -0.085 * Math.sin(u * 0.56) * envelope;
-  const ndcY = -0.26 - 0.08 * u + k * sWave;
+  const ndcY = sunset
+    ? -.465 - .034 * u - .13 * k * Math.sin(.41 * u)
+    : -0.26 - 0.08 * u + k * sWave;
 
   // Ultra-subtle deterministic silk breeze (chord-preserving, dampened at trigger zone u=0)
   const breezeDamp = smoothstep(0.0, 1.5, Math.abs(u));
@@ -147,6 +159,22 @@ function evaluateSpinePosition(
   const z = -depth;
 
   return target.set(x, y, z);
+}
+
+/**
+ * Move across or above the staff while keeping the same projected x.
+ * A raw 3D offset changes x/z and makes simultaneous hits fan out across
+ * the screen. Keep the orthonormal frame for the orientation of the artwork.
+ */
+export function offsetOnBeat(
+  origin: THREE.Vector3,
+  direction: THREE.Vector3,
+  distance: number,
+  target = new THREE.Vector3(),
+  depthBias = 0
+): THREE.Vector3 {
+  const z = origin.z + direction.z * distance + depthBias;
+  return target.set(origin.x * (z / origin.z), origin.y + direction.y * distance, z);
 }
 
 /**
@@ -162,9 +190,11 @@ export function evaluateLanePoint(
 ): LanePointSample {
   const curvature = theme.laneCurvature ?? 1.0;
 
-  const center = evaluateSpinePosition(deltaBeat, curvature, timeSec, new THREE.Vector3());
-  const prev = evaluateSpinePosition(deltaBeat - TANGENT_EPS, curvature, timeSec, new THREE.Vector3());
-  const next = evaluateSpinePosition(deltaBeat + TANGENT_EPS, curvature, timeSec, new THREE.Vector3());
+  const spacing = getBeatSpacing(theme);
+  const sunset = theme.id === 'CHAMPLOO' || theme.id === 'DMC';
+  const center = evaluateSpinePosition(deltaBeat * spacing, curvature, timeSec, new THREE.Vector3(), sunset);
+  const prev = evaluateSpinePosition((deltaBeat - TANGENT_EPS) * spacing, curvature, timeSec, new THREE.Vector3(), sunset);
+  const next = evaluateSpinePosition((deltaBeat + TANGENT_EPS) * spacing, curvature, timeSec, new THREE.Vector3(), sunset);
 
   const tangent = next.sub(prev).normalize();
 
@@ -174,11 +204,11 @@ export function evaluateLanePoint(
   const normal = new THREE.Vector3().crossVectors(tangent, binormal).normalize();
 
   const slotOffset = getStaffSlotOffset(staffSlot, theme);
-  const position = center.addScaledVector(binormal, slotOffset);
+  const position = offsetOnBeat(center, binormal, slotOffset, center);
 
   const depth = Math.max(1.5, -position.z);
   const perspectiveScale = RHYTHM_TRIGGER_DEPTH / depth;
-  const alphaFade = computeRibbonAlphaFade(deltaBeat);
+  const alphaFade = computeRibbonAlphaFade(deltaBeat, spacing) * (theme.scoreOpacity ?? 1);
 
   return {
     position,
