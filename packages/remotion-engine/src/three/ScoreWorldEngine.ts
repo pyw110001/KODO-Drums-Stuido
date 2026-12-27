@@ -4,16 +4,22 @@ import { EclipsePass } from './EclipsePass.js';
 import { OfficePass } from './OfficePass.js';
 import { DevilArms } from '../rhythm/DevilArms.js';
 import { ChamplooPass } from './ChamplooPass.js';
+import { KonohaPass } from './KonohaPass.js';
+import { Zoe2Pass } from './Zoe2Pass.js';
+import { LionPass, battleBeat } from './LionPass.js';
+import { konohaScoreOpacity } from '../utils/konohaScoreOpacity.js';
+import { exerciseWindow } from '../utils/exerciseWindow.js';
 import { RyuPass } from './RyuPass.js';
 import { chibiAtlasForStyle } from '../rhythm/ChibiHihatLayer.js';
 import {
-  computeTimedHits,
+  LION_BPM,
   summerShot,
   getBeatsPerMeasure,
   getEnergyAtBeat,
   getResolvedAnimeStyle,
   getResolvedRhythmTheme,
   getResolvedScene3D,
+  getScoreDurationSec,
   resolveScene3DId,
   timeSecToGlobalBeat,
   type AnimeStyleConfig,
@@ -41,14 +47,21 @@ const DEFAULT_HIHAT_STYLE: Record<Scene3DId, HiHatVisualStyle> = {
   berserk_eclipse: 'chibi_eclipse',
   dmc_office: 'chibi_dmc',
   champloo_sunset: 'chibi_champloo',
+  konoha_village: 'chibi_konoha',
+  zoe2_cockpit: 'chibi_zoe2',
+  lion_charge: 'chibi_lion',
   ryu_shrine: 'chibi_ryu',
 };
 
 // These scenes bring their own camera, lighting and color grading.
-const ENVIRONMENT_PASSES: Partial<Record<Scene3DId, typeof OfficePass | typeof ChamplooPass | typeof EclipsePass | typeof RyuPass>> = {
+type EnvironmentPassClass = typeof OfficePass | typeof ChamplooPass | typeof KonohaPass | typeof LionPass | typeof EclipsePass | typeof RyuPass | typeof Zoe2Pass;
+const ENVIRONMENT_PASSES: Partial<Record<Scene3DId, EnvironmentPassClass>> = {
   berserk_eclipse: EclipsePass,
   dmc_office: OfficePass,
   champloo_sunset: ChamplooPass,
+  konoha_village: KonohaPass,
+  zoe2_cockpit: Zoe2Pass,
+  lion_charge: LionPass,
   ryu_shrine: RyuPass,
 };
 
@@ -184,7 +197,7 @@ export class ScoreWorldEngine {
   private coastalEnvRT: THREE.WebGLRenderTarget | null = null;
   private activeSceneId: Scene3DId = 'shohoku_gym';
   private readonly devilArms = new DevilArms();
-  private environmentPass: OfficePass | ChamplooPass | EclipsePass | RyuPass | null = null;
+  private environmentPass: InstanceType<EnvironmentPassClass> | null = null;
   private assetGeneration = 0;
   private loadedArenaUrl: string | null = null;
   private loadedArenaScene: THREE.Object3D | null = null;
@@ -200,6 +213,7 @@ export class ScoreWorldEngine {
 
   // Cached deterministic score timing table
   private cachedScore?: DrumScoreJSON;
+  private marginBars = 0;
   public assetWarning='';
   private timedHits: TimedDrumHit[] = [];
   private disposed = false;
@@ -745,6 +759,70 @@ export class ScoreWorldEngine {
     if (this.environmentPass instanceof ChamplooPass) this.environmentPass.trim.set(x, y, zoom);
   }
 
+  setKonohaView(x: number, y: number, zoom: number): void {
+    if (this.environmentPass instanceof KonohaPass) this.environmentPass.trim.set(x, y, zoom);
+  }
+
+  setZoe2View(x: number, y: number, zoom: number): void {
+    if (this.environmentPass instanceof Zoe2Pass) this.environmentPass.trim.set(x, y, zoom);
+  }
+
+  renderZoe2Landscape(
+    time: number, config: Scene3DConfig, width: number, height: number, score: DrumScoreJSON
+  ): void {
+    const pass = this.environmentPass;
+    if (!(pass instanceof Zoe2Pass)) return;
+    this.ensureScoreTimedHits(score);
+    pass.setScore(score, this.timedHits, config.zoe2Motion, time, timeSecToGlobalBeat(time, score));
+    pass.shade = 0;
+    this.drawLandscape(pass, time, config, width, height);
+  }
+
+  setLionView(x: number, y: number, zoom: number): void {
+    if (this.environmentPass instanceof LionPass) this.environmentPass.trim.set(x, y, zoom);
+  }
+
+  renderLionLandscape(
+    time: number, config: Scene3DConfig, width: number, height: number, score?: DrumScoreJSON
+  ): void {
+    const pass = this.environmentPass;
+    if (!(pass instanceof LionPass)) return;
+    pass.beat = score ? battleBeat(timeSecToGlobalBeat(time, score), score) : time * LION_BPM / 60;
+    pass.withStaff = false;
+    this.drawLandscape(pass, time, config, width, height);
+  }
+
+  /** Standalone landscape view uses the full window, including the reference 4:3
+   * and portrait. The scored edit and its render targets stay at project size. */
+  renderKonohaLandscape(time: number, config: Scene3DConfig, width: number, height: number): void {
+    const pass = this.environmentPass;
+    if (!(pass instanceof KonohaPass)) return;
+    pass.shade = 0;
+    this.drawLandscape(pass, time, config, width, height);
+  }
+
+  private drawLandscape(
+    pass: KonohaPass | LionPass | Zoe2Pass, time: number, config: Scene3DConfig, width: number, height: number
+  ): void {
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.renderer.setSize(width, height, false);
+    }
+    pass.update(time, config.verificationCamera, config.camera3d.orbitSpeed, config.camera3d.gymExposure);
+    const toScreen = pass.renderToScreen;
+    const target = this.renderer.getRenderTarget();
+    try {
+      pass.renderToScreen = true;
+      pass.render(this.renderer, undefined, undefined);
+    } finally {
+      pass.renderToScreen = toScreen;
+      this.renderer.setRenderTarget(target);
+    }
+  }
+
+  restoreStageSize(): void {
+    this.renderer.setSize(this.width, this.height, false);
+  }
+
   async ensureAssetsLoaded(
     arenaUrl: string | undefined,
     noteModelUrl: string | undefined,
@@ -758,7 +836,10 @@ export class ScoreWorldEngine {
     const nextSceneId = sceneIdHint ?? resolveScene3DId({ arenaModelUrl: arenaUrl } as Scene3DConfig);
     const EnvironmentPass = ENVIRONMENT_PASSES[nextSceneId];
     const atlas = chibiAtlasForStyle(hihatStyle ?? DEFAULT_HIHAT_STYLE[nextSceneId]);
-    const tasks: Promise<void>[] = atlas ? [this.tacticalMarkerLayer.preloadChibiAtlas(atlas, atlas === 'champloo' || atlas === 'dmc' ? resolveUrl('/sprites/'+atlas+'.png') : undefined)] : [];
+    const hasSpriteFile = atlas === 'champloo' || atlas === 'dmc' || atlas === 'konoha' || atlas === 'lion' || atlas === 'zoe2';
+    const tasks: Promise<void>[] = atlas ? [this.tacticalMarkerLayer.preloadChibiAtlas(
+      atlas, hasSpriteFile ? resolveUrl('/sprites/' + atlas + '.png') : undefined
+    )] : [];
     if(nextSceneId==='dmc_office') tasks.push(this.devilArms.preload(resolveUrl('/sprites/dmc-arsenal.png')));
     let arenaChanged = false;
     let lightmapChanged = false;
@@ -1013,7 +1094,9 @@ export class ScoreWorldEngine {
   private ensureScoreTimedHits(score: DrumScoreJSON): void {
     // Immutable React score changes invalidate middle hits and every warp marker.
     if (score !== this.cachedScore) {
-      this.timedHits = computeTimedHits(score);
+      const window = exerciseWindow(score);
+      this.timedHits = window.hits;
+      this.marginBars = window.marginBars;
       this.cachedScore = score;
     }
   }
@@ -1034,7 +1117,7 @@ export class ScoreWorldEngine {
     const isKamakura = sceneId === 'kamakura_crossing';
     const rhythmTheme = getResolvedRhythmTheme(theme);
     rhythmTheme.ballStyle = scene3d.noteStyle;
-    if (scene3d.edition === 'summer' || scene3d.edition === 'eclipse' || scene3d.edition === 'ryu' || scene3d.edition === 'champloo' || scene3d.edition === 'dmc') {
+    if (scene3d.edition) {
       rhythmTheme.arcGain = scene3d.camera3d.arcGlowIntensity ?? 1;
       rhythmTheme.hitColor=scene3d.noteMaterial.hitEmissiveColor;
       rhythmTheme.cymbalGlow=scene3d.noteMaterial.cymbalHitColor;
@@ -1068,6 +1151,26 @@ export class ScoreWorldEngine {
           rhythmTheme.bloomIntensity *= rhythmTheme.scoreOpacity;
         }
       }
+      if (this.environmentPass instanceof LionPass) {
+        // Seek and render jobs use the same beat, including any per-song warp points.
+        this.environmentPass.beat = battleBeat(currentBeat, score);
+        this.environmentPass.withStaff = !isEnvPreview;
+      }
+      if (this.environmentPass instanceof KonohaPass || this.environmentPass instanceof Zoe2Pass) {
+        this.ensureScoreTimedHits(score);
+        let opacity = konohaScoreOpacity(this.timedHits, currentTimeSec);
+        if (this.environmentPass instanceof Zoe2Pass) {
+          this.environmentPass.setScore(score, this.timedHits, scene3d.zoe2Motion, currentTimeSec, currentBeat);
+          // During the long vocal introduction, keep both silhouettes unobstructed.
+          const first = this.timedHits[0]?.timeSec ?? Infinity;
+          opacity *= 1 - THREE.MathUtils.smoothstep(first - currentTimeSec, 1.2, 3.15);
+        }
+        this.environmentPass.shade = isEnvPreview ? 0 : opacity;
+        rhythmTheme.scoreOpacity = opacity;
+        rhythmTheme.laneOpacity *= opacity;
+        rhythmTheme.ribbonOpacity *= opacity;
+        rhythmTheme.bloomIntensity *= opacity;
+      }
       if(this.environmentPass instanceof OfficePass) {
         const s=THREE.MathUtils.smoothstep;
         const opacity=hr?(1-s(currentTimeSec,90.2,91.8)*(1-s(currentTimeSec,126.1,127.9)))*(1-s(currentTimeSec,193,195.6)):1;
@@ -1086,9 +1189,10 @@ export class ScoreWorldEngine {
       this.camera.position.set(0, 0, 0);
       this.camera.quaternion.identity();
       // Match the gym's 40° score projection independently of the background lens.
-      this.camera.fov = sceneId === 'dmc_office' || sceneId === 'champloo_sunset' ? 40 : 41;
+      const lowStaff = sceneId === 'champloo_sunset' || sceneId === 'konoha_village' || sceneId === 'lion_charge' || sceneId === 'zoe2_cockpit';
+      this.camera.fov = sceneId === 'dmc_office' || lowStaff ? 40 : 41;
       // Leave room for the bass lane and the progress strip at the bottom.
-      this.camera.setViewOffset(this.width, this.height, 0, sceneId==='dmc_office' ? -.009*this.height : sceneId === 'champloo_sunset' ? 0 : this.height * 0.085, this.width, this.height);
+      this.camera.setViewOffset(this.width, this.height, 0, sceneId==='dmc_office' ? -.009*this.height : lowStaff ? 0 : this.height * 0.085, this.width, this.height);
     } else {
       if (this.camera.view?.enabled) this.camera.clearViewOffset();
       // 0. Color Management & Tone Mapping (AgX or ACESFilmic)
@@ -1192,6 +1296,7 @@ export class ScoreWorldEngine {
       this.hitEffectsLayer.resetLights();
     } else {
       this.ensureScoreTimedHits(score);
+      if (this.marginBars) rhythmTheme.loopDurationSec = getScoreDurationSec(score);
 
       // Keep identity rig anchored strictly to camera for RhythmPathMapping camera-local space
       this.scoreRig.position.set(0, 0, 0);
@@ -1211,9 +1316,9 @@ export class ScoreWorldEngine {
 
       // Layer 3: Update 4-layer ethereal champagne-gold silk ribbons & curved measure ticks
       this.flowingStaff.update(
-        currentBeat,
+        currentBeat + this.marginBars * beatsPerMeasure,
         beatsPerMeasure,
-        score.meta.totalMeasures,
+        score.meta.totalMeasures + 2 * this.marginBars,
         currentTimeSec,
         triggerPulse,
         rhythmTheme

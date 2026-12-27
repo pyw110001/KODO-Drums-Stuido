@@ -1,6 +1,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { getThemeById, SUMMER_GYM, type DrumScoreJSON, type ProjectRecord } from '@kodo/shared';
+import {
+  getThemeById, LANGRESSIA_AUDIO_FILE, LANGRESSIA_PROJECT_ID, SUMMER_GYM,
+  type DrumScoreJSON, type ProjectRecord,
+} from '@kodo/shared';
 import { store } from '../db/store.js';
 import { createStarterTemplateScore } from '../services/scoreParser.js';
 
@@ -67,6 +70,12 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
     '/api/projects/:id',
     async (request, reply) => {
       const patch = request.body ?? {};
+      // A tab left open during the preset change still contains the previous score.
+      if (request.params.id === LANGRESSIA_PROJECT_ID &&
+          patch.score?.audio?.originalAudioUrl === '/api/assets/LANGRESSIA1.mp3' &&
+          store.getProject(request.params.id)?.score.audio.originalAudioUrl === '/api/assets/' + LANGRESSIA_AUDIO_FILE) {
+        return reply.code(409).send({ error: '原曲工程已更新，请刷新页面后再保存。' });
+      }
       const updated = store.updateProject(request.params.id, patch);
       if (!updated) {
         return reply.code(404).send({ error: 'Project not found' });

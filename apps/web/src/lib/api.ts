@@ -3,6 +3,10 @@ import {
   createKiramekuTokiFullScore,
   DMC, isDevilsThemePrompt, createDevilsProject,
   CHAMPLOO, isChamplooThemePrompt, createChamplooProject,
+  KONOHA, isKonohaThemePrompt, createKonohaProject,
+  ZOE2, isZoe2ThemePrompt, createZoe2Project,
+  LION, isLionThemePrompt,
+  createLangressiaProject,
   createRyuProject,
   createSlamDunkDemoScore,
   getThemeById,
@@ -86,6 +90,9 @@ export function createBuiltinDemoProjects(): ProjectRecord[] {
     createRyuProject(new Date().toISOString()),
     createDevilsProject(new Date().toISOString()),
     createChamplooProject(new Date().toISOString()),
+    createKonohaProject(new Date().toISOString()),
+    createZoe2Project(new Date().toISOString()),
+    createLangressiaProject(new Date().toISOString()),
   ];
 }
 
@@ -114,10 +121,11 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 function buildOfflineTheme(animeOrGame: string, moodPrompt: string): ThemePackageJSON {
   const key = `${animeOrGame} ${moodPrompt}`.toLowerCase();
-  if (isDevilsThemePrompt(key) || isChamplooThemePrompt(key)) {
-    const dmc=isDevilsThemePrompt(key);
-    const base = structuredClone(getThemeById(dmc ? DMC : CHAMPLOO));
-    base.id = (dmc ? 'custom-dmc-' : 'custom-champloo-') + Date.now().toString(36);
+  const preset = isDevilsThemePrompt(key) ? DMC : isChamplooThemePrompt(key) ? CHAMPLOO
+    : isKonohaThemePrompt(key) ? KONOHA : isZoe2ThemePrompt(key) ? ZOE2 : isLionThemePrompt(key) ? LION : undefined;
+  if (preset) {
+    const base = structuredClone(getThemeById(preset));
+    base.id = 'custom-' + base.scene3d!.edition + '-' + Date.now().toString(36);
     if (moodPrompt.trim()) base.name += ' · ' + moodPrompt.trim().slice(0,14);
     return base;
   }
@@ -154,7 +162,7 @@ function buildOfflineTheme(animeOrGame: string, moodPrompt: string): ThemePackag
     scenePreset = 'nightcity_grid';
     trailStyle = 'electric_arc';
     ambientStyle = 'cyber_rain';
-  } else if (key.includes('鬼灭') || key.includes('demon') || key.includes('火影') || key.includes('naruto') || key.includes('绯')) {
+  } else if (key.includes('鬼灭') || key.includes('demon') || key.includes('绯')) {
     accentPrimary = '#EF4444';
     accentSecondary = '#38BDF8';
     scenePreset = 'hinokami_eclipse';
@@ -407,7 +415,7 @@ export const kodoApi = {
       const project = await this.createProject({
         name: title,
         animeOrGame,
-        themeId: PRESET_THEMES[0].id,
+        themeId: String(formData.get('themeId') || PRESET_THEMES[0].id),
         score: demo,
         sourceType: 'pdf',
       });
@@ -448,7 +456,7 @@ export const kodoApi = {
       const project = await this.createProject({
         name: title,
         animeOrGame,
-        themeId: PRESET_THEMES[0].id,
+        themeId: String(formData.get('themeId') || PRESET_THEMES[0].id),
         score: demo,
         sourceType: 'audio',
       });
@@ -460,11 +468,11 @@ export const kodoApi = {
     }
   },
 
-  async uploadAsset(file: File): Promise<{ url: string; filename: string }> {
+  async uploadAsset(file: File): Promise<{ url: string; filename: string; path?: string }> {
     const fd = new FormData();
     fd.append('file', file);
     try {
-      const data = await requestJson<{ url: string; filename: string }>('/api/upload/asset', {
+      const data = await requestJson<{ url: string; filename: string; path?: string }>('/api/upload/asset', {
         method: 'POST',
         body: fd,
       });

@@ -123,6 +123,8 @@ export interface DrumScoreJSON {
     originalAudioPath?: string;
     /** Optional complete recording length, including any live intro and applause. */
     durationSec?: number;
+    /** Loop on the final barline and follow the click mix until a recording is attached. */
+    metronomeExercise?: boolean;
     startOffsetSec: number;
     warpMarkers: WarpMarker[];
     mix: {
@@ -162,8 +164,8 @@ export interface PieceMotifSpec {
   rotationSpeed: number; // deg per second while flying
 }
 
-export type Note3DStyle = 'devil_arms' | 'dual_katana' | 'hadoken' | 'behelit' | 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
-export type Scene3DId = 'dmc_office' | 'champloo_sunset' | 'shohoku_gym' | 'kamakura_crossing' | 'berserk_eclipse' | 'ryu_shrine';
+export type Note3DStyle = 'devil_arms' | 'dual_katana' | 'shuriken' | 'vector' | 'heraldry' | 'hadoken' | 'behelit' | 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
+export type Scene3DId = 'dmc_office' | 'champloo_sunset' | 'konoha_village' | 'zoe2_cockpit' | 'lion_charge' | 'shohoku_gym' | 'kamakura_crossing' | 'berserk_eclipse' | 'ryu_shrine';
 export type Camera3DPreset = 'diagonal_read' | 'macro_graze' | 'high_overview';
 export type VerificationCameraId =
   | 'game_orbit'
@@ -179,7 +181,7 @@ export interface VerificationCameraOption {
 }
 export type ToneMappingMode = 'agx' | 'aces';
 export type RhythmVisualPreset = 'CLEAN' | 'CINEMATIC' | 'ENERGETIC';
-export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_shohoku' | 'chibi_kamakura' | 'chibi_eclipse' | 'chibi_ryu' | 'tactical';
+export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_konoha' | 'chibi_zoe2' | 'chibi_lion' | 'chibi_shohoku' | 'chibi_kamakura' | 'chibi_eclipse' | 'chibi_ryu' | 'tactical';
 
 /**
  * Centralized visual theme configuration for the 3D Rhythm Flow engine.
@@ -187,6 +189,8 @@ export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_shohoku' 
  * and tactical cymbal markers without altering musical timing or note counts.
  */
 export interface RhythmThemeConfig {
+  /** Actual exercise length for periodic staff shading. Absent on recorded songs. */
+  loopDurationSec?: number;
   /** Shorten cymbal accents in fast passages without scaling individual heads. */
   adaptiveSpacing?: boolean;
   /** Scale the distance between beats along the ribbon without changing the clock. */
@@ -243,8 +247,10 @@ export interface RhythmThemeConfig {
   showTacticalMarkers: boolean;
 }
 
+export type Zoe2Motion = 'subtle' | 'ambient' | 'music';
+
 export interface Scene3DConfig {
-  edition?: 'dmc' | 'champloo' | 'summer' | 'eclipse' | 'ryu';
+  edition?: 'dmc' | 'champloo' | 'konoha' | 'zoe2' | 'lion' | 'summer' | 'eclipse' | 'ryu';
   cameraMode?: 'music' | 'orbit' | 'manual';
   /** Whether to render with the Three.js 3D Cinema Engine (default true) */
   enabled: boolean;
@@ -252,6 +258,8 @@ export interface Scene3DConfig {
   sceneId?: Scene3DId;
   /** Pure Environment Preview Mode: hides Rhythm Track, Gameplay Objects, VFX & AnimeHud for art QA */
   environmentPreviewMode?: boolean;
+  /** Atmosphere in the ZOE2 illustration. Independent of camera drift and score visibility. */
+  zoe2Motion?: Zoe2Motion;
   /** Active camera mode ('game_orbit' = 360° game orbit; or 4 fixed QA benchmark cameras) */
   verificationCamera?: VerificationCameraId;
   /** Baked UV2 lightmap URL (default '/models/shohoku_summer_lightmap.png') */

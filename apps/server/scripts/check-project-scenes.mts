@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  BERSERK_ECLIPSE, CHAMPLOO, DMC, KIRAMEKU_TOKI_PROJECT_ID, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM,
-  createChamplooProject, createDevilsProject, createForcesProject, createRyuProject,
+  BERSERK_ECLIPSE, CHAMPLOO, DMC, KONOHA, KIRAMEKU_TOKI_PROJECT_ID, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM,
+  createChamplooProject, createKonohaProject, createDevilsProject, createForcesProject, createRyuProject,
   createSlamDunkFullScore, getThemeById, projectSceneId,
+  LION, createLionProject,
+  createLangressiaProject,
+  ZOE2, createZoe2Project,
 } from '@kodo/shared';
 import type { DatabaseSchema } from '../src/db/store.js';
 
@@ -22,6 +25,10 @@ try {
   const originals = [
     [devils, DMC],
     [createChamplooProject(now), CHAMPLOO],
+    [createKonohaProject(now), KONOHA],
+    [createZoe2Project(now), ZOE2],
+    [createLionProject(now), LION],
+    [createLangressiaProject(now), LION],
     [createRyuProject(now), RYU_SHRINE],
     [createForcesProject(now), BERSERK_ECLIPSE],
     [store.getProject(KIRAMEKU_TOKI_PROJECT_ID)!, SUMMER_COAST],
@@ -65,7 +72,7 @@ try {
     () => renderQueue.enqueue({ projectId: devils.id, themeId: CHAMPLOO, mode: 'full_1080p60' }),
     error => error === stop
   );
-  console.log('OK: 7 original song pairings, imported scene, stale saves and render overrides');
+  console.log('OK:', originals.length, 'original song pairings, imported scene, stale saves and render overrides');
 } finally {
   const dir = path.resolve(tmp);
   if (path.dirname(dir) === path.resolve(os.tmpdir()) && path.basename(dir).startsWith('kodo-project-scenes-')) {

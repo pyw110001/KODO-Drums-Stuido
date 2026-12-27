@@ -9,6 +9,9 @@ import {
   FORCES_AUDIO_FILE,
   DMC_AUDIO_FILE, DMC_PROJECT_ID,
   CHAMPLOO_AUDIO_FILE, CHAMPLOO_PROJECT_ID,
+  KONOHA_AUDIO_FILE, KONOHA_PROJECT_ID,
+  ZOE2_AUDIO_FILE, ZOE2_PROJECT_ID,
+  LANGRESSIA_AUDIO_FILE, LANGRESSIA_PROJECT_ID,
   RYU_PROJECT_ID,
   RYU_AUDIO_FILE,
   getScenePreviewRange,
@@ -112,6 +115,9 @@ class RenderQueueService {
       ? FORCES_AUDIO_FILE
       : project.id === DMC_PROJECT_ID ? DMC_AUDIO_FILE
       : project.id === CHAMPLOO_PROJECT_ID ? CHAMPLOO_AUDIO_FILE
+      : project.id === KONOHA_PROJECT_ID ? KONOHA_AUDIO_FILE
+      : project.id === ZOE2_PROJECT_ID ? ZOE2_AUDIO_FILE
+      : project.id === LANGRESSIA_PROJECT_ID ? LANGRESSIA_AUDIO_FILE
       : project.id === RYU_PROJECT_ID ? RYU_AUDIO_FILE : undefined;
     if (localAudio && audio.originalAudioUrl === '/api/assets/' + localAudio) {
       const localFile = path.join(ASSETS_DIR, localAudio);
@@ -436,9 +442,9 @@ class RenderQueueService {
       const origAudioPath = project.score.audio.originalAudioPath;
       const hasOrigFile = Boolean(origAudioPath && fs.existsSync(origAudioPath));
       const origGain = hasOrigFile ? project.score.audio.mix.originalGain : 0;
-      // If user has no original audio uploaded, guarantee audible synth drums even if synthDrumGain was 0
+      // A metronome exercise intentionally allows click-only or silent practice.
       const synthGain =
-        !hasOrigFile && (project.score.audio.mix.synthDrumGain ?? 0) <= 0.01
+        !hasOrigFile && !project.score.audio.metronomeExercise && (project.score.audio.mix.synthDrumGain ?? 0) <= 0.01
           ? 0.95
           : (project.score.audio.mix.synthDrumGain ?? 0.95);
       const clickGain = project.score.audio.mix.clickGain ?? 0;

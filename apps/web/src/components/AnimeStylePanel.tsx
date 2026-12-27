@@ -3,6 +3,8 @@ import {
   ANIME_STYLE_RANGES,
   DEFAULT_ANIME_STYLE,
   getVerificationCameraOptions,
+  ZOE2_MOTION_OPTIONS,
+  type Zoe2Motion,
 
   type AnimeStyleConfig,
   type AnimeStyleNumericKey,
@@ -38,6 +40,8 @@ export interface AnimeStylePanelProps {
   onResetAnimeStyle: () => void;
   onToggleEnvironmentPreview: (next: boolean) => void;
   onSelectVerificationCamera: (camera: VerificationCameraId) => void;
+  zoe2Motion?: Zoe2Motion;
+  onSelectZoe2Motion?: (mode: Zoe2Motion) => void;
   onChangeHihatStyle: (style: HiHatVisualStyle) => void;
 }
 
@@ -76,6 +80,18 @@ const HIHAT_STYLE_OPTIONS: {
   {
     id: 'chibi_champloo', labelZh: '混沌武士六人 Q 版', labelEn: 'Champloo 6',
     subZh: '无幻 / 仁 / 风等 · 三组表情', subEn: 'Mugen · Jin · Fuu & friends',
+  },
+  {
+    id: 'chibi_konoha', labelZh: '火影六人 Q 版', labelEn: 'Naruto 6',
+    subZh: '鸣人 / 佐助 / 小樱 / 卡卡西 / 我爱罗 / 鼬', subEn: 'Naruto · Sasuke · Sakura · Kakashi · Gaara · Itachi',
+  },
+  {
+    id: 'chibi_lion', labelZh: '狮骑六人 Q 版', labelEn: 'Lion 6',
+    subZh: '六位角色 · 三组表情', subEn: 'Six faces · Three expressions',
+  },
+  {
+    id: 'chibi_zoe2', labelZh: '机甲六组 Q 版', labelEn: 'ZOE2 · Mecha',
+    subZh: '六台机甲 · 三组表情', subEn: 'Six mecha · Three expressions',
   },
   {
     id: 'chibi_ryu',
@@ -215,6 +231,8 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
   onResetAnimeStyle,
   onToggleEnvironmentPreview,
   onSelectVerificationCamera,
+  zoe2Motion = 'music',
+  onSelectZoe2Motion,
   onChangeHihatStyle,
 }) => {
   const { locale, tx } = useI18n();
@@ -230,7 +248,10 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
   const isRyu = sceneId === 'ryu_shrine';
   const isDmc = sceneId === 'dmc_office';
   const isChamploo = sceneId === 'champloo_sunset';
-  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo;
+  const isZoe2 = sceneId === 'zoe2_cockpit';
+  const isKonoha = sceneId === 'konoha_village';
+  const isLion = sceneId === 'lion_charge';
+  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion;
   const cameraAngleOptions = useMemo(() => getVerificationCameraOptions(sceneId), [sceneId]);
   const activeCameraOption = useMemo(
     () => cameraAngleOptions.find((c) => c.id === verificationCamera),
@@ -267,7 +288,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.16em] text-[#9A9AA8]">
           <Brush className="h-3.5 w-3.5 text-[#E9BA73]" />
-          <span>{isDmc ? tx('鬼泣 3 · 事务所','DMC 3 · OFFICE') : isChamploo ? tx('混沌武士 · 夕照', 'CHAMPLOO · SUNSET') : isRyu ? tx('RYU · 樱下神社', 'RYU · SAKURA SHRINE')
+          <span>{isZoe2 ? tx('ZOE2 · 橙光对峙', 'ZOE2 · AMBER STANDOFF') : isLion ? tx('狮骑 · 林间冲锋', 'LION · FOREST CHARGE') : isKonoha ? tx('火影忍者 · 木叶村', 'NARUTO · KONOHA') : isDmc ? tx('鬼泣 3 · 事务所','DMC 3 · OFFICE') : isChamploo ? tx('混沌武士 · 夕照', 'CHAMPLOO · SUNSET') : isRyu ? tx('RYU · 樱下神社', 'RYU · SAKURA SHRINE')
             : isEclipse ? tx('ECLIPSE · 蚀之刻', 'BERSERK · ECLIPSE')
             : tx('ANIME NPR · 90s 动漫风格', 'ANIME NPR · 90s STYLE')}</span>
         </div>
@@ -311,12 +332,12 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
             />
             <div className="min-w-0">
               <div className="text-[11px] font-medium leading-tight">
-                {usesScenePass ? tx('纯环境预览', 'Environment Preview') : isKamakura
+                {isLion ? tx('战斗栏预览', 'Battle HUD') : usesScenePass ? tx('纯环境预览', 'Environment Preview') : isKamakura
                   ? tx('纯海滨道口预览 (Environment Preview)', 'Environment Preview Mode')
                   : tx('纯球馆环境预览 (Environment Preview)', 'Environment Preview Mode')}
               </div>
               <div className="mt-0.5 text-[9px] text-[#747482] truncate">
-                {isDmc ? tx('隐藏鼓谱，只看事务所和两兄弟','Just the brothers and the office') : isChamploo ? tx('隐藏鼓谱，只看夕阳、双人剪影和草浪','View sunset and silhouettes only') : isRyu ? tx('隐藏鼓谱与界面，只看神社、石灯和落樱', 'Show the shrine, lantern and falling blossoms')
+                {isZoe2 ? tx('隐藏鼓谱，观看橙光中的双人对峙', 'View the standoff without the score') : isLion ? tx('隐藏鼓谱，显示双方头像和攻防数值', 'Replace the score with portraits and battle stats') : isKonoha ? tx('隐藏鼓谱，只看火影岩和木叶村', 'View Hokage Rock and the village only') : isDmc ? tx('隐藏鼓谱，只看事务所和两兄弟','Just the brothers and the office') : isChamploo ? tx('隐藏鼓谱，只看夕阳、双人剪影和草浪','View sunset and silhouettes only') : isRyu ? tx('隐藏鼓谱与界面，只看神社、石灯和落樱', 'Show the shrine, lantern and falling blossoms')
                   : isEclipse ? tx('隐藏鼓谱与界面，只看黑日、日冕和飞灰', 'Show the eclipse, corona and drifting ash alone') : isKamakura
                   ? tx('隐藏音符、光轨与 HUD，专注检视镰仓道口与江之电', 'Hide notes, ribbons & HUD to inspect Kamakura Crossing & Enoden')
                   : tx('隐藏音符、光轨与 HUD，专注检视动漫球馆', 'Hide notes, ribbons & HUD to inspect the 3D gym')}
@@ -398,6 +419,28 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
         </div>
       </div>
 
+      {isZoe2 && onSelectZoe2Motion && (
+        <fieldset className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5">
+          <legend className="sr-only">{tx('背景动态', 'Background motion')}</legend>
+          <div aria-hidden className="flex items-center gap-1.5 text-[11px] text-[#ccccd6]">
+            <Sun className="h-3.5 w-3.5 text-[#F5B365]" />
+            {tx('背景动态', 'Background motion')}
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {ZOE2_MOTION_OPTIONS.map(({id,labelZh,labelEn}) => (
+              <button key={id} type="button" aria-pressed={zoe2Motion===id}
+                className="cursor-pointer rounded-lg border border-white/[0.08] bg-[#08080C] px-1 py-2 text-[11px] font-medium text-[#b7b7c4] hover:border-white/25 hover:text-white aria-pressed:border-[#F5AC56]/55 aria-pressed:bg-[#F5AC56]/15 aria-pressed:text-[#FFCA87]"
+                onClick={() => onSelectZoe2Motion(id)}>{tx(labelZh, labelEn)}</button>
+            ))}
+          </div>
+          <div className="text-[10px] leading-relaxed text-[#a0a0af]">
+            {zoe2Motion==='music' ? tx('机甲随鼓点亮起，副歌时光束和火星增强。', 'Drums light the armor. Rays and sparks swell in the chorus.')
+              : zoe2Motion==='ambient' ? tx('光束、云雾和余烬缓慢流动，独立于节拍。', 'Light, haze and embers drift independently of the beat.')
+              : tx('保留轻微呼吸、缆线摆动和机甲光纹。', 'Gentle breathing, cable sway and glowing armor seams.')}
+          </div>
+        </fieldset>
+      )}
+
       {/* 3. Hi-Hat Icon Mode Toggle */}
       <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10] p-2.5 space-y-1.5">
         <div className="flex items-center justify-between text-[10px] font-mono-num uppercase tracking-[0.12em] text-[#7A7A88]">
@@ -407,7 +450,7 @@ export const AnimeStylePanel: React.FC<AnimeStylePanelProps> = ({
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 [&>button:last-child]:col-span-2">
+        <div className="grid grid-cols-2 gap-1.5">
           {HIHAT_STYLE_OPTIONS.map((opt) => {
             const active = hihatStyle === opt.id;
             return (

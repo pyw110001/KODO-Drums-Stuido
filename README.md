@@ -54,6 +54,23 @@
 - **Web Studio（`apps/web`）**：支持顶栏 **`中 / EN` 一键即时切换**，涵盖工程大厅、导入/提鼓向导、16 分音符鼓谱与 `WarpMarker` 对轨编辑器、多场景 16:9 光轨舞台、**14 参数 Anime Style 面板**、AI 主题导演及 SSE 后台渲染队列。
 - **Python 音频提鼓节点（`workers/audio-py`，可选）**：基于 Demucs v4 + Librosa 的 5 鼓多轨转录与 PDF/PNG 鼓谱去水印预处理。
 
+### 梦幻模拟战 2 重制版 · Knights Errant
+
+在工程大厅选择 **Knights Errant · 林间冲锋**，或直接[打开原曲舞台](http://127.0.0.1:5173/?project=langressia1#stage)。鼓谱按 161 BPM、4/4 拍编排，共 178 小节，包含从原声自动提取的 1,628 个打击事件。默认演奏模式显示剑盾鼓谱和六名角色的镲片头像。播放时可在右侧切换 **战斗栏预览**，查看双方头像与攻防数值。点击 **原曲冲锋 10 秒** 可导出从 6.23 秒开始的带谱原声片段。
+
+- Web Studio 和导出队列使用本机的 `data/assets/knights-errant.m4a`。原声长 266.325 秒，未叠加合成鼓声或节拍器。录音不随 Git 仓库分发。
+- Remotion Studio 的 `LionLangressia16x9` 使用同一录音在 `packages/remotion-engine/public/local-audio/knights-errant.m4a` 的副本。开启 `environmentOnly` 可预览战斗栏。
+- 旧版工程沿用 `langressia1` 链接。首次安装新录音并重启服务后，旧版默认谱会切换为新曲。若旧谱、混音或工程名有修改，工程大厅会保留一份配旧录音的副本。
+- 在 Remotion Studio 选择 `LionCharge16x9` 可打开独立节拍练习。练习无需原声，速度为 120 BPM，每四小节一轮。
+
+运行 `pnpm check:lion` 可核对分段时钟、鼓点、旧工程迁移和渲染队列。测试使用临时数据库。
+
+### ZONE OF THE ENDERS 2 · 橙光对峙
+
+本地录音位于 `data/assets/beyond-the-bounds.m4a` 时，启动工作台即可在工程大厅选择《Beyond the Bounds》，或直接[打开舞台](http://127.0.0.1:5173/?project=beyond-the-bounds#stage)。工程沿用 130 BPM、183 小节、24 个乐段和 2169 个鼓点。
+
+在 **舞台设置 → 背景动态** 选择“微动”“流光”或默认的“随乐增强”。开启“纯环境”，从“鼓组过门”播放到“副歌 B”，可看到机甲眼部扫光、云层明暗和重镲火星随乐段变化。预览和视频导出共用同一套 Three.js 动画。运行 `pnpm check:zoe2` 可检查工程、动效、原声和渲染队列。
+
 ---
 
 ## 目录结构

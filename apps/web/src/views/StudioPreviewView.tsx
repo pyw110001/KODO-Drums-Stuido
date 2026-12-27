@@ -14,7 +14,7 @@ import {
   getBeatsPerMeasure,
   getDefaultAnimeStyleForTheme,
   PRESET_THEMES,
-  RYU_PROJECT_ID, DMC_PROJECT_ID,
+  RYU_PROJECT_ID, DMC_PROJECT_ID, LION_PROJECT_ID, LANGRESSIA_PROJECT_ID,
   getResolvedAnimeStyle,
   getResolvedRhythmTheme,
   getResolvedScene3D,
@@ -132,6 +132,21 @@ const CHAMPLOO_NOTE_STYLES: typeof NOTE_3D_STYLES = [
   ...NOTE_3D_STYLES,
 ];
 
+const KONOHA_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'shuriken', labelZh: '四刃手里剑', labelEn: 'Shuriken', subZh: '橙光底鼓 · 冰蓝军鼓', subEn: 'Orange kick · Blue snare' },
+  ...NOTE_3D_STYLES,
+];
+
+const LION_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'heraldry', labelZh: '骑士剑与步兵盾', labelEn: 'Sword & Shield', subZh: '底鼓蓝金剑 · 军鼓赤银盾', subEn: 'Sword on kick · Shield on snare' },
+  ...NOTE_3D_STYLES,
+];
+
+const ZOE2_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'vector', labelZh: '飞翼弹', labelEn: 'Winged bolts', subZh: '底鼓红芯 · 军鼓青芯', subEn: 'Coral kick · Mint snare' },
+  ...NOTE_3D_STYLES,
+];
+
 const RYU_NOTE_STYLES: typeof NOTE_3D_STYLES = [
   { id: 'hadoken', labelZh: '波动拳', labelEn: 'Hadoken', subZh: '蓝白焰尾 · 连击时收短', subEn: 'Shorter flames on fast hits' },
   ...NOTE_3D_STYLES,
@@ -162,6 +177,9 @@ const VERIFICATION_CAMERAS_BY_SCENE: Record<Scene3DId, VerificationCameraCardIte
   berserk_eclipse: [],
   dmc_office: [],
   champloo_sunset: [],
+  konoha_village: [],
+  zoe2_cockpit: [],
+  lion_charge: [],
   ryu_shrine: [],
 };
 
@@ -277,8 +295,12 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const isRyu = sceneId === 'ryu_shrine';
   const isDmc = sceneId === 'dmc_office';
   const isChamploo = sceneId === 'champloo_sunset';
-  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo;
-  const noteStyles = isDmc ? DMC_NOTE_STYLES : isChamploo ? CHAMPLOO_NOTE_STYLES : isRyu ? RYU_NOTE_STYLES : isEclipse ? ECLIPSE_NOTE_STYLES : NOTE_3D_STYLES;
+  const isZoe2 = sceneId === 'zoe2_cockpit';
+  const isKonoha = sceneId === 'konoha_village';
+  const isLion = sceneId === 'lion_charge';
+  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion;
+  const noteStyles = isZoe2 ? ZOE2_NOTE_STYLES : isLion ? LION_NOTE_STYLES : isKonoha ? KONOHA_NOTE_STYLES : isDmc ? DMC_NOTE_STYLES
+    : isChamploo ? CHAMPLOO_NOTE_STYLES : isRyu ? RYU_NOTE_STYLES : isEclipse ? ECLIPSE_NOTE_STYLES : NOTE_3D_STYLES;
   const summer = scene3d.edition === 'summer';
   const fixed = (scene3d.verificationCamera ?? 'game_orbit') !== 'game_orbit';
   const mode = scene3d.cameraMode ?? 'orbit';
@@ -423,7 +445,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                   environmentPreviewMode: !s.environmentPreviewMode,
                 }))
               }
-              title={tx('切换纯场景环境预览（隐藏音符与 HUD）', 'Toggle Environment-Only Preview Mode')}
+              title={isLion
+                ? tx('切换鼓谱与战斗栏，保持音乐播放', 'Switch between score and battle HUD without stopping playback')
+                : tx('切换纯场景环境预览（隐藏音符与 HUD）', 'Toggle Environment-Only Preview Mode')}
               className={cn(
                 'flex h-8 items-center gap-1.5 rounded-xl border px-2.5 text-[10px] font-mono-num transition-all cursor-pointer',
                 scene3d.environmentPreviewMode
@@ -533,6 +557,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             <GlassDockItem onClick={() => onTriggerRender('chorus_preview_10s')}>
               <Zap className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
               <span>{project.id === DMC_PROJECT_ID ? tx('双踩预览 10 秒', 'Double kick 10s')
+                : project.id === LANGRESSIA_PROJECT_ID ? tx('原曲冲锋 10 秒', 'Charge 10s')
+                : project.id === LION_PROJECT_ID ? tx('冲锋预览 10 秒', 'Charge 10s')
                 : project.id === RYU_PROJECT_ID ? tx('主旋律 10 秒', 'Main theme 10s')
                 : (summer || usesScenePass) && project.score.sections.some(s => s.moodTag === 'explosive_chorus')
                   ? tx('首段副歌 10 秒', 'First chorus 10s') : tx('副歌 10 秒', 'Chorus 10s')}</span>
@@ -604,9 +630,11 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               sceneId={sceneId}
               environmentPreviewMode={Boolean(scene3d.environmentPreviewMode)}
               verificationCamera={scene3d.verificationCamera ?? 'game_orbit'}
+              zoe2Motion={scene3d.zoe2Motion}
+              onSelectZoe2Motion={(zoe2Motion) => patchScene3D(s => ({...s, zoe2Motion}))}
               hihatStyle={
                 scene3d.hihatStyle ??
-                (isDmc ? 'chibi_dmc' : isChamploo ? 'chibi_champloo' : isRyu ? 'chibi_ryu' : isEclipse ? 'chibi_eclipse' : isKamakura ? 'chibi_kamakura' : 'chibi_shohoku')
+                (isZoe2 ? 'chibi_zoe2' : isLion ? 'chibi_lion' : isKonoha ? 'chibi_konoha' : isDmc ? 'chibi_dmc' : isChamploo ? 'chibi_champloo' : isRyu ? 'chibi_ryu' : isEclipse ? 'chibi_eclipse' : isKamakura ? 'chibi_kamakura' : 'chibi_shohoku')
               }
               onChangeAnimeStyle={patchAnimeStyle}
               onResetAnimeStyle={resetAnimeStyle}
@@ -655,7 +683,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                         {locale === 'en' ? presetBtn.labelEn : presetBtn.labelZh}
                       </span>
                       <span className="mt-0.5 text-[9px] text-[#7A7A88]">
-                        {isRyu && presetBtn.id === 'CINEMATIC' ? tx('金色流光', 'Golden silk flow')
+                        {isZoe2 && presetBtn.id === 'CINEMATIC' ? tx('青绿色流光', 'Mint flow')
+                          : (isRyu || isKonoha || isLion) && presetBtn.id === 'CINEMATIC' ? tx('金色流光', 'Golden silk flow')
                           : locale === 'en' ? presetBtn.subEn : presetBtn.subZh}
                       </span>
                     </button>
@@ -706,7 +735,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               />
 
               <ElasticSlider
-                label={scene3d.noteStyle === 'dual_katana' ? tx('刀光长度','Blade wake') : scene3d.noteStyle === 'hadoken' ? tx('波动拳焰尾长度', 'Hadoken Flame Length') : tx('拖尾长度 (Trail Length)', 'Trail Length')}
+                label={scene3d.noteStyle === 'vector' ? tx('飞翼弹拖尾长度', 'Bolt trail') : scene3d.noteStyle === 'shuriken' ? tx('手里剑拖尾长度', 'Shuriken trail') : scene3d.noteStyle === 'dual_katana' ? tx('刀光长度','Blade wake') : scene3d.noteStyle === 'hadoken' ? tx('波动拳焰尾长度', 'Hadoken Flame Length') : tx('拖尾长度 (Trail Length)', 'Trail Length')}
                 value={rhythmTheme.trailLength}
                 min={0}
                 max={2.0}
@@ -1022,7 +1051,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
               <ElasticSlider
                 label={
-                  isDmc ? tx('事务所曝光','Office exposure') : isChamploo ? tx('夕照曝光','Sunset exposure') : isRyu ? tx('神社场景曝光', 'Shrine exposure') : isEclipse ? tx('黑日场景曝光', 'Eclipse exposure') : isKamakura
+                  isZoe2 ? tx('橙光对峙曝光', 'Standoff exposure') : isLion ? tx('林间曝光', 'Forest exposure') : isKonoha ? tx('木叶村曝光', 'Village exposure') : isDmc ? tx('事务所曝光','Office exposure') : isChamploo ? tx('夕照曝光','Sunset exposure') : isRyu ? tx('神社场景曝光', 'Shrine exposure') : isEclipse ? tx('黑日场景曝光', 'Eclipse exposure') : isKamakura
                     ? tx('3D 海滨采光曝光 (Scene Exposure)', 'Scene Exposure')
                     : tx('3D 球馆采光曝光 (Gym Exposure)', 'Gym Exposure')
                 }
@@ -1068,6 +1097,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     >
                       <span className="flex items-center gap-1 text-[11px] font-medium">
                         {st.id === 'devil_arms' && <span className="h-5 w-9" style={{background:'url(/sprites/dmc-arsenal.png) left top / 300% 300%'}} />}
+                        {st.id === 'vector' && <img src="/previews/vector.svg" alt="" className="h-5 w-8" />}
+                        {st.id === 'shuriken' && <img src="/previews/shuriken.svg" alt="" className="h-5 w-8" />}
+                        {st.id === 'heraldry' && <img src="/previews/heraldry.svg" alt="" className="h-5 w-8" />}
                         {st.id === 'dual_katana' && <img src="/previews/katana.svg" alt="" className="h-4 w-8" />}
                         {st.id === 'hadoken' && <img src="/previews/hadoken.png" alt="" className="h-4 w-8 object-contain" />}
                         {locale === 'en' ? st.labelEn : st.labelZh}
@@ -1082,7 +1114,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-[#0C0C12] px-2.5 py-1.5 text-[11px] text-[#9A9AA8]">
-                  <span>{tx(isRyu || isDmc || isChamploo ? '击打光色' : '击打熔金光色', 'Hit Glow')}</span>
+                  <span>{tx(isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion ? '击打光色' : '击打熔金光色', 'Hit Glow')}</span>
                   <input
                     type="color"
                     value={scene3d.noteMaterial.hitEmissiveColor}

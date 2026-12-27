@@ -125,6 +125,7 @@ export function getScoreDurationSec(score: DrumScoreJSON): number {
   const beatsPerMeasure = getBeatsPerMeasure(score);
   const totalBeats = score.meta.totalMeasures * beatsPerMeasure;
   const end = globalBeatToTimeSec(totalBeats, score);
+  if (score.audio.metronomeExercise && !score.audio.originalAudioUrl) return Math.max(4, end);
   const duration = score.audio.durationSec;
   return Math.max(4, end, duration && Number.isFinite(duration) ? duration : end + 1.5);
 }

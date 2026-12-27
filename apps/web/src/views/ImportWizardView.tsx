@@ -9,8 +9,9 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import type { ProjectRecord } from '@kodo/shared';
+import { PRESET_THEMES, SUMMER_GYM, type ProjectRecord } from '@kodo/shared';
 import { kodoApi } from '../lib/api';
+import { themeName } from '../lib/scenePoster';
 import {
   BorderGlow,
   ScrambleStatus,
@@ -32,7 +33,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
   onImported,
   onCancel,
 }) => {
-  const { tx } = useI18n();
+  const { locale, tx } = useI18n();
   const [step, setStep] = useState(0);
   const steps = [
     { id: 'source', title: tx('选择素材来源', 'Select Source'), subtitle: tx('鼓谱文件或纯音频', 'Drum sheet or audio') },
@@ -48,6 +49,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
   const [artist, setArtist] = useState('');
   const [animeOrGame, setAnimeOrGame] = useState('');
   const [bpm, setBpm] = useState(140);
+  const [themeId, setThemeId] = useState(SUMMER_GYM);
 
   const [logIndex, setLogIndex] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -117,6 +119,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
       fd.append('artist', artist.trim() || 'Unknown Artist');
       fd.append('animeOrGame', animeOrGame.trim() || '原创动漫主题');
       fd.append('bpm', String(bpm));
+      fd.append('themeId', themeId);
 
       const minDelay = new Promise((r) => setTimeout(r, 1500));
       const [res] = await Promise.all([
@@ -338,6 +341,18 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                   onChange={(e) => setBpm(Number(e.target.value) || 120)}
                   className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3.5 py-2.5 font-mono-num text-sm text-white focus:border-white/30 focus:outline-none"
                 />
+              </label>
+              <label className="space-y-1.5 sm:col-span-2">
+                <span className="text-xs text-[#9A9AA8]">{tx('演奏场景', 'Stage')}</span>
+                <select
+                  value={themeId}
+                  onChange={e => setThemeId(e.target.value)}
+                  className="w-full rounded-xl border border-white/[0.1] bg-[#060609] px-3.5 py-2.5 text-sm text-white focus:border-white/30 focus:outline-none"
+                >
+                  {PRESET_THEMES.map(theme =>
+                    <option key={theme.id} value={theme.id}>{themeName(theme, locale)}</option>
+                  )}
+                </select>
               </label>
             </div>
 

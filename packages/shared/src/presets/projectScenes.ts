@@ -1,16 +1,24 @@
 import type { ProjectRecord } from '../types.js';
 import { CHAMPLOO_PROJECT_ID } from './champloo.js';
+import { ZOE2_PROJECT_ID } from './zoe2.js';
+import { KONOHA_PROJECT_ID } from './konoha.js';
+import { LION_PROJECT_ID } from './lion.js';
+import { LANGRESSIA_PROJECT_ID } from './langressia.js';
 import { DMC_PROJECT_ID } from './devils.js';
 import { FORCES_PROJECT_ID } from './forces.js';
 import { KIRAMEKU_TOKI_PROJECT_ID } from './kiramekuTokiFull.js';
 import { RYU_PROJECT_ID } from './ryu.js';
 import {
-  BERSERK_ECLIPSE, CHAMPLOO, DMC, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, currentThemeId,
+  BERSERK_ECLIPSE, CHAMPLOO, DMC, KONOHA, ZOE2, LION, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, currentThemeId,
 } from './themes.js';
 
 const originalScenes = new Map([
   [DMC_PROJECT_ID, DMC],
   [CHAMPLOO_PROJECT_ID, CHAMPLOO],
+  [KONOHA_PROJECT_ID, KONOHA],
+  [ZOE2_PROJECT_ID, ZOE2],
+  [LION_PROJECT_ID, LION],
+  [LANGRESSIA_PROJECT_ID, LION],
   [RYU_PROJECT_ID, RYU_SHRINE],
   [FORCES_PROJECT_ID, BERSERK_ECLIPSE],
   [KIRAMEKU_TOKI_PROJECT_ID, SUMMER_COAST],

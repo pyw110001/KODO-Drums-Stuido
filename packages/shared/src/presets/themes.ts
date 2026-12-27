@@ -17,6 +17,18 @@ export const CHAMPLOO = 'champloo-sunset';
 export function isChamplooThemePrompt(text: string): boolean {
   return /混沌武士|琉球武士|杂烩武士|无幻|champloo|luv\s*\(?sic\)?\s*(part\s*)?3/i.test(text);
 }
+export const KONOHA = 'konoha-village';
+export function isKonohaThemePrompt(text: string): boolean {
+  return /木叶|木ノ葉|火影|鸣人|疾风传|naruto|konoha|hero[’']?s\s*come\s*back/i.test(text);
+}
+export const LION = 'lion-charge';
+export function isLionThemePrompt(text: string): boolean {
+  return /狮骑|林间冲锋|骑士冲锋|梦幻模拟战|langrisser|\blion[\s_-]*charge\b|^lion$/i.test(text.trim());
+}
+export const ZOE2 = 'zoe2-cockpit';
+export function isZoe2ThemePrompt(text: string): boolean {
+  return /zone\s*of\s*the\s*enders?\s*(?:2|ii|the\s*2nd\s*runner)|z\.?\s*o\.?\s*e\.?[\s_-]*2|beyond\s*the\s*bounds|终极地带\s*2|橙光对峙|amber\s+standoff/i.test(text);
+}
 export const RYU_SHRINE = 'ryu-shrine';
 export const BERSERK_ECLIPSE = 'berserk-eclipse';
 
@@ -67,6 +79,27 @@ export const SCENE_CAMERA_OPTIONS: Record<Scene3DId, VerificationCameraOption[]>
     { id: 'cam03_baseline', labelZh: '刀阵俯瞰', labelEn: 'High field' },
     { id: 'cam04_game_still', labelZh: '夕照正面', labelEn: 'Sunset' },
   ],
+  konoha_village: [
+    { id: 'game_orbit', labelZh: '木叶漫游', labelEn: 'Village drift' },
+    { id: 'cam01_balcony', labelZh: '螺旋塔', labelEn: 'Spiral tower' },
+    { id: 'cam02_courtside', labelZh: '东街屋顶', labelEn: 'East rooftops' },
+    { id: 'cam03_baseline', labelZh: '高位俯瞰', labelEn: 'High view' },
+    { id: 'cam04_game_still', labelZh: '火影岩正面', labelEn: 'Hokage Rock' },
+  ],
+  lion_charge: [
+    { id: 'game_orbit', labelZh: '林间运镜', labelEn: 'Forest drift' },
+    { id: 'cam01_balcony', labelZh: '骑士侧翼', labelEn: 'Knight flank' },
+    { id: 'cam02_courtside', labelZh: '步兵侧翼', labelEn: 'Infantry flank' },
+    { id: 'cam03_baseline', labelZh: '阵形俯瞰', labelEn: 'High view' },
+    { id: 'cam04_game_still', labelZh: '交锋正面', labelEn: 'Battlefront' },
+  ],
+  zoe2_cockpit: [
+    { id: 'game_orbit', labelZh: '自动微移', labelEn: 'Auto drift' },
+    { id: 'cam01_balcony', labelZh: '左侧', labelEn: 'Left' },
+    { id: 'cam02_courtside', labelZh: '右侧', labelEn: 'Right' },
+    { id: 'cam03_baseline', labelZh: '高位', labelEn: 'High view' },
+    { id: 'cam04_game_still', labelZh: '原画', labelEn: 'Key art' },
+  ],
   ryu_shrine: [
     { id: 'game_orbit', labelZh: '樱下运镜', labelEn: 'Shrine Drift' },
     { id: 'cam01_balcony', labelZh: '石灯侧俯', labelEn: 'Lantern View' },
@@ -96,6 +129,15 @@ export function resolveScene3DId(
   if (url.includes('dmc-office.glb') || ('id' in themeOrScene && themeOrScene.id === DMC)) return 'dmc_office';
   if (url.includes('champloo.glb') || ('id' in themeOrScene && themeOrScene.id === CHAMPLOO)) {
     return 'champloo_sunset';
+  }
+  if (url.includes('konoha.glb') || ('id' in themeOrScene && themeOrScene.id === KONOHA)) {
+    return 'konoha_village';
+  }
+  if (url.includes('lion.glb') || ('id' in themeOrScene && themeOrScene.id === LION)) {
+    return 'lion_charge';
+  }
+  if (url.includes('zoe2.glb') || ('id' in themeOrScene && themeOrScene.id === ZOE2)) {
+    return 'zoe2_cockpit';
   }
   if (url.includes('ryu.glb') || ('id' in themeOrScene && themeOrScene.id === RYU_SHRINE)) {
     return 'ryu_shrine';
@@ -295,11 +337,74 @@ const CHAMPLOO_SCENE: Scene3DConfig = {
     trailLength:.62, particleCount:10, pulseIntensity:.49 },
 };
 
+const KONOHA_SCENE: Scene3DConfig = {
+  enabled: true, edition: 'konoha', cameraMode: 'orbit', sceneId: 'konoha_village',
+  arenaModelUrl: '/models/konoha.glb', arenaLabel: '火影忍者 · 木叶村',
+  verificationCamera: 'game_orbit', environmentPreviewMode: false,
+  lightmapUrl: '', lightmapIntensity: 0, nprEdgeOpacity: 0,
+  camera3d: { ...DEFAULT_SCENE_3D.camera3d, gymExposure: 1, dofAperture: 0, bloomStrength: .14 },
+  noteStyle: 'shuriken', hihatStyle: 'chibi_konoha',
+  noteMaterial: { ...DEFAULT_SCENE_3D.noteMaterial, restColor: '#344157',
+    hitEmissiveColor: '#FF712E', cymbalHitColor: '#FFE88B' },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#10262E', glassOpacity: .46 },
+  rhythmTheme: { ...SLAM_DUNK_GOLDEN_FLOW, id: 'KONOHA', primaryColor: '#FFF4CB',
+    accentColor: '#FFC56B', haloColor: '#FA7423', adaptiveSpacing: true, beatSpacing: 1,
+    laneCurvature: .54, laneSpacing: 1, laneOpacity: .80, ribbonOpacity: .12,
+    coreLineWidth: .014, bloomIntensity: .14, noteScale: 1, rippleRadius: .56,
+    trailLength: .56, particleCount: 10, pulseIntensity: .48 },
+};
+
+const LION_SCENE: Scene3DConfig = {
+  enabled: true, edition: 'lion', cameraMode: 'orbit', sceneId: 'lion_charge',
+  arenaModelUrl: '/models/lion.glb', arenaLabel: '狮骑 · 林间冲锋',
+  verificationCamera: 'cam04_game_still', environmentPreviewMode: false,
+  lightmapUrl: '', lightmapIntensity: 0, nprEdgeOpacity: 0,
+  camera3d: { ...DEFAULT_SCENE_3D.camera3d, gymExposure: 1, dofAperture: 0, bloomStrength: .14 },
+  noteStyle: 'heraldry', hihatStyle: 'chibi_lion',
+  noteMaterial: { ...DEFAULT_SCENE_3D.noteMaterial, restColor: '#203C84',
+    hitEmissiveColor: '#458BFF', cymbalColor: '#DAE9FF', cymbalHitColor: '#FFD16D' },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#0D193D', glassOpacity: .48 },
+  rhythmTheme: { ...SLAM_DUNK_GOLDEN_FLOW, id: 'LION', ballStyle: 'heraldry',
+    primaryColor: '#FFF1BD', accentColor: '#FFD16D', haloColor: '#FF9E39',
+    adaptiveSpacing: true, beatSpacing: 1, laneCurvature: .48, laneSpacing: .96,
+    laneOpacity: .78, ribbonOpacity: .11, coreLineWidth: .013, bloomIntensity: .14,
+    noteScale: 1, rippleRadius: .55, trailLength: .54, particleCount: 10, pulseIntensity: .48 },
+};
+
+const ZOE2_SCENE: Scene3DConfig = {
+  enabled: true, edition: 'zoe2', cameraMode: 'orbit', sceneId: 'zoe2_cockpit',
+  zoe2Motion: 'music',
+  arenaModelUrl: '/models/zoe2.glb', arenaLabel: 'ZONE OF THE ENDERS 2 · 橙光对峙',
+  verificationCamera: 'game_orbit', environmentPreviewMode: false,
+  lightmapUrl: '', lightmapIntensity: 0, nprEdgeOpacity: 0,
+  camera3d: { ...DEFAULT_SCENE_3D.camera3d, gymExposure: 1, dofAperture: 0, bloomStrength: .12 },
+  noteStyle: 'vector', hihatStyle: 'chibi_zoe2',
+  noteMaterial: { ...DEFAULT_SCENE_3D.noteMaterial, restColor: '#194A55',
+    hitEmissiveColor: '#FF5446', cymbalHitColor: '#74FFDE' },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#071F25',
+    glassOpacity: .35, staffLineColor: '#DFFFF4', stemColor: '#74FFDE' },
+  rhythmTheme: { ...SLAM_DUNK_GOLDEN_FLOW, id: 'ZOE2', ballStyle: 'vector', primaryColor: '#DFFFF4',
+    accentColor: '#74FFDE', haloColor: '#23DBC6', adaptiveSpacing: true, beatSpacing: 1,
+    laneCurvature: .45, laneSpacing: .9, laneOpacity: .65, ribbonOpacity: .08,
+    coreLineWidth: .01, laneWidth: .095, bloomIntensity: .12, noteScale: 1, rippleRadius: .4,
+    trailLength: .64, trailOpacity: .76, particleCount: 6, pulseIntensity: .6 },
+};
+
+const sceneDefaults: Partial<Record<Scene3DId, Scene3DConfig>> = {
+  dmc_office: DMC_SCENE,
+  champloo_sunset: CHAMPLOO_SCENE,
+  konoha_village: KONOHA_SCENE,
+  zoe2_cockpit: ZOE2_SCENE,
+  lion_charge: LION_SCENE,
+  ryu_shrine: RYU_SCENE,
+  berserk_eclipse: ECLIPSE_SCENE,
+};
+
 export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   const resolvedAnimeStyle = getResolvedAnimeStyle(theme);
   const resolvedSceneId = resolveScene3DId(theme);
-  if (resolvedSceneId === 'dmc_office' || resolvedSceneId === 'champloo_sunset' || resolvedSceneId === 'berserk_eclipse' || resolvedSceneId === 'ryu_shrine') {
-    const defaults = resolvedSceneId === 'dmc_office' ? DMC_SCENE : resolvedSceneId === 'champloo_sunset' ? CHAMPLOO_SCENE : resolvedSceneId === 'ryu_shrine' ? RYU_SCENE : ECLIPSE_SCENE;
+  const defaults = sceneDefaults[resolvedSceneId];
+  if (defaults) {
     const scene = theme.scene3d;
     return {
       ...defaults,
@@ -663,6 +768,11 @@ const summerThemes: ThemePackageJSON[] = [
 ];
 
 const motifs = summerThemes[0].pieceMotifs;
+const vectorPath = 'M2 32 L57 6 L44 25 L62 32 L44 39 L57 58 Z M15 32 L36 37 L44 32 L36 27 Z';
+// Match the open metal hub and four points in the 2D fallback and theme inspector.
+const shurikenPath = 'M32 2 Q33 16 42 22 L62 32 Q48 33 42 42 L32 62 Q31 48 22 42 L2 32 Q16 31 22 22 Z M32 26 A6 6 0 1 0 32 38 A6 6 0 1 0 32 26 Z';
+const knightSword = 'M32 1 L39 13 V40 L51 37 V45 L36 48 V58 L39 61 H25 L28 58 V48 L13 45 V37 L25 40 V13 Z';
+const infantryShield = 'M32 3 Q40 10 56 12 V29 Q56 48 32 62 Q8 48 8 29 V12 Q24 10 32 3 Z';
 
 export const PRESET_THEMES: ThemePackageJSON[] = [
   ...summerThemes,
@@ -774,6 +884,72 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
       toms: { ...motifs.toms, label:'双刀', cameraImpulse:0 },
     },
     hud: { ...summerThemes[0].hud, badgeStyle:'ink_seal' },
+  },
+  {
+    id: KONOHA,
+    name: '火影忍者 · 木叶村', sourceIp: '火影忍者疾风传 / NARUTO SHIPPUDEN',
+    description: '火影岩下，四刃手里剑沿着谱线旋转。底鼓亮起橙光，军鼓闪过冰蓝，六位忍者随镲声变换表情。',
+    tags: ['木叶村', '手里剑', '3D', 'Hero’s Come Back!!'], scene3d: KONOHA_SCENE,
+    palette: { bgBase: '#10262E', bgGradientTop: '#377C8E', bgGradientBottom: '#162F36',
+      railCore: '#FFF4CB', railGlow: '#FA7423', staffInk: '#FFF5D7', staffBackdrop: 'rgba(8,24,32,.5)',
+      playheadLaser: '#FFCD64', accentPrimary: '#FF712E', accentSecondary: '#67CDFF' },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails, trailStyle: 'ink_brush' },
+    camera: { baseDriftIntensity: .5, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: .85, ambientStyle: 'petals' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label: '手里剑 · 橙刃', flyingSvgPath: shurikenPath, glowColor: '#FF712E', primaryColor: '#FF712E', hitVfx: 'slash_streak', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '手里剑 · 蓝刃', flyingSvgPath: shurikenPath, glowColor: '#67CDFF', primaryColor: '#67CDFF', hitVfx: 'slash_streak', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '忍者头像', primaryColor: '#FFE88B', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '忍者头像', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '星光', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '手里剑', flyingSvgPath: shurikenPath, cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
+  },
+  {
+    id: LION,
+    name: '狮骑 · 林间冲锋', sourceIp: '狮骑 / LION',
+    description: '骑士带着残影冲向步兵盾阵。底鼓挥剑，军鼓举盾，六张头像随镲声变换表情。',
+    tags: ['狮骑', '剑盾', '3D', '四小节循环'], scene3d: LION_SCENE,
+    palette: { bgBase: '#0C1837', bgGradientTop: '#265D48', bgGradientBottom: '#111D3A',
+      railCore: '#FFF1BD', railGlow: '#FFD16D', staffInk: '#FFF3CD', staffBackdrop: 'rgba(5,16,40,.55)',
+      playheadLaser: '#FFD16D', accentPrimary: '#FFD16D', accentSecondary: '#71ADFF' },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails, trailStyle: 'ink_brush' },
+    camera: { baseDriftIntensity: .35, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: .65, ambientStyle: 'petals' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label: '骑士剑', flyingSvgPath: knightSword, glowColor: '#FFD16D', primaryColor: '#458BFF', hitVfx: 'slash_streak', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '步兵盾', flyingSvgPath: infantryShield, glowColor: '#DAE9FF', primaryColor: '#F05446', hitVfx: 'spark_burst', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '六人头像', primaryColor: '#FFD16D', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '六人头像', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '星光', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '纹章盾', flyingSvgPath: infantryShield, cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
+  },
+  {
+    id: ZOE2,
+    name: 'ZONE OF THE ENDERS 2 · 橙光对峙', sourceIp: 'ZONE OF THE ENDERS 2',
+    description: '两人在橙光中隔刃对峙，身后是巨型机甲的轮廓。红、青两色的飞翼弹标记底鼓和军鼓，六组机甲头像随镲声切换表情。',
+    tags: ['橙光对峙', '双人', '3D', 'Beyond the Bounds'], scene3d: ZOE2_SCENE,
+    palette: { bgBase: '#0B2022', bgGradientTop: '#E89441', bgGradientBottom: '#112322',
+      railCore: '#DFFFF4', railGlow: '#23DBC6', staffInk: '#DFFFF4', staffBackdrop: 'rgba(3,29,33,.5)',
+      playheadLaser: '#B5FDE9', accentPrimary: '#74FFDE', accentSecondary: '#FF6657' },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails },
+    camera: { baseDriftIntensity: .5, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: .55, ambientStyle: 'embers' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label: '飞翼弹 · 红芯', flyingSvgPath: vectorPath, glowColor: '#FF5446', primaryColor: '#FF5446', hitVfx: 'slash_streak', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '飞翼弹 · 青芯', flyingSvgPath: vectorPath, glowColor: '#31FFD4', primaryColor: '#31FFD4', hitVfx: 'slash_streak', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '机甲头像', primaryColor: '#74FFDE', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '机甲头像', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '机甲闪光', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '飞翼弹', flyingSvgPath: vectorPath, cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
   },
 ];
 

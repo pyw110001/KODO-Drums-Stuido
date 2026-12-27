@@ -1,7 +1,7 @@
 /** Verify the screen-space contact point across all presets without starting a renderer. */
 import assert from 'node:assert/strict';
 import {
-  CHAMPLOO, DMC, SUMMER_GYM, DRUM_PIECES, PRESET_THEMES,
+  CHAMPLOO, DMC, KONOHA, ZOE2, LION, SUMMER_GYM, DRUM_PIECES, PRESET_THEMES,
   getResolvedRhythmTheme, getResolvedScene3D, getThemeById,
 } from '@kodo/shared';
 import {
@@ -21,7 +21,7 @@ const pixelX = (p: { x: number; z: number }, width: number, fov: number) =>
 
 // The same song must travel the same distance in the weapon scenes as in the gym.
 const gym = getResolvedRhythmTheme(getThemeById(SUMMER_GYM));
-for (const [id, oldSpacing] of [[DMC, 2.25], [CHAMPLOO, 2.45]] as const) {
+for (const [id, oldSpacing] of [[DMC, 2.25], [CHAMPLOO, 2.45], [KONOHA, 1], [ZOE2, 1], [LION, 1]] as const) {
   const preset = getResolvedRhythmTheme(getThemeById(id));
   for (const theme of [preset, { ...preset, beatSpacing: oldSpacing }, { ...preset, laneCurvature: 1.5 }]) {
     assert.equal(getBeatSpacing(theme), 1);

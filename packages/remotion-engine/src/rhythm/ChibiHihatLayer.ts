@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { continueRender, delayRender, staticFile } from 'remotion';
 import type { DrumPiece, HiHatVisualStyle, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
 import { eclipseAtlas, eclipseHeadHeights } from './EclipseAtlas.js';
-import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas } from './RyuAtlas.js';
+import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas, konohaAtlas, lionAtlas } from './RyuAtlas.js';
 import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
@@ -28,13 +28,16 @@ import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/det
  * Per-cell heights measure the connected head silhouette in the 512px source cell.
  * Exclude the detached star and transparent padding when normalizing each expression.
  */
-export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc';
+export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc' | 'konoha' | 'lion' | 'zoe2';
 
 export function chibiAtlasForStyle(style: HiHatVisualStyle): ChibiAtlasId | null {
   switch (style) {
     case 'chibi_eclipse': return 'eclipse';
     case 'chibi_dmc': return 'dmc';
     case 'chibi_champloo': return 'champloo';
+    case 'chibi_konoha': return 'konoha';
+    case 'chibi_lion': return 'lion';
+    case 'chibi_zoe2': return 'zoe2';
     case 'chibi_ryu': return 'ryu';
     case 'chibi_kamakura': return 'kamakura';
     case 'chibi_shohoku': return 'shohoku';
@@ -109,6 +112,23 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
     prepareAtlas: champlooAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
     headHeights: ryuHeadHeights, label: 'Champloo 6',
   },
+  konoha: {
+    id: 'konoha', cols: 3, rows: 6, relativePath: 'sprites/konoha.png',
+    prepareAtlas: konohaAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
+    headHeights: ryuHeadHeights, label: 'Konoha 6',
+  },
+  zoe2: {
+    id: 'zoe2', cols: 3, rows: 6, relativePath: 'sprites/zoe2.png',
+    // Prepacked RGBA cells, normalized to 154px of helmet per 256px cell.
+    headAnchorXNorm: 124 / 256, headAnchorYNorm: .5,
+    headHeights: Array.from({ length: 6 }, () => [308, 308, 308] as const),
+    label: 'Orbital Frames',
+  },
+  lion: {
+    id: 'lion', cols: 3, rows: 6, relativePath: 'sprites/lion.png',
+    prepareAtlas: lionAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
+    headHeights: ryuHeadHeights, label: 'Lion 6',
+  },
   ryu: {
     id: 'ryu',
     cols: 3,
@@ -124,6 +144,12 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
 
 // Match the large reference faces in HD. Keep the head size independent of ball presets.
 const HEAD_HEIGHT_FRACTION = 75 / 1080;
+// Resting armor widths in the six 256px cells (154px tall). Fit each silhouette
+// in a 90 × 75 HD box, allowing for the outline between eighth notes. Use the
+// same scale for every expression so a star appearing never shrinks the face.
+const ZOE2_HEAD_FRACTIONS = [189, 177, 201, 217, 199, 187].map(width =>
+  Math.min(HEAD_HEIGHT_FRACTION, (90 / 1080) * (154 / width))
+);
 const ROW_PITCH = 1.18;
 // Wider than 42° the projected eighth-note spacing falls below a large face's width.
 const WIDE_LENS_PROJECTION_Y = 1 / Math.tan(THREE.MathUtils.degToRad(42 / 2));
@@ -485,6 +511,7 @@ export class ChibiHihatLayer {
   private cachedWideLens = false;
   private cymbalHits: {
     hit: TimedDrumHit;
+    castIndex: number;
     slot: number;
     stack: number;
     effectLife: number;
@@ -729,6 +756,14 @@ export class ChibiHihatLayer {
     const minGapBeats = wideLens ? 0.55 : 0.45;
     const hits = timedHits.filter((hit) => isChibiHihatPiece(hit.piece));
     this.cymbalHits = [];
+    // The practice score includes copies from both neighboring passes. Anchor
+    // the cast to the original cymbal order so the seam keeps the same faces.
+    const cast = new Map<string, number>();
+    if (hits[0]?.globalBeat < 0) {
+      for (const hit of hits) {
+        if (hit.globalBeat >= 0 && !cast.has(hit.id)) cast.set(hit.id, cast.size);
+      }
+    }
     const upperRows: number[] = [];
     const pedalRows: number[] = [];
     for (let i = 0; i < hits.length;) {
@@ -751,6 +786,7 @@ export class ChibiHihatLayer {
         const row = reserveRow(pedal ? pedalRows : upperRows, hit.globalBeat, minGapBeats);
         this.cymbalHits.push({
           hit,
+          castIndex: cast.get(hit.id) ?? j,
           slot,
           stack: pedal ? -row : row,
           effectLife,
@@ -793,18 +829,23 @@ export class ChibiHihatLayer {
     this.cacheCymbals(timedHits, projectionY < WIDE_LENS_PROJECTION_Y);
 
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
+    const cockpit = atlasId === 'zoe2';
     const heightPerDepth = (2 * HEAD_HEIGHT_FRACTION) / projectionY;
+    const rowLift = cockpit ? .16
+      : atlasId === 'dmc' || atlasId === 'champloo' || atlasId === 'konoha' || atlasId === 'lion' ? .07 : 0;
     const accentCol = new THREE.Color(theme.accentColor || '#E9BA73');
     const haloCol = new THREE.Color(theme.cymbalGlow || theme.haloColor || '#FFAD55');
     this.rimOuterColor.copy(accentCol);
     this.haloOuterColor.copy(haloCol);
+    this.rimInnerColor.setHex(cockpit ? 0xcafdef : 0xffe39e);
+    this.haloCoreColor.setHex(cockpit ? 0xdcfff7 : 0xffe8a3);
 
     let spriteIdx = 0;
     let haloIdx = 0;
     let starIdx = 0;
 
     for (let i = 0; i < this.cymbalHits.length; i++) {
-      const { hit, slot: cardSlot, stack, effectLife: maxLife } = this.cymbalHits[i];
+      const { hit, castIndex, slot: cardSlot, stack, effectLife: maxLife } = this.cymbalHits[i];
 
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
@@ -820,7 +861,7 @@ export class ChibiHihatLayer {
       if (visibility < 0.01) continue;
 
       // Deterministic chibi cast rotation across the active atlas rows
-      const characterRow = i % spec.rows;
+      const characterRow = castIndex % spec.rows;
 
       // Deterministic 3-expression switching purely from dt & musical attributes
       const isTriggered = dt >= TRIGGER_ONSET_SEC;
@@ -837,9 +878,10 @@ export class ChibiHihatLayer {
       const anchor = offsetOnBeat(sample.position, sample.normal, 0.028, sample.position, 0.032);
       const headCenterX = anchor.x;
       const headCenterZ = anchor.z;
-      const headHeight = -headCenterZ * heightPerDepth;
-      const headCenterY = anchor.y + stack * headHeight * ROW_PITCH
-        + (atlasId === 'dmc' || atlasId === 'champloo' ? headHeight * .07 : 0);
+      // Row pitch and baseline stay fixed even for the broad-shouldered frames.
+      const rowHeight = -headCenterZ * heightPerDepth;
+      const headHeight = cockpit ? -headCenterZ * 2 * ZOE2_HEAD_FRACTIONS[characterRow] / projectionY : rowHeight;
+      const headCenterY = anchor.y + stack * rowHeight * ROW_PITCH + rowHeight * rowLift;
       if (spriteIdx < MAX_CHIBI_POOL) {
         const slot = this.spritePool[spriteIdx++];
         const quadSize = (headHeight * 512) / spec.headHeights[characterRow][expressionCol];
@@ -856,6 +898,7 @@ export class ChibiHihatLayer {
         u.uAtlas.value = atlasTexture;
         (u.uCellMin.value as THREE.Vector2).set(uMin, vMin);
         (u.uCellSize.value as THREE.Vector2).set(cellW, cellH);
+        (u.uRimInnerColor.value as THREE.Color).copy(this.rimInnerColor);
         (u.uRimOuterColor.value as THREE.Color).copy(this.rimOuterColor);
         u.uTriggerGlow.value = stateInfo.triggerGlow;
         u.uApproachT.value = stateInfo.approachT;
@@ -875,6 +918,7 @@ export class ChibiHihatLayer {
         haloSlot.mesh.scale.set(haloSize, haloSize, 1);
 
         const hu = haloSlot.material.uniforms;
+        (hu.uCoreColor.value as THREE.Color).copy(this.haloCoreColor);
         (hu.uOuterColor.value as THREE.Color).copy(this.haloOuterColor);
         hu.uProgress.value = tHalo;
         hu.uIsPerfect.value = isPerfect ? 1.0 : 0.0;
@@ -889,7 +933,7 @@ export class ChibiHihatLayer {
         const lifeNorm = THREE.MathUtils.clamp(tStar / starLife, 0, 1);
         const dense = theme.adaptiveSpacing && effectLife < 0.24;
         const starCount = dense ? (isPerfect ? 5 : 2) : isPerfect ? 10 : 6;
-        const burstScale = (isPerfect ? 1.24 : 0.88) * noteScale * (dense ? 0.65 : 1);
+        const burstScale = (isPerfect ? 1.24 : 0.88) * noteScale * (dense ? 0.65 : 1) * (cockpit ? .55 : 1);
 
         // Smooth air-drag radial travel integral: (1 - exp(-k*t)) / k
         const dragK = 3.6;

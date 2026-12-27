@@ -118,6 +118,14 @@ export function computeRibbonAlphaFade(deltaBeat: number, spacing = 1): number {
   return clamp01(leftFade * rightFade);
 }
 
+/** Fit whole oscillations into a practice loop, preserving the original speed on normal scores. */
+export function rhythmPhase(timeSec: number, speed: number, loopSec?: number): number {
+  if (!loopSec || loopSec <= 0) return timeSec * speed;
+  const tau = 2 * Math.PI;
+  const cycles = Math.max(1, Math.round(loopSec * speed / tau));
+  return (timeSec % loopSec) / loopSec * tau * cycles;
+}
+
 /**
  * Pure deterministic parametric S-ribbon spine in camera-local 3D space.
  * Monotonic in screen-X and depth-Z (never folds or crosses the camera near plane).
@@ -125,9 +133,10 @@ export function computeRibbonAlphaFade(deltaBeat: number, spacing = 1): number {
 function evaluateSpinePosition(
   deltaBeat: number,
   curvature: number,
-  timeSec: number,
+  breezePhase: number,
   target = new THREE.Vector3(),
-  sunset = false
+  sunset = false,
+  cockpit = false
 ): THREE.Vector3 {
   const k = THREE.MathUtils.clamp(curvature, 0, 2.0);
   const u = deltaBeat;
@@ -146,13 +155,14 @@ function evaluateSpinePosition(
 
   const envelope = Math.exp(-Math.pow((u - 0.6) / 4.8, 2));
   const sWave = -0.085 * Math.sin(u * 0.56) * envelope;
-  const ndcY = sunset
+  // Trace a shallow arc along the control console below the target window.
+  const ndcY = cockpit ? -.638 + .06 * k * (1 - Math.cos(.39*u)) - .004*u : sunset
     ? -.465 - .034 * u - .13 * k * Math.sin(.41 * u)
     : -0.26 - 0.08 * u + k * sWave;
 
   // Ultra-subtle deterministic silk breeze (chord-preserving, dampened at trigger zone u=0)
   const breezeDamp = smoothstep(0.0, 1.5, Math.abs(u));
-  const breezeY = Math.sin(timeSec * 0.55 + u * 0.24) * 0.012 * Math.min(1.2, k) * breezeDamp;
+  const breezeY = Math.sin(breezePhase + u * 0.24) * 0.012 * Math.min(1.2, k) * breezeDamp;
 
   const x = ndcX * halfW;
   const y = ndcY * halfH + breezeY;
@@ -191,10 +201,12 @@ export function evaluateLanePoint(
   const curvature = theme.laneCurvature ?? 1.0;
 
   const spacing = getBeatSpacing(theme);
-  const sunset = theme.id === 'CHAMPLOO' || theme.id === 'DMC';
-  const center = evaluateSpinePosition(deltaBeat * spacing, curvature, timeSec, new THREE.Vector3(), sunset);
-  const prev = evaluateSpinePosition((deltaBeat - TANGENT_EPS) * spacing, curvature, timeSec, new THREE.Vector3(), sunset);
-  const next = evaluateSpinePosition((deltaBeat + TANGENT_EPS) * spacing, curvature, timeSec, new THREE.Vector3(), sunset);
+  const cockpit = theme.id === 'ZOE2';
+  const sunset = cockpit || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION';
+  const breeze = rhythmPhase(timeSec, .55, theme.loopDurationSec);
+  const center = evaluateSpinePosition(deltaBeat * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit);
+  const prev = evaluateSpinePosition((deltaBeat - TANGENT_EPS) * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit);
+  const next = evaluateSpinePosition((deltaBeat + TANGENT_EPS) * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit);
 
   const tangent = next.sub(prev).normalize();
 

@@ -14,8 +14,11 @@ import {
   sampleRibbonCurve,
   sampleTrailPoints,
 } from './RhythmPathMapping.js';
-import { seededRandom } from '../utils/deterministic.js';
+import { hashString, seededRandom } from '../utils/deterministic.js';
 import { KatanaNotes } from './KatanaNotes.js';
+import { ShurikenNotes } from './ShurikenNotes.js';
+import { VectorNotes } from './VectorNotes.js';
+import { HeraldryNotes } from './HeraldryNotes.js';
 import { HadokenNote } from './HadokenNote.js';
 import { BehelitNote } from './BehelitNote.js';
 
@@ -288,6 +291,9 @@ interface BallPoolEntry {
   mesh: THREE.Mesh;
   material: THREE.ShaderMaterial;
   bladeMaterial?: THREE.ShaderMaterial;
+  shuriken?: ReturnType<ShurikenNotes['materials']>;
+  vector?: ReturnType<VectorNotes['materials']>;
+  heraldryMaterial?: THREE.ShaderMaterial;
   waveMaterial?: THREE.ShaderMaterial;
   pendantMaterial?: THREE.ShaderMaterial;
   trailMesh: THREE.Mesh;
@@ -320,6 +326,9 @@ export class BasketballNoteLayer {
   private activeTexture: THREE.Texture;
 
   private blades?: KatanaNotes;
+  private shuriken?: ShurikenNotes;
+  private vector?: VectorNotes;
+  private heraldry?: HeraldryNotes;
   private wave?: HadokenNote;
   private pendant?: BehelitNote;
   private ballPool: BallPoolEntry[] = [];
@@ -511,6 +520,9 @@ export class BasketballNoteLayer {
     theme: RhythmThemeConfig
   ): void {
     const blades = theme.ballStyle === 'dual_katana' ? (this.blades ??= new KatanaNotes()) : null;
+    const projectile = theme.ballStyle === 'shuriken' ? (this.shuriken ??= new ShurikenNotes())
+      : theme.ballStyle === 'vector' ? (this.vector ??= new VectorNotes()) : null;
+    const heraldry = theme.ballStyle === 'heraldry' ? (this.heraldry ??= new HeraldryNotes()) : null;
     const wave = theme.ballStyle === 'hadoken'
       ? (this.wave ??= new HadokenNote(BASE_BALL_RADIUS))
       : null;
@@ -568,7 +580,7 @@ export class BasketballNoteLayer {
         if (j === k) continue;
         const other = visibleDrums[j];
         // Only a note in the same lane can collide with this wave's wake.
-        if (blades && other.staffSlot !== staffSlot) continue;
+        if ((blades || projectile || heraldry) && other.staffSlot !== staffSlot) continue;
         if (wave && Math.abs(other.staffSlot - staffSlot) > 1) continue;
         const dt = other.hit.globalBeat - hit.globalBeat;
         if (dt > 0.02) nextGap = Math.min(nextGap, dt);
@@ -609,14 +621,37 @@ export class BasketballNoteLayer {
         // Leave room for the pendant cap or the outer plasma contour.
         const finalScale = noteScaleCfg * pieceScale * runCompact * stateScale * (pendant || wave ? 0.957 : 1);
         // Keep the note seated on its ribbon and contact halo.
-        const seatedLift = blades ? 0 : BASE_BALL_RADIUS * finalScale * 0.94;
+        const seatedLift = blades ? 0 : projectile || heraldry ? .035 : BASE_BALL_RADIUS * finalScale * 0.94;
 
         // Logical center strictly locked to RhythmPathMapping (spin NEVER shifts timing or center!)
         offsetOnBeat(sample.position, sample.normal, seatedLift, entry.mesh.position);
         entry.mesh.scale.setScalar(finalScale);
 
-        const seedA = seededRandom(index * 13.7 + 1.1) * Math.PI * 2;
-        if (blades) {
+        const seedA = seededRandom(theme.loopDurationSec ? hashString(hit.id) : index * 13.7 + 1.1) * Math.PI * 2;
+        if (!projectile && entry.trailMesh.material !== entry.trailMat) {
+          entry.trailMesh.geometry = entry.trailGeo;
+          entry.trailMesh.material = entry.trailMat;
+          entry.trailMesh.position.set(0,0,0);
+          entry.trailMesh.rotation.set(0,0,0);
+          entry.trailMesh.scale.setScalar(1);
+        }
+        if (heraldry) {
+          entry.heraldryMaterial ??= heraldry.material(entry.material.uniforms);
+          entry.mesh.material = entry.heraldryMaterial;
+          heraldry.pose(entry.mesh, hit.piece !== 'kick', ageSec, seedA, stateInfo.triggerGlow,
+            getBeatSpacing(theme) * (-sample.position.z) * .134, minNeighborBeats, finalScale, theme);
+        } else if (projectile) {
+          const kind = theme.ballStyle === 'vector' ? 'vector' : 'shuriken';
+          const materials = entry[kind] ??= projectile.materials(entry.material.uniforms);
+          entry.mesh.material = materials.blade;
+          entry.trailMesh.material = materials.trail;
+          const {x,y,z} = sample.position;
+          const dir = sample.tangent;
+          const slope = (dir.y-dir.z*y/z)/(dir.x-dir.z*x/z);
+          const beatWidth = getBeatSpacing(theme)*(-z)*.134;
+          projectile.pose(entry.mesh, entry.trailMesh, staffSlot >= 4, ageSec, seedA, slope,
+            beatWidth, minNeighborBeats, nextGap, finalScale, theme);
+        } else if (blades) {
           entry.bladeMaterial ??= blades.material(entry.material.uniforms);
           entry.mesh.material = entry.bladeMaterial;
           const { x,y,z } = sample.position;
@@ -672,10 +707,11 @@ export class BasketballNoteLayer {
           trailStateFactor = stateInfo.releaseFade * 0.72;
         }
 
-        const effectiveTrailLen = baseTrailBeats * (isRapidRun ? 0.38 : isAccent ? 1.12 : 0.92);
+        const effectiveTrailLen = Math.min(heraldry ? nextGap * .8 : Infinity,
+          baseTrailBeats * (isRapidRun ? 0.38 : isAccent ? 1.12 : 0.92));
         const trailOpacity = Math.min(0.92, baseTrailOpacity * trailStateFactor * 0.95) * visibilityAlpha;
 
-        if (effectiveTrailLen > 0.04 && trailOpacity > 0.015) {
+        if (!projectile && effectiveTrailLen > 0.04 && trailOpacity > 0.015) {
           const pts = sampleTrailPoints(
             deltaBeat,
             staffSlot,
@@ -718,13 +754,17 @@ export class BasketballNoteLayer {
           (entry.trailGeo.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
 
           entry.trailMat.uniforms.uPrimaryColor.value.copy(this.tmpPrimaryColor);
-          entry.trailMat.uniforms.uAccentColor.value.copy(this.tmpAccentColor);
+          if (heraldry) {
+            entry.trailMat.uniforms.uAccentColor.value.setHex(hit.piece === 'kick' ? 0x458bff : 0xf05446);
+          } else {
+            entry.trailMat.uniforms.uAccentColor.value.copy(this.tmpAccentColor);
+          }
           entry.trailMat.uniforms.uHaloColor.value.copy(this.tmpHaloColor);
           entry.trailMat.uniforms.uOpacity.value = trailOpacity;
           entry.trailMat.uniforms.uHdrBoost.value =
             1.02 + stateInfo.triggerGlow * 0.35 + (isAccent ? 0.14 : 0);
           entry.trailMesh.visible = true;
-        } else {
+        } else if (!projectile) {
           entry.trailMesh.visible = false;
         }
       }
@@ -797,6 +837,9 @@ export class BasketballNoteLayer {
 
   public dispose(): void {
     this.blades?.dispose();
+    this.shuriken?.dispose();
+    this.vector?.dispose();
+    this.heraldry?.dispose();
     this.wave?.dispose();
     this.pendant?.dispose();
     this.fallbackGeometry.dispose();
@@ -807,6 +850,11 @@ export class BasketballNoteLayer {
     for (const entry of this.ballPool) {
       entry.material.dispose();
       entry.bladeMaterial?.dispose();
+      entry.shuriken?.blade.dispose();
+      entry.shuriken?.trail.dispose();
+      entry.vector?.blade.dispose();
+      entry.vector?.trail.dispose();
+      entry.heraldryMaterial?.dispose();
       entry.waveMaterial?.dispose();
       entry.pendantMaterial?.dispose();
       entry.trailGeo.dispose();

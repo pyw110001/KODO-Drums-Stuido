@@ -197,6 +197,8 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   const ryu = theme.scene3d?.sceneId === 'ryu_shrine';
   const eclipse = theme.scene3d?.sceneId === 'berserk_eclipse';
   const sunset = theme.scene3d?.sceneId === 'champloo_sunset';
+  const konoha = theme.scene3d?.sceneId === 'konoha_village';
+  const lion = theme.scene3d?.sceneId === 'lion_charge';
   const ipSubtitle = (score.meta.animeOrGame || theme.sourceIp || '').trim();
 
   const sansSportStack =
@@ -204,6 +206,28 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   const serifNumeralStack =
     '"Georgia", "Times New Roman", "Noto Serif SC", "Songti SC", serif';
   const monoTimeStack = '"JetBrains Mono", "Consolas", monospace';
+
+  // The left corner is clear above the pilot in all five calibrated views.
+  if (theme.scene3d?.sceneId === 'zoe2_cockpit') {
+    return <div style={{position:'absolute',top:31,left:48,pointerEvents:'none',
+      fontFamily:sansSportStack,color:'#30180b'}}>
+      <div style={{font:'bold 16px Consolas,monospace',letterSpacing:4}}>
+        {ipSubtitle.toUpperCase()}
+      </div>
+      <div style={{font:'italic 800 38px/1.2 "Segoe UI",sans-serif',letterSpacing:-1,margin:'1px 0 5px'}}>
+        {score.meta.title}
+      </div>
+      <div style={{background:'#391f0e45',height:2}}>
+        <div style={{background:'#30180b',height:'100%',width:(progressRatio*100)+'%'}}/>
+      </div>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',
+        paddingTop:5,fontSize:17,fontWeight:700}}>
+        {currentSection?.label}
+        <span style={{fontFamily:monoTimeStack}}>{score.meta.bpm} BPM</span>
+        <span style={{fontFamily:monoTimeStack}}>{clampedMeasure} / {score.meta.totalMeasures}</span>
+      </div>
+    </div>;
+  }
 
   return (
     <AbsoluteFill
@@ -236,7 +260,11 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             alignItems: 'baseline',
             gap: 11,
             padding: '10px 68px 10px 22px',
-            background: ryu
+            background: lion
+              ? 'linear-gradient(90deg, rgba(10,21,69,.95), rgba(12,25,71,.8) calc(100% - 62px), transparent)'
+              : konoha
+              ? 'linear-gradient(90deg, rgba(8,32,44,.88), rgba(8,32,44,.7) calc(100% - 62px), transparent)'
+              : ryu
               ? 'linear-gradient(90deg, rgba(10,16,40,0.88) 0%, rgba(13,20,45,0.61) 68%, transparent 100%)'
               : sunset
                 ? 'linear-gradient(90deg, rgba(23,11,5,.78), rgba(23,11,5,.71) calc(100% - 62px), transparent)'
@@ -285,6 +313,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
           <span
             style={{
               fontSize: 28,
+              fontFamily: konoha ? '"Segoe UI", Arial, sans-serif' : undefined,
               fontWeight: 800,
               fontStyle: 'italic',
               letterSpacing: '0.03em',
@@ -305,7 +334,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
                 fontWeight: 600,
                 fontStyle: 'italic',
                 letterSpacing: '0.08em',
-                color: sunset ? '#FFDA91' : hexToRgba(champagneGold, 0.9),
+                color: konoha ? '#FFE6A5' : sunset ? '#FFDA91' : hexToRgba(champagneGold, 0.9),
                 textShadow: '0 2px 10px rgba(18,10,5,0.78)',
                 whiteSpace: 'nowrap',
               }}
@@ -323,7 +352,11 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             alignItems: 'center',
             gap: 10,
             padding: '5px 18px 5px 14px',
-            background: ryu
+            background: lion
+              ? 'linear-gradient(104deg, #142C7D, #224EB0)'
+              : konoha
+              ? 'linear-gradient(104deg, #A6370F, #E96B19)'
+              : ryu
               ? 'linear-gradient(104deg, #97182C 0%, #D53036 52%, #F45D3B 100%)'
               : eclipse
                 ? 'linear-gradient(104deg, #72111A 0%, #AF3022 58%, #CD5830 100%)'

@@ -3,6 +3,7 @@ import { Composition, getStaticFiles, type CalculateMetadataFunction } from 'rem
 import {
   BERSERK_ECLIPSE,
   FORCES_AUDIO_FILE,
+  LION_BPM,
   RYU_AUDIO_FILE,
   RYU_SHRINE,
   createRyuScore,
@@ -19,6 +20,10 @@ import {
 } from '@kodo/shared';
 import { DrumVideoComposition } from './DrumVideoComposition';
 import { DevilsStudio, devilsMetadata, devilsSchema } from './DevilsStudio';
+import { KonohaStudio, konohaMetadata, konohaSchema } from './KonohaStudio';
+import { Zoe2Studio, zoe2Metadata, zoe2Schema } from './Zoe2Studio';
+import { LionStudio, lionMetadata, lionSchema } from './LionStudio';
+import { LangressiaStudio, langressiaMetadata, langressiaSchema } from './LangressiaStudio';
 import { ChamplooStudio, champlooMetadata, champlooSchema } from './ChamplooStudio';
 import {
   DEFAULT_FPS,
@@ -28,6 +33,7 @@ import {
   RYU_COMPOSITION_ID,
   KAMAKURA_COMPOSITION_ID,
   KODO_COMPOSITION_ID,
+  LION_COMPOSITION_ID,
 } from './exports';
 
 type RootCompositionProps = DrumCompositionProps & Record<string, unknown>;
@@ -185,6 +191,76 @@ export const RemotionRoot: React.FC = () => {
         calculateMetadata={champlooMetadata}
         defaultProps={{
           camera: '随风横移',
+          environmentOnly: false,
+          orbitSpeed: 1,
+          exposure: 1,
+          clipStartSec: 0,
+          originalAudio: true,
+        }}
+      />
+      <Composition
+        id="KonohaVillage16x9"
+        component={KonohaStudio}
+        fps={60}
+        width={1920}
+        height={1080}
+        schema={konohaSchema}
+        calculateMetadata={konohaMetadata}
+        defaultProps={{
+          camera: '木叶漫游',
+          environmentOnly: false,
+          orbitSpeed: 1,
+          exposure: 1,
+          clipStartSec: 0,
+          originalAudio: true,
+        }}
+      />
+      <Composition
+        id={LION_COMPOSITION_ID}
+        component={LionStudio}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        schema={lionSchema}
+        calculateMetadata={lionMetadata}
+        defaultProps={{
+          camera: '交锋正面',
+          environmentOnly: false,
+          bpm: LION_BPM,
+          metronome: true,
+          orbitSpeed: 1,
+          exposure: 1,
+          clipStartSec: 0,
+        }}
+      />
+      <Composition
+        id="LionLangressia16x9"
+        component={LangressiaStudio}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        schema={langressiaSchema}
+        calculateMetadata={langressiaMetadata}
+        defaultProps={{
+          camera: '交锋正面',
+          environmentOnly: false,
+          orbitSpeed: 1,
+          exposure: 1,
+          clipStartSec: 0,
+          originalAudio: true,
+        }}
+      />
+      <Composition
+        id="Zoe2Cockpit16x9"
+        component={Zoe2Studio}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        schema={zoe2Schema}
+        calculateMetadata={zoe2Metadata}
+        defaultProps={{
+          camera: '自动微移',
+          backgroundMotion: '随乐增强',
           environmentOnly: false,
           orbitSpeed: 1,
           exposure: 1,

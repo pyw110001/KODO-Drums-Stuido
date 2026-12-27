@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 52">
+  <defs>
+    <g id="star">
+      <path fill="#273044" fill-rule="evenodd" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"
+        d="M0-24Q0-15 9-9L24 0Q15 0 9 9L0 24Q0 15-9 9L-24 0Q-15 0-9-9ZM0-4a4 4 0 1 0 .01 0Z"/>
+      <path id="edge" d="M0-24Q0-15 9-9L3-7Z" fill="#F2FAFF"/>
+      <use href="#edge" transform="rotate(90)"/>
+      <use href="#edge" transform="rotate(180)"/>
+      <use href="#edge" transform="rotate(270)"/>
+      <circle r="6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+    </g>
+  </defs>
+  <use href="#star" transform="translate(24 26) rotate(15)" color="#FF762E"/>
+  <use href="#star" transform="translate(72 26) rotate(-20)" color="#69D3FF"/>
+</svg>

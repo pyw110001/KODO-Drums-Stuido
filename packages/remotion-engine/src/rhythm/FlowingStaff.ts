@@ -6,6 +6,7 @@ import {
   getBeatSpacing,
   offsetOnBeat,
   evaluateLanePoint,
+  rhythmPhase,
   sampleRibbonCurve,
 } from './RhythmPathMapping.js';
 
@@ -18,7 +19,7 @@ const MAX_MEASURE_TICKS = 10;
 //   1. Core Line    (#FFF0CE crisp warm-white luminous filament)
 //   2. Ribbon Body  (#E9BA73 soft silky champagne-gold gradient, feathered edges)
 //   3. Soft Halo    (#FFAD55 low-intensity warm orange outer aura)
-//   4. Flow Texture (deterministic silk light streaks drifting smoothly along uTime)
+//   4. Flow Texture (deterministic silk light streaks driven by two phases)
 // ---------------------------------------------------------------------------
 const SILK_RIBBON_VERT = /* glsl */ `
   attribute float aAlphaFade;
@@ -33,7 +34,7 @@ const SILK_RIBBON_VERT = /* glsl */ `
 `;
 
 const SILK_RIBBON_FRAG = /* glsl */ `
-  uniform float uTime;
+  uniform vec2 uPhase;
   uniform vec3 uPrimaryColor;
   uniform vec3 uAccentColor;
   uniform vec3 uHaloColor;
@@ -63,9 +64,8 @@ const SILK_RIBBON_FRAG = /* glsl */ `
     float halo = exp(-pow(d / 0.82, 1.48)) * smoothstep(1.0, 0.02, d) * 0.55;
 
     // 4. Deterministic Flow Texture: drifting silk light filaments along deltaBeat
-    // Notes flow toward -deltaBeat, so streaks drift gracefully along (vUv.x + uTime * speed)
-    float phaseA = vUv.x * 1.9 + uTime * 2.35 + uLaneSeed * 2.1 + vUv.y * 2.8;
-    float phaseB = vUv.x * 4.3 + uTime * 4.10 - uLaneSeed * 1.7 - vUv.y * 3.4;
+    float phaseA = vUv.x * 1.9 + uPhase.x + uLaneSeed * 2.1 + vUv.y * 2.8;
+    float phaseB = vUv.x * 4.3 + uPhase.y - uLaneSeed * 1.7 - vUv.y * 3.4;
     float waveA = 0.5 + 0.5 * sin(phaseA);
     float waveB = 0.5 + 0.5 * sin(phaseB);
     float silkStreak = smoothstep(0.28, 0.96, waveA * 0.62 + waveB * 0.38);
@@ -101,7 +101,7 @@ const SILK_RIBBON_FRAG = /* glsl */ `
 // Pure additive luminous silk haze — ZERO dark occlusion of the gymnasium!
 // ---------------------------------------------------------------------------
 const SILK_VEIL_FRAG = /* glsl */ `
-  uniform float uTime;
+  uniform vec2 uPhase;
   uniform vec3 uPrimaryColor;
   uniform vec3 uAccentColor;
   uniform vec3 uHaloColor;
@@ -117,8 +117,8 @@ const SILK_VEIL_FRAG = /* glsl */ `
     float edgeV = smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
 
     // Delicate diagonal silk sheen threads running through the translucent band
-    float sheen1 = 0.5 + 0.5 * sin(vUv.x * 1.45 + uTime * 1.75 + vUv.y * 7.5);
-    float sheen2 = 0.5 + 0.5 * sin(vUv.x * 3.10 + uTime * 2.95 - vUv.y * 11.0 + 1.3);
+    float sheen1 = 0.5 + 0.5 * sin(vUv.x * 1.45 + uPhase.x + vUv.y * 7.5);
+    float sheen2 = 0.5 + 0.5 * sin(vUv.x * 3.10 + uPhase.y - vUv.y * 11.0 + 1.3);
     float silkPattern = smoothstep(0.35, 0.95, sheen1 * 0.65 + sheen2 * 0.35);
 
     // Subtle localized trigger shimmer wave across the staff at deltaBeat = 0
@@ -230,7 +230,7 @@ export class FlowingStaff {
       vertexShader: SILK_RIBBON_VERT,
       fragmentShader: SILK_VEIL_FRAG,
       uniforms: {
-        uTime: { value: 0 },
+        uPhase: { value: new THREE.Vector2() },
         uPrimaryColor: { value: new THREE.Color('#FFF0CE') },
         uAccentColor: { value: new THREE.Color('#E9BA73') },
         uHaloColor: { value: new THREE.Color('#FFAD55') },
@@ -285,7 +285,7 @@ export class FlowingStaff {
         vertexShader: SILK_RIBBON_VERT,
         fragmentShader: SILK_RIBBON_FRAG,
         uniforms: {
-          uTime: { value: 0 },
+          uPhase: { value: new THREE.Vector2() },
           uPrimaryColor: { value: new THREE.Color('#FFF0CE') },
           uAccentColor: { value: new THREE.Color('#E9BA73') },
           uHaloColor: { value: new THREE.Color('#FFAD55') },
@@ -468,7 +468,8 @@ export class FlowingStaff {
     (this.veilGeo.attributes.uv as THREE.BufferAttribute).needsUpdate = true;
     (this.veilGeo.attributes.aAlphaFade as THREE.BufferAttribute).needsUpdate = true;
 
-    this.veilMat.uniforms.uTime.value = timeSec;
+    const loop = theme.loopDurationSec;
+    this.veilMat.uniforms.uPhase.value.set(rhythmPhase(timeSec, 1.75, loop), rhythmPhase(timeSec, 2.95, loop));
     this.veilMat.uniforms.uPrimaryColor.value.copy(primaryColor);
     this.veilMat.uniforms.uAccentColor.value.copy(accentColor);
     this.veilMat.uniforms.uHaloColor.value.copy(haloColor);
@@ -488,7 +489,7 @@ export class FlowingStaff {
     for (let r = 0; r < this.ribbons.length; r++) {
       const entry = this.ribbons[r];
       // Hide upper tactical guide filament cleanly if tactical markers are disabled
-      if (entry.slot > 8.5 && (!theme.showTacticalMarkers || theme.id === 'CHAMPLOO' || theme.id === 'DMC')) {
+      if (entry.slot > 8.5 && (!theme.showTacticalMarkers || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION' || theme.id === 'ZOE2')) {
         entry.mesh.visible = false;
         continue;
       }
@@ -524,7 +525,7 @@ export class FlowingStaff {
       (entry.geometry.attributes.aAlphaFade as THREE.BufferAttribute).needsUpdate = true;
 
       const u = entry.material.uniforms;
-      u.uTime.value = timeSec;
+      u.uPhase.value.set(rhythmPhase(timeSec, 2.35, loop), rhythmPhase(timeSec, 4.10, loop));
       u.uPrimaryColor.value.copy(primaryColor);
       u.uAccentColor.value.copy(accentColor);
       u.uHaloColor.value.copy(haloColor);

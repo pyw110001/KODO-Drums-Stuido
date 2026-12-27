@@ -11,13 +11,20 @@ import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
 } from './RhythmPathMapping.js';
-import { seededRandom } from '../utils/deterministic.js';
+import { hashString, seededRandom } from '../utils/deterministic.js';
 
 const MAX_RIPPLE_POOL = 18;
 const MAX_ARC_POOL = 16;
 const ARC_SEGMENTS = 22;
 const MAX_PARTICLES = 240;
 const MAX_HIT_LIGHTS = 3;
+
+// At fractional seconds per beat, the clock and a time-shifted copy of the
+// same attack can differ by a few ulps. Both must trigger on the same frame.
+function attackAge(now: number, attack: number): number {
+  const dt = now - attack;
+  return Math.abs(dt) < 1e-9 ? 0 : dt;
+}
 
 // ---------------------------------------------------------------------------
 // Concentric Double-Ring Golden Contact Halo Shader (flat/tangent to ribbon)
@@ -494,7 +501,7 @@ export class HitEffectsLayer {
         continue;
       }
 
-      const ageSec = currentTimeSec - hit.timeSec;
+      const ageSec = attackAge(currentTimeSec, hit.timeSec);
       if (ageSec < -0.025 || ageSec > SPARK_LIFE) continue;
 
       const meta = DRUM_PIECE_MAP[hit.piece];
@@ -531,7 +538,8 @@ export class HitEffectsLayer {
       if (sample.alphaFade < 0.02) continue;
 
       // Chibi sprites draw a separate halo at each face, including simultaneous crashes.
-      if (theme.ballStyle !== 'dual_katana' && (!isCymbal || (crash && !hasChibiHalos)) && ageSec >= -0.02 && ageSec <= life) {
+      const bladeFlash = theme.ballStyle === 'dual_katana' || theme.ballStyle === 'shuriken' || theme.ballStyle === 'vector';
+      if (!bladeFlash && (!isCymbal || (crash && !hasChibiHalos)) && ageSec >= -0.02 && ageSec <= life) {
         const progress = THREE.MathUtils.clamp((ageSec + 0.02) / (life + 0.02), 0, 1);
         const pieceRadius = hit.piece.startsWith('crash')
           ? 0.96
@@ -573,7 +581,7 @@ export class HitEffectsLayer {
           binormal: sample.binormal,
           normal: sample.normal,
           ageSec,
-          seed: i * 19.37 + 3.1,
+          seed: theme.loopDurationSec ? hashString(hit.id) : i * 19.37 + 3.1,
           isAccent,
         });
       }
@@ -692,11 +700,13 @@ export class HitEffectsLayer {
 
     for (let i = 0; i < this.voiceLinks.length && slotIdx < MAX_ARC_POOL; i++) {
       const link = this.voiceLinks[i];
-      if (link.isCymbal && (theme.showTacticalMarkers === false || theme.ballStyle === 'dual_katana')) continue;
+      const weaponTrail = theme.ballStyle === 'shuriken' || theme.ballStyle === 'vector' || theme.ballStyle === 'heraldry';
+      const bladeFlash = theme.ballStyle === 'dual_katana' || weaponTrail;
+      if (link.isCymbal && (theme.showTacticalMarkers === false || bladeFlash)) continue;
 
       const dur = Math.max(0.06, link.to.timeSec - link.from.timeSec);
-      const rawT = (currentTimeSec - link.from.timeSec) / dur;
-      const postArrival = currentTimeSec - link.to.timeSec;
+      const rawT = attackAge(currentTimeSec, link.from.timeSec) / dur;
+      const postArrival = attackAge(currentTimeSec, link.to.timeSec);
       if (rawT < 0 || postArrival > 0.36) continue;
 
       const dBeatFrom = link.from.globalBeat - currentBeat;
@@ -712,7 +722,7 @@ export class HitEffectsLayer {
       const s0 = evaluateLanePoint(dBeatFrom, resolveEffectSlot(link.from.piece), theme, currentTimeSec);
       const s1 = evaluateLanePoint(dBeatTo, resolveEffectSlot(link.to.piece), theme, currentTimeSec);
       const curveAlpha = Math.min(s0.alphaFade, s1.alphaFade) * (theme.arcGain ?? 1) *
-        (theme.ballStyle === 'dual_katana' ? .28 : 1) * (theme.adaptiveSpacing && dur<.17 ? .48 : 1);
+        (bladeFlash ? .28 : 1) * (theme.adaptiveSpacing && dur<.17 ? .48 : 1);
       if (curveAlpha < 0.02) continue;
 
       const lift = link.isCymbal ? 0.04 : 0.14;
@@ -801,7 +811,7 @@ export class HitEffectsLayer {
       slot.mesh.visible = true;
 
       // Luminous leading pearl spark flying along the thin golden arc
-      if (rawT <= 1.04) {
+      if (rawT <= 1.04 && !weaponTrail) {
         const tip = this.tmpCurvePts[ARC_SEGMENTS];
         slot.pearlMesh.position.copy(tip);
         slot.pearlMesh.scale.setScalar(

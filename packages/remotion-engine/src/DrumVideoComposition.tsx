@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { AbsoluteFill, Audio, useCurrentFrame, useVideoConfig } from 'remotion';
 import {
   computeTimedHits,
+  createLionClickTrack,
   getBeatsPerMeasure,
   getEnergyAtBeat,
   getResolvedScene3D,
@@ -30,6 +31,10 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   const { fps } = useVideoConfig();
 
   const timedHits = useMemo(() => computeTimedHits(score), [score]);
+  const practiceTrack = useMemo(() => (
+    score.audio.metronomeExercise && !score.audio.originalAudioUrl && score.audio.mix.clickGain > .01
+      ? createLionClickTrack(score) : undefined
+  ), [score]);
   const beatsPerMeasure = getBeatsPerMeasure(score);
 
   // Absolute song playback clock accounting for partial clip start offsets
@@ -125,11 +130,14 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
           currentSection={currentSection}
           sectionEnergy={sectionEnergy}
           timedHits={timedHits}
-          headerOnly={scene3d.sceneId === 'dmc_office' || scene3d.sceneId === 'champloo_sunset'}
+          headerOnly={scene3d.sceneId === 'dmc_office' || scene3d.sceneId === 'champloo_sunset'
+            || scene3d.sceneId === 'konoha_village' || scene3d.sceneId === 'lion_charge'
+            || scene3d.sceneId === 'zoe2_cockpit'}
         />
       )}
 
       {/* Original Song Audio Track (when provided) */}
+      {practiceTrack && <Audio src={practiceTrack} startFrom={Math.round(safeClipStart * fps)} />}
       {hasOriginalAudio && (
         <Audio
           src={score.audio.originalAudioUrl!}

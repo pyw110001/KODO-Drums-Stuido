@@ -56,6 +56,14 @@ Both scenes use hand-painted summer materials. Choose section-based shots, conti
 
 ---
 
+### Knights Errant · Forest Charge
+
+[Open the original recording on stage](http://127.0.0.1:5173/?project=langressia1#stage). Use **Battle HUD** to switch between the score and combat stats during playback. **Charge 10s** exports a scored excerpt with the original audio.
+
+Web Studio and the render queue read `data/assets/knights-errant.m4a`. Remotion Studio uses a copy at `packages/remotion-engine/public/local-audio/knights-errant.m4a` for `LionLangressia16x9`. Both files stay local. When the server first finds the new recording, it keeps the original stage link and preserves edited versions of the previous score as separate projects.
+
+Select `LionCharge16x9` in Remotion Studio for the independent 120 BPM drill. Run `pnpm check:lion` to test timing, migration and rendering with a temporary database.
+
 ## Project Structure
 
 ```text

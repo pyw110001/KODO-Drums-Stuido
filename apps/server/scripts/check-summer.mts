@@ -8,6 +8,10 @@ import { fileURLToPath } from 'node:url';
 import {
   BERSERK_ECLIPSE,
   CHAMPLOO,
+  KONOHA,
+  LION,
+  ZOE2,
+  PRESET_THEMES,
   DMC,
   RYU_SHRINE,
   SUMMER_COAST,
@@ -153,7 +157,9 @@ try {
   assert.equal(demo.score.meta.totalMeasures, 32);
   assert.equal(demo.score.hits.length, 414);
   assert.throws(() => fullProject(store.listProjects(), false, demo.id), /32-measure/);
-  assert.deepEqual(store.listThemes().map((t) => t.id), [SUMMER_GYM, SUMMER_COAST, BERSERK_ECLIPSE, RYU_SHRINE, DMC, CHAMPLOO]);
+  const expectedThemes = PRESET_THEMES.map(t => t.id);
+  assert.deepEqual(expectedThemes.slice(0, 9), [SUMMER_GYM, SUMMER_COAST, BERSERK_ECLIPSE, RYU_SHRINE, DMC, CHAMPLOO, KONOHA, LION, ZOE2]);
+  assert.deepEqual(store.listThemes().map((t) => t.id), expectedThemes);
   for (const retired of db.themes) {
     assert.equal(store.getTheme(retired.id), undefined);
     assert.throws(() => store.upsertTheme(retired), /Retired scene/);
@@ -243,7 +249,7 @@ try {
       const saved = reopened.getTheme(themeId)!;
       assert.equal(reopened.getProject(project.id)!.themeId, themeId);
       assert.equal(saved.scene3d!.animeStyle!.renderMode, 'anime');
-      assert.deepEqual(reopened.listThemes().map((t) => t.id), [SUMMER_GYM, SUMMER_COAST, BERSERK_ECLIPSE, RYU_SHRINE, DMC, CHAMPLOO]);
+      assert.deepEqual(reopened.listThemes().map((t) => t.id), expectedThemes);
       assert.equal(getResolvedRhythmTheme(saved).bloomIntensity, values.bloomStrength);
       const actual = getResolvedScene3D(saved);
       assert.deepEqual(actual.camera3d, { ...scene.camera3d, ...values });

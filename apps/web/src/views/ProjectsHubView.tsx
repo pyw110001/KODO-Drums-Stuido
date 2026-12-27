@@ -3,7 +3,7 @@ import {
   AudioLines, ChevronLeft, ChevronRight, Clapperboard, FileMusic, ListMusic, Play, Plus, Trash2,
 } from 'lucide-react';
 import {
-  DMC_PROJECT_ID, KIRAMEKU_TOKI_PROJECT_ID, projectSceneId, type ProjectRecord, type ThemePackageJSON,
+  DMC_PROJECT_ID, KIRAMEKU_TOKI_PROJECT_ID, LION_PROJECT_ID, projectSceneId, type ProjectRecord, type ThemePackageJSON,
 } from '@kodo/shared';
 import { sceneLabels, scenePoster, themeName } from '../lib/scenePoster';
 import { useI18n } from '../lib/i18n';
@@ -146,7 +146,7 @@ export function ProjectsHubView({
               const scene = byId.get(projectSceneId(song)) ?? themes[0] ?? activeTheme;
               const [source, place] = sceneLabels(scene, locale);
               const { bpm, totalMeasures, title } = song.score.meta;
-              const demo = song.id === 'slam-dunk-demo';
+              const demo = song.id === 'slam-dunk-demo' || song.id === LION_PROJECT_ID;
               return (
                 <li key={song.id} data-selected={selected}>
                   <button type="button" className="hub-select" aria-pressed={selected}

@@ -364,6 +364,11 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
       audio: {
         ...prev.audio,
         originalAudioUrl: res.url,
+        originalAudioPath: res.path,
+        ...(prev.audio.metronomeExercise ? {
+          metronomeExercise: false,
+          mix: { ...prev.audio.mix, originalGain: 1, clickGain: 0 },
+        } : {}),
       },
     }));
   };

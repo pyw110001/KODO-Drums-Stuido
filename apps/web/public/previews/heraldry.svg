@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 52">
+  <g transform="translate(24 26) rotate(-36)" stroke="#071127" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M0-27 4.7-19 5.4 9H-5.4L-4.7-19Z" fill="#f3fdff"/>
+    <path d="M0-23 3.2-18 3.6 7H-3.6L-3.2-18Z" fill="#317dff" stroke="none"/>
+    <path d="M0-23 0 7H-3.6L-3.2-18Z" fill="#80dfff" stroke="none"/>
+    <path d="M-2.6 10H2.6V22H-2.6Z" fill="#296bfe"/>
+    <path d="M0 5 -9 4 -14 1 -13 8 -10 10 0 12 10 10 13 8 14 1 9 4Z" fill="#ffbd3a"/>
+    <path d="M-12 4 -9 6 9 6 12 4" stroke="#fff299" fill="none"/>
+    <path d="M0 3 5 8 0 13 -5 8Z" fill="#1959ee" stroke="#fff395"/>
+    <path d="M0 18 4 22 0 26 -4 22Z" fill="#ffbd3a"/>
+  </g>
+  <g transform="translate(71 25) rotate(7)" stroke-linejoin="round">
+    <path d="M0-22Q8-18 20-16L19-3Q18 12 0 24Q-18 12-19-3L-20-16Q-8-18 0-22Z" fill="#ffbd3a" stroke="#071127" stroke-width="2"/>
+    <path d="M0-18Q7-14 16-13L15-3Q14 10 0 20Q-14 10-15-3L-16-13Q-7-14 0-18Z" fill="#dae9ff" stroke="#182751" stroke-width="1.4"/>
+    <path d="M0-17 3-15V-6L14-7V0L3-1V16L0 19 -3 16V-1L-14 0V-7L-3-6V-15Z" fill="#ef3326"/>
+    <path d="M0-17 3-15V-6L14-7 0-4Z" fill="#ff8277"/>
+    <path d="M0-4 3-1V16L0 19Z" fill="#a41221"/>
+  </g>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 76">
+  <defs>
+    <linearGradient id="plate" x2="0.2" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".4" stop-color="#afc8d6"/>
+      <stop offset="1" stop-color="#436374"/>
+    </linearGradient>
+    <g id="bolt" stroke-linejoin="round">
+      <path d="M-20 0 26-21 17-6 24 0 17 6 26 21Z" stroke="#0b202e" stroke-width="3" fill="url(#plate)"/>
+      <path d="M-6-7 25-20 17-12ZM-6 7 25 20 17 12Z" fill="currentColor"/>
+      <path d="M-33 0-4-12 10-9 24 0 10 9-4 12Z" fill="#152636" stroke="#94b3c2" stroke-width="1.7"/>
+      <path d="M-30 0-10-6-15 0-10 6Z" fill="#eefaff"/>
+      <path d="M6 0 19-5 25 0 19 5Z" fill="currentColor"/>
+    </g>
+  </defs>
+  <g transform="translate(38 31) rotate(-12)" color="#ff5446">
+    <use href="#bolt"/>
+    <ellipse rx="11" ry="9" fill="#fff7df" stroke="currentColor" stroke-width="6"/>
+  </g>
+  <g transform="translate(90 44) rotate(-12)" color="#31ffd4">
+    <use href="#bolt"/>
+    <path d="M-12 0 0-10 12 0 0 10Z" fill="#eff" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+</svg>

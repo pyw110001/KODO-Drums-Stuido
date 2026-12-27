@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import {
@@ -6,6 +7,9 @@ import {
   createForcesProject,
   DMC_AUDIO_FILE, DMC_PROJECT_ID, createDevilsProject,
   CHAMPLOO_AUDIO_FILE, CHAMPLOO_PROJECT_ID, createChamplooProject,
+  KONOHA_AUDIO_FILE, KONOHA_PROJECT_ID, createKonohaProject,
+  ZOE2, ZOE2_AUDIO_FILE, ZOE2_PROJECT_ID, ZOE2_PROJECT_NAME, createZoe2Project,
+  LANGRESSIA_AUDIO_FILE, LANGRESSIA_PROJECT_ID, createLangressiaProject,
   RYU_AUDIO_FILE,
   RYU_PROJECT_ID,
   createRyuProject,
@@ -28,6 +32,7 @@ export interface DatabaseSchema {
   version: number;
   projects: ProjectRecord[];
   seededAudioProjectIds?: string[];
+  seededExerciseIds?: string[];
   themes: ThemePackageJSON[];
   renderJobs: RenderJobRecord[];
   aiSettings: AIProviderConfig;
@@ -50,6 +55,31 @@ export const DEFAULT_AI_CONFIG: AIProviderConfig = {
 
 function cloneDeep<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+// Existing installations cache built-in labels. Update only the returned
+// copies of original preset strings, keeping edits and stored data intact.
+function projectLabels(project: ProjectRecord): ProjectRecord {
+  if (project.id !== ZOE2_PROJECT_ID) return project;
+  if (project.name === 'Beyond the Bounds · ZOE2 驾驶舱') project.name = ZOE2_PROJECT_NAME;
+  for (const section of project.score.sections ?? []) {
+    if (section.id === 'zoe2-section-15' && section.label === '引擎预热') section.label = '序章 · 渐强';
+    if (section.id === 'zoe2-section-39' && section.label === '峡谷追击') section.label = '双人对峙';
+  }
+  return project;
+}
+
+function themeLabels(theme: ThemePackageJSON): ThemePackageJSON {
+  if (theme.id !== ZOE2) return theme;
+  const preset = getThemeById(ZOE2);
+  const oldName = 'ZONE OF THE ENDERS 2 · 驾驶舱';
+  if (theme.name === oldName) theme.name = preset.name;
+  if (theme.scene3d?.arenaLabel === oldName) theme.scene3d.arenaLabel = preset.name;
+  if (theme.description === '驾驶舱里，锁定环追踪夕阳下的机甲。底鼓和军鼓射出红、青两色的飞翼弹，六台机甲随镲声切换表情。') {
+    theme.description = preset.description;
+  }
+  if (theme.tags?.join('|') === '驾驶舱|机甲|3D|Beyond the Bounds') theme.tags = [...preset.tags];
+  return theme;
 }
 
 // Repair old cross-scene selections without rewriting scores, theme edits or edit times.
@@ -100,14 +130,41 @@ function createInitialSeed(): DatabaseSchema {
   };
 }
 
+const legacyLionAudio = '/api/assets/LANGRESSIA1.mp3';
+
+// The old preset's score excludes the machine-specific recording path.
+// An edited score belongs to its old recording, even if only its mix changed.
+function migrateLionRecording(db: DatabaseSchema): boolean {
+  const index = db.projects.findIndex(p => p.id === LANGRESSIA_PROJECT_ID);
+  const previous = db.projects[index];
+  if (previous?.score.audio?.originalAudioUrl !== legacyLionAudio) return false;
+  const recording = path.join(ASSETS_DIR, LANGRESSIA_AUDIO_FILE);
+  if (!fs.statSync(recording, { throwIfNoEntry: false })?.isFile()) return false;
+  const normalized = JSON.stringify(previous.score, (key, value) =>
+    key === 'originalAudioPath' ? undefined : value);
+  const unchanged = previous.name === 'LANGRESSIA1 · 林间冲锋' &&
+    previous.animeOrGame === '狮骑 · 林间冲锋' &&
+    createHash('sha256').update(normalized).digest('hex') ===
+      'ffc003d75dc5c7176844670ae883f30d11e67adb81cec64b832a9aa16026c7b1';
+  if (!unchanged) {
+    db.projects.push({ ...previous, id: 'lion-archive-' + nanoid(8) });
+  }
+  const next = createLangressiaProject(new Date().toISOString(), recording);
+  db.projects[index] = { ...next, createdAt: previous.createdAt };
+  return true;
+}
+
 // An existing workspace may receive the local recording after its first run.
 // Remember the first import independently of projects so a deletion persists.
 function seedLocalRecordings(db: DatabaseSchema): boolean {
-  let changed = false;
+  let changed = migrateLionRecording(db);
   for (const [id, file, create] of [
     [RYU_PROJECT_ID, RYU_AUDIO_FILE, createRyuProject],
     [DMC_PROJECT_ID, DMC_AUDIO_FILE, createDevilsProject],
     [CHAMPLOO_PROJECT_ID, CHAMPLOO_AUDIO_FILE, createChamplooProject],
+    [KONOHA_PROJECT_ID, KONOHA_AUDIO_FILE, createKonohaProject],
+    [ZOE2_PROJECT_ID, ZOE2_AUDIO_FILE, createZoe2Project],
+    [LANGRESSIA_PROJECT_ID, LANGRESSIA_AUDIO_FILE, createLangressiaProject],
   ] as const) {
     if (db.seededAudioProjectIds?.includes(id)) continue;
     if (!db.projects.some(p => p.id === id)) {
@@ -157,6 +214,8 @@ export class LocalStore {
         projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
         seededAudioProjectIds: Array.isArray(parsed.seededAudioProjectIds)
           ? parsed.seededAudioProjectIds : [],
+        // Keep legacy drill markers when loading an older local library.
+        ...(Array.isArray(parsed.seededExerciseIds) ? { seededExerciseIds: parsed.seededExerciseIds } : {}),
         themes: Array.isArray(parsed.themes) ? parsed.themes : seed.themes,
         renderJobs: Array.isArray(parsed.renderJobs) ? parsed.renderJobs : [],
         aiSettings: {
@@ -262,14 +321,14 @@ export class LocalStore {
 
   // --- Projects ---
   listProjects(): ProjectRecord[] {
-    return cloneDeep(this.state.projects).sort(
+    return cloneDeep(this.state.projects).map(projectLabels).sort(
       (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
     );
   }
 
   getProject(id: string): ProjectRecord | undefined {
     const found = this.state.projects.find((p) => p.id === id);
-    return found ? cloneDeep(found) : undefined;
+    return found ? projectLabels(cloneDeep(found)) : undefined;
   }
 
   createProject(
@@ -320,12 +379,12 @@ export class LocalStore {
 
   // --- Themes ---
   listThemes(): ThemePackageJSON[] {
-    return cloneDeep(this.state.themes);
+    return cloneDeep(this.state.themes).map(themeLabels);
   }
 
   getTheme(id: string): ThemePackageJSON | undefined {
     const found = this.state.themes.find((t) => t.id === id);
-    return found ? cloneDeep(found) : undefined;
+    return found ? themeLabels(cloneDeep(found)) : undefined;
   }
 
   upsertTheme(theme: ThemePackageJSON): ThemePackageJSON {
