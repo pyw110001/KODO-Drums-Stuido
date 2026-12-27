@@ -1,13 +1,11 @@
 import React, { useMemo } from 'react';
 import { AbsoluteFill, Audio, useCurrentFrame, useVideoConfig } from 'remotion';
 import {
-  computeTimedHits,
   createLionClickTrack,
   getBeatsPerMeasure,
-  getEnergyAtBeat,
   getResolvedScene3D,
   getSectionAtMeasure,
-  timeSecToGlobalBeat,
+  usesLionField,
   type DrumCompositionProps,
 } from '@kodo/shared';
 import { AnimeHud } from './layers/AnimeHud';
@@ -17,6 +15,7 @@ import { ScoreLightStaff } from './layers/ScoreLightStaff';
 import { VfxField } from './layers/VfxField';
 import { ThreeScoreStage } from './three/ThreeScoreStage';
 import { computeCameraRig } from './utils/cameraRig';
+import { renderTiming } from './utils/renderTiming';
 import { clamp } from './utils/deterministic';
 
 export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
@@ -30,7 +29,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  const timedHits = useMemo(() => computeTimedHits(score), [score]);
+  const { hits: timedHits, clock } = renderTiming(score);
   const practiceTrack = useMemo(() => (
     score.audio.metronomeExercise && !score.audio.originalAudioUrl && score.audio.mix.clickGain > .01
       ? createLionClickTrack(score) : undefined
@@ -42,12 +41,13 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   const songTimeSec = safeClipStart + frame / fps;
   const effectiveFrame = Math.round(songTimeSec * fps);
 
-  const currentBeat = timeSecToGlobalBeat(songTimeSec, score);
+  const currentBeat = clock.toBeat(songTimeSec);
   const currentMeasure = Math.max(1, Math.floor(currentBeat / beatsPerMeasure) + 1);
   const currentSection = getSectionAtMeasure(currentMeasure, score.sections);
-  const sectionEnergy = getEnergyAtBeat(currentBeat, score);
+  const sectionEnergy = currentSection?.energy ?? 0.65;
 
-  const camera = computeCameraRig({
+  const scene3d = useMemo(() => getResolvedScene3D(theme), [theme]);
+  const camera = scene3d.enabled !== false ? null : computeCameraRig({
     timeSec: songTimeSec,
     timedHits,
     camera: theme.camera,
@@ -60,9 +60,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
       (score.audio.mix?.originalGain ?? 1) > 0.001
   );
 
-  const scene3d = getResolvedScene3D(theme);
-  const useCinema3D = scene3d.enabled !== false;
-  const isEnvPreview = useCinema3D && Boolean(scene3d.environmentPreviewMode);
+  const isEnvPreview = !camera && Boolean(scene3d.environmentPreviewMode);
 
   return (
     <AbsoluteFill
@@ -72,7 +70,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
         userSelect: 'none',
       }}
     >
-      {useCinema3D ? (
+      {!camera ? (
         <ThreeScoreStage
           score={score}
           theme={theme}
@@ -120,7 +118,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
       )}
 
       {/* Layer 6: Minimalist Cinema HUD (cleanly hidden in Pure Environment Preview Mode) */}
-      {!isEnvPreview && (
+      {!isEnvPreview && !usesLionField(scene3d, score) && (
         <AnimeHud
           score={score}
           theme={theme}

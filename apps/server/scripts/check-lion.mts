@@ -11,12 +11,16 @@ import {
   LANGRESSIA_AUDIO_FILE, LANGRESSIA_DURATION, LANGRESSIA_PROJECT_ID, createLangressiaScore,
   computeTimedHits, createLionClickTrack, createLionProject, createLionScore, getResolvedScene3D,
   getScenePreviewRange, getScoreDurationSec, getThemeById, getVerificationCameraOptions, globalBeatToTimeSec,
-  projectSceneId, resolveScene3DId, timeSecToGlobalBeat,
+  projectSceneId, resolveScene3DId, timeSecToGlobalBeat, usesLionField,
 } from '@kodo/shared';
 import { synthesizeProceduralTheme } from '../src/services/aiDirector.js';
 import { renderDrumScoreToWav } from '../src/services/synthWav.js';
 import { HeraldryNotes } from '../../../packages/remotion-engine/src/rhythm/HeraldryNotes.js';
 import { battleBeat } from '../../../packages/remotion-engine/src/three/LionPass.js';
+import { LION_ART, LION_CELLS } from '../../../packages/remotion-engine/src/three/lion/atlas.js';
+import {
+  guard, ride, strikeBeat, GUARD_COUNT, START_TURN, chargeEcho, ECHO_OPACITY, ECHO_STEP,
+} from '../../../packages/remotion-engine/src/three/lion/formation.js';
 import { exerciseWindow } from '../../../packages/remotion-engine/src/utils/exerciseWindow.js';
 import type { DatabaseSchema } from '../src/db/store.js';
 
@@ -45,6 +49,7 @@ for (const geo of [props.sword, props.shield]) {
 props.dispose();
 
 const score = createLionScore();
+assert.equal(usesLionField(scene, score), false, 'keep the classic practice stage');
 const hits = computeTimedHits(score);
 assert.equal(score.audio.originalAudioUrl, undefined);
 assert.equal(getScoreDurationSec(score), LION_DURATION);
@@ -92,6 +97,85 @@ for (let beat = 0; beat < 128; beat++) {
 }
 assert(wav.readInt16LE(46) > wav.readInt16LE(46 + hz));
 assert.deepEqual(wav.subarray(44, 44 + hz * 16), wav.subarray(wav.length - hz * 16));
+
+function checkField(phase: (seconds: number) => number) {
+  // Sample the recording's real beat map, including the slowing final return.
+  const column = Array.from({ length: GUARD_COUNT }, (_, i) => i);
+  const opening = ride(phase(0));
+  assert.equal(opening.sheet, 'action');
+  assert.equal(opening.frame, 0);
+  assert.equal(GUARD_COUNT, 10);
+  assert.equal(ECHO_OPACITY.length, 3);
+
+  let clearance = Infinity;
+  function checkTurn(beat: number) {
+    const r = ride(beat);
+    // Use the full registered sprite, including the horse's tail and cape.
+    const [left, , , , pivot, scale = 1] = LION_CELLS[r.sheet][r.frame];
+    const tail = r.x + (left - pivot) * r.scale * scale;
+    for (const j of column) {
+      const s = guard(beat, j);
+      assert(s.down, 'the shield wall rose before the knight passed');
+      const [, , right, , origin] = LION_CELLS.guard[s.frame];
+      clearance = Math.min(clearance, tail - s.x - (right - origin) * s.scale);
+    }
+  }
+
+  const routes = new Set<number>();
+  for (let lap = 0; lap < 44; lap++) {
+    const start = lap * LION_BEATS_PER_CYCLE;
+    routes.add(ride(start + 1).x);
+    for (const i of column) {
+      const impact = start + strikeBeat(i);
+      const s = guard(impact, i);
+      assert(Math.abs(ride(impact).x + 189 - s.x) < 1e-6, 'shield and sword diverge');
+      assert.equal(s.frame, 6);
+      assert(guard(start + 6.5, i).down && !guard(start + 13, i).down);
+    }
+    checkTurn(start + START_TURN - 1e-6);
+    const attack = start + 4.5;
+    for (const [i, alpha] of ECHO_OPACITY.entries()) {
+      const echo = chargeEcho(attack, ride(attack), i);
+      assert(echo, 'missing afterimage during the charge');
+      assert.equal(echo.opacity, alpha);
+      assert.deepEqual(echo.past, ride(attack - ECHO_STEP * (i + 1)));
+    }
+  }
+  assert.equal(routes.size, 4);
+
+  let last = opening;
+  let turns = 0;
+  for (let f = 1; f / 60 < LANGRESSIA_DURATION; f++) {
+    const beat = phase(f / 60);
+    const r = ride(beat);
+    assert(Math.abs(r.x - last.x) < 45, 'rider position jumped at ' + f);
+    if (r.facing === -1 && last.facing === 1) turns++;
+    if (r.facing === 1 && r.phase >= START_TURN) checkTurn(beat);
+    let x = r.x, alpha = 1;
+    for (const i of ECHO_OPACITY.keys()) {
+      const echo = chargeEcho(beat, r, i);
+      if (!echo) {
+        alpha = 0;
+        continue;
+      }
+      assert(!r.back && r.phase > 2.8 && r.phase < START_TURN, 'trail outside the attack');
+      assert(echo.past.facing === 1 && echo.past.x < x, 'echo ahead of its source');
+      assert(echo.past.scale === r.scale && echo.past.y === r.y, 'echo on a separate path');
+      assert(echo.opacity > 0 && echo.opacity < alpha, 'older echo is too bright');
+      x = echo.past.x;
+      alpha = echo.opacity;
+    }
+    last = r;
+  }
+  assert.equal(turns, 44, 'missed a mounted turn');
+  assert(Number.isFinite(clearance) && clearance > 20, 'the knight turned inside the shield wall');
+  const end = ride(phase(LANGRESSIA_DURATION));
+  assert(Math.hypot(opening.x - end.x, opening.y - end.y) < 1e-6);
+  assert.equal(opening.frame, end.frame);
+  assert.equal(opening.sheet, end.sheet);
+  console.log('HD-2D OK: single rider,', routes.size, 'approaches,', turns, 'turns,',
+    ECHO_OPACITY.length, 'fading echoes,', Math.floor(clearance), 'px minimum clearance');
+}
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kodo-lion-'));
 process.env.KODO_DATA_DIR = tmp;
@@ -169,6 +253,9 @@ try {
 
   // Installing the recording later must leave the independent metronome exercise intact.
   const song = createLangressiaScore();
+  assert(usesLionField(scene, song));
+  assert(!usesLionField({ ...scene, lionStyle: 'classic' }, song));
+  assert(!usesLionField({ ...scene, enabled: false }, song));
   assert.equal(song.meta.title, 'Knights Errant');
   assert.equal(LANGRESSIA_AUDIO_FILE, 'knights-errant.m4a');
   assert.equal(LANGRESSIA_DURATION, 266.325);
@@ -182,6 +269,7 @@ try {
   const phase = (seconds: number) => battleBeat(timeSecToGlobalBeat(seconds, song), song);
   assert(Math.abs(phase(LANGRESSIA_DURATION) - phase(0) - 44 * LION_BEATS_PER_CYCLE) < 1e-6);
   assert(Math.abs(phase(7.74) - 20) < .05);
+  checkField(phase);
   for (let t = LANGRESSIA_DURATION - 10; t < LANGRESSIA_DURATION; t += 1/60) {
     assert(phase(t) > phase(t - 1/60));
   }
@@ -268,12 +356,19 @@ try {
 }
 
 if (!process.argv.includes('--logic-only')) {
-  for (const file of [scene.arenaModelUrl, '/sprites/lion.png']) {
+  for (const file of [scene.arenaModelUrl, '/sprites/lion.png', ...LION_ART.map(k => '/sprites/lion-hd/' + k + '.png')]) {
     const web = fs.readFileSync(path.join(root, 'apps/web/public', file));
     const render = fs.readFileSync(path.join(root, 'packages/remotion-engine/public', file));
     assert(web.length > 0 && web.equals(render), 'Mismatched stage assets for ' + file);
+    const name = path.parse(file).name;
+    if (Object.hasOwn(LION_CELLS, name)) {
+      for (const [x, y, x1, y1, pivot] of LION_CELLS[name as keyof typeof LION_CELLS]) {
+        assert(x >= 0 && y >= 0 && x < pivot && pivot < x1 && y < y1);
+        assert(x1 <= web.readUInt32BE(16) && y1 <= web.readUInt32BE(20), 'frame outside ' + file);
+      }
+    }
   }
-  for (const file of [LION + '.webp', 'heraldry.svg']) {
+  for (const file of [LION + '.webp', LION + '-hd.webp', 'heraldry.svg']) {
     assert(fs.statSync(path.join(root, 'apps/web/public/previews', file)).size > 0);
   }
   const original = path.join(root, 'data/assets', LANGRESSIA_AUDIO_FILE);

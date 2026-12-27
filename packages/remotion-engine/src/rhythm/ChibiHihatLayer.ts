@@ -1,3 +1,4 @@
+import { beatWindow } from '../utils/hitWindow.js';
 import * as THREE from 'three';
 import { continueRender, delayRender, staticFile } from 'remotion';
 import type { DrumPiece, HiHatVisualStyle, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
@@ -163,11 +164,16 @@ const STAR_LIFE_SEC = 0.58;
 
 // Allocate across the whole score so entering or leaving the viewport and seeking
 // never change a face's row. Hits in different rows keep the same horizontal timing.
-function reserveRow(lastBeats: number[], beat: number, minGapBeats: number): number {
+function reserveRow(lastBeats: number[], beat: number, minGapBeats: number, compact: boolean): number {
   let row = 0;
-  while (row < lastBeats.length && beat - lastBeats[row] < minGapBeats) row++;
+  // Near an eighth-note gap only the edges of the helmets meet. Allow a half
+  // step there, keeping a whole head of clearance for sixteenths and chords.
+  const clearance = minGapBeats * 0.82;
+  const gap = (index: number) => beat - (lastBeats[index] ?? -Infinity);
+  while (gap(row) < minGapBeats ||
+    (compact && (gap(row - 1) < clearance || gap(row + 1) < clearance))) row++;
   lastBeats[row] = beat;
-  return row;
+  return compact ? row / 2 : row;
 }
 
 export function isChibiHihatPiece(piece: DrumPiece): boolean {
@@ -508,12 +514,14 @@ export class ChibiHihatLayer {
 
   // Keep the cast order independent of the seek position and the visible window.
   private cachedHitsRef: TimedDrumHit[] | null = null;
-  private cachedWideLens = false;
+  private cachedMinGapBeats = 0;
+  private cachedCompact = false;
   private cymbalHits: {
     hit: TimedDrumHit;
     castIndex: number;
     slot: number;
     stack: number;
+    solo: boolean;
     effectLife: number;
   }[] = [];
 
@@ -749,11 +757,11 @@ export class ChibiHihatLayer {
     void this.preloadAtlas(atlasId);
   }
 
-  private cacheCymbals(timedHits: TimedDrumHit[], wideLens: boolean): void {
-    if (timedHits === this.cachedHitsRef && this.cachedWideLens === wideLens) return;
+  private cacheCymbals(timedHits: TimedDrumHit[], minGapBeats: number, compact: boolean): void {
+    if (timedHits === this.cachedHitsRef && this.cachedMinGapBeats === minGapBeats && this.cachedCompact === compact) return;
     this.cachedHitsRef = timedHits;
-    this.cachedWideLens = wideLens;
-    const minGapBeats = wideLens ? 0.55 : 0.45;
+    this.cachedMinGapBeats = minGapBeats;
+    this.cachedCompact = compact;
     const hits = timedHits.filter((hit) => isChibiHihatPiece(hit.piece));
     this.cymbalHits = [];
     // The practice score includes copies from both neighboring passes. Anchor
@@ -783,12 +791,14 @@ export class ChibiHihatLayer {
         const slot = pedal
           ? resolveHihatSlot(hit.piece)
           : (topSlot ??= resolveHihatSlot(hit.piece));
-        const row = reserveRow(pedal ? pedalRows : upperRows, hit.globalBeat, minGapBeats);
+        const row = reserveRow(pedal ? pedalRows : upperRows, hit.globalBeat, minGapBeats, compact);
         this.cymbalHits.push({
           hit,
           castIndex: cast.get(hit.id) ?? j,
           slot,
           stack: pedal ? -row : row,
+          solo: hit.globalBeat - (hits[j - 1]?.globalBeat ?? -Infinity) >= minGapBeats &&
+            (hits[j + 1]?.globalBeat ?? Infinity) - hit.globalBeat >= minGapBeats,
           effectLife,
         });
       }
@@ -826,7 +836,12 @@ export class ChibiHihatLayer {
     const cellW = 1 / spec.cols;
     const cellH = 1 / spec.rows;
 
-    this.cacheCymbals(timedHits, projectionY < WIDE_LENS_PROJECTION_Y);
+    // Reserve the same on-screen footprint at slower scroll rates. Assign across
+    // the whole song so a seek or a new note entering the view cannot move a row.
+    const scrollRate = theme.noteScrollRate ?? 1;
+    const minGap = projectionY < WIDE_LENS_PROJECTION_Y ? 0.55 : 0.45;
+    const rowPitch = theme.lionField ? .87 : scrollRate < 1 ? 1.04 : ROW_PITCH;
+    this.cacheCymbals(timedHits, minGap / scrollRate, scrollRate < 1);
 
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const cockpit = atlasId === 'zoe2';
@@ -844,8 +859,12 @@ export class ChibiHihatLayer {
     let haloIdx = 0;
     let starIdx = 0;
 
-    for (let i = 0; i < this.cymbalHits.length; i++) {
-      const { hit, castIndex, slot: cardSlot, stack, effectLife: maxLife } = this.cymbalHits[i];
+    const range = beatWindow(
+      this.cymbalHits, currentBeat - RHYTHM_VISIBLE_BEHIND_BEATS,
+      currentBeat + RHYTHM_VISIBLE_AHEAD_BEATS
+    );
+    for (let i = range.first; i < range.end; i++) {
+      const { hit, castIndex, slot: cardSlot, stack, solo, effectLife: maxLife } = this.cymbalHits[i];
 
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
@@ -853,7 +872,7 @@ export class ChibiHihatLayer {
       }
 
       const dt = currentTimeSec - hit.timeSec;
-      const stateInfo = getNoteState(dt, deltaBeat);
+      const stateInfo = getNoteState(dt, deltaBeat, scrollRate);
 
       // Keep every face on its hit's horizontal position, including the upper row.
       const sample = evaluateLanePoint(deltaBeat, cardSlot, theme, currentTimeSec);
@@ -871,7 +890,9 @@ export class ChibiHihatLayer {
       const hitHash = hashString(hit.id);
 
       // Density controls the lifetime of the accents, never the size of a head.
-      const effectLife = theme.adaptiveSpacing ? maxLife : HALO_LIFE_SEC;
+      const effectLife = theme.adaptiveSpacing
+        ? Math.min(HALO_LIFE_SEC, maxLife / scrollRate)
+        : HALO_LIFE_SEC;
 
       // The score is in camera space. Counter perspective at this exact depth
       // and compensate for the atlas padding without stretching the artwork.
@@ -881,7 +902,10 @@ export class ChibiHihatLayer {
       // Row pitch and baseline stay fixed even for the broad-shouldered frames.
       const rowHeight = -headCenterZ * heightPerDepth;
       const headHeight = cockpit ? -headCenterZ * 2 * ZOE2_HEAD_FRACTIONS[characterRow] / projectionY : rowHeight;
-      const headCenterY = anchor.y + stack * rowHeight * ROW_PITCH + rowHeight * rowLift;
+      const headCenterY = theme.lionField && cardSlot > 0
+        ? (-headCenterZ / projectionY) * (-.582 + .005 * (1 - Math.cos(deltaBeat * scrollRate * .46)))
+          + (solo ? .5 : stack) * rowHeight * rowPitch
+        : anchor.y + stack * rowHeight * rowPitch + rowHeight * rowLift;
       if (spriteIdx < MAX_CHIBI_POOL) {
         const slot = this.spritePool[spriteIdx++];
         const quadSize = (headHeight * 512) / spec.headHeights[characterRow][expressionCol];
@@ -931,7 +955,7 @@ export class ChibiHihatLayer {
         const tStar = Math.max(0, dt - TRIGGER_ONSET_SEC);
         const starLife = STAR_LIFE_SEC - TRIGGER_ONSET_SEC;
         const lifeNorm = THREE.MathUtils.clamp(tStar / starLife, 0, 1);
-        const dense = theme.adaptiveSpacing && effectLife < 0.24;
+        const dense = theme.adaptiveSpacing && maxLife < 0.24;
         const starCount = dense ? (isPerfect ? 5 : 2) : isPerfect ? 10 : 6;
         const burstScale = (isPerfect ? 1.24 : 0.88) * noteScale * (dense ? 0.65 : 1) * (cockpit ? .55 : 1);
 

@@ -1,8 +1,9 @@
 import type { DrumScoreJSON, DrumHit, DrumPiece, ProjectRecord, SectionMarker } from '../types.js';
+import { KONOHA_PROJECT_ID } from './projectIds.js';
 import { KONOHA, getThemeById } from './themes.js';
 import attacks from './herosAttacks.json';
 
-export const KONOHA_PROJECT_ID = 'heros-come-back';
+export { KONOHA_PROJECT_ID };
 export const KONOHA_AUDIO_FILE = 'heros-come-back.m4a';
 export const KONOHA_DURATION = 274.715578;
 const bpm = 104;

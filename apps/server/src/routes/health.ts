@@ -57,11 +57,7 @@ export async function registerHealthRoutes(app: FastifyInstance): Promise<void> 
         ok: audioWorker.reachable,
         ...audioWorker,
       },
-      counts: {
-        projects: store.listProjects().length,
-        themes: store.listThemes().length,
-        renderJobs: store.listRenderJobs().length,
-      },
+      counts: store.getCounts(),
     };
   });
 }

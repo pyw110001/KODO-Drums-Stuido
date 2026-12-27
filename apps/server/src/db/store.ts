@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import {
@@ -23,6 +24,7 @@ import {
   createSlamDunkDemoScore,
   type AIProviderConfig,
   type ProjectRecord,
+  type ProjectSummary,
   type RenderJobRecord,
   type ThemePackageJSON,
 } from '@kodo/shared';
@@ -59,7 +61,7 @@ function cloneDeep<T>(value: T): T {
 
 // Existing installations cache built-in labels. Update only the returned
 // copies of original preset strings, keeping edits and stored data intact.
-function projectLabels(project: ProjectRecord): ProjectRecord {
+function projectLabels<T extends ProjectRecord | ProjectSummary>(project: T): T {
   if (project.id !== ZOE2_PROJECT_ID) return project;
   if (project.name === 'Beyond the Bounds · ZOE2 驾驶舱') project.name = ZOE2_PROJECT_NAME;
   for (const section of project.score.sections ?? []) {
@@ -298,28 +300,49 @@ export class LocalStore {
 
   private writeAtomic(data: DatabaseSchema): void {
     const serialized = JSON.stringify(data, null, 2);
-    const tmpPath = `${DB_FILE}.${process.pid}.tmp`;
+    const tmpPath = `${DB_FILE}.${process.pid}.${nanoid(8)}.tmp`;
     try {
-      fs.writeFileSync(tmpPath, serialized, 'utf-8');
-      try {
-        fs.renameSync(tmpPath, DB_FILE);
-      } catch {
-        // Windows rename can occasionally fail with EPERM if AV scans the file
-        fs.writeFileSync(DB_FILE, serialized, 'utf-8');
-        if (fs.existsSync(tmpPath)) {
-          fs.unlinkSync(tmpPath);
-        }
+      fs.writeFileSync(tmpPath, serialized, { encoding: 'utf-8', flag: 'wx' });
+      fs.renameSync(tmpPath, DB_FILE);
+    } catch (error) {
+      // If a file is locked or the disk is full, leave the previous database intact.
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+        try { fs.unlinkSync(tmpPath); } catch { /* No temporary file or still locked. */ }
       }
-    } catch {
-      fs.writeFileSync(DB_FILE, serialized, 'utf-8');
+      throw error;
     }
   }
 
-  private persist(): void {
-    this.writeAtomic(this.state);
+  private persist(change: Partial<DatabaseSchema>): void {
+    // Readers must never see a failed save, even between a failure and a retry.
+    const next = { ...this.state, ...change };
+    this.writeAtomic(next);
+    this.state = next;
   }
 
   // --- Projects ---
+  getCounts() {
+    const { projects, themes, renderJobs } = this.state;
+    return { projects: projects.length, themes: themes.length, renderJobs: renderJobs.length };
+  }
+
+  listProjectSummaries(): ProjectSummary[] {
+    // Resolve the legacy gym recording before omitting the audio object. Clone only
+    // the fields that leave the store so label migration never touches a saved score.
+    const summaries = this.state.projects.map(project => {
+      const { score, ...metadata } = project;
+      return {
+        ...metadata,
+        themeId: projectSceneId(project),
+        score: { meta: score.meta, sections: score.sections },
+        hitCount: score.hits.length,
+      };
+    });
+    return cloneDeep(summaries).map(projectLabels).sort(
+      (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    );
+  }
+
   listProjects(): ProjectRecord[] {
     return cloneDeep(this.state.projects).map(projectLabels).sort(
       (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
@@ -342,8 +365,7 @@ export class LocalStore {
       updatedAt: now,
     };
     restoreProjectScene(record, this.state.themes);
-    this.state.projects.unshift(record);
-    this.persist();
+    this.persist({ projects: [record, ...this.state.projects] });
     return cloneDeep(record);
   }
 
@@ -364,16 +386,16 @@ export class LocalStore {
       createdAt: existing.createdAt,
       updatedAt: new Date().toISOString(),
     };
-    this.state.projects[idx] = updated;
-    this.persist();
+    const projects = this.state.projects.slice();
+    projects[idx] = updated;
+    this.persist({ projects });
     return cloneDeep(updated);
   }
 
   deleteProject(id: string): boolean {
-    const prevLen = this.state.projects.length;
-    this.state.projects = this.state.projects.filter((p) => p.id !== id);
-    if (this.state.projects.length === prevLen) return false;
-    this.persist();
+    const projects = this.state.projects.filter(p => p.id !== id);
+    if (projects.length === this.state.projects.length) return false;
+    this.persist({ projects });
     return true;
   }
 
@@ -391,21 +413,19 @@ export class LocalStore {
     if (currentThemeId(theme.id) !== theme.id) throw new Error('Retired scene');
     const copy = cloneDeep(theme);
     if (copy.scene3d?.animeStyle) copy.scene3d.animeStyle.renderMode = 'anime';
-    const idx = this.state.themes.findIndex((t) => t.id === copy.id);
-    if (idx >= 0) {
-      this.state.themes[idx] = copy;
-    } else {
-      this.state.themes.unshift(copy);
-    }
-    this.persist();
+    const themes = this.state.themes.slice();
+    const idx = themes.findIndex((t) => t.id === copy.id);
+    if (idx >= 0 && isDeepStrictEqual(themes[idx], copy)) return copy;
+    if (idx >= 0) themes[idx] = copy;
+    else themes.unshift(copy);
+    this.persist({ themes });
     return cloneDeep(copy);
   }
 
   deleteTheme(id: string): boolean {
-    const prevLen = this.state.themes.length;
-    this.state.themes = this.state.themes.filter((t) => t.id !== id);
-    if (this.state.themes.length === prevLen) return false;
-    this.persist();
+    const themes = this.state.themes.filter(t => t.id !== id);
+    if (themes.length === this.state.themes.length) return false;
+    this.persist({ themes });
     return true;
   }
 
@@ -423,12 +443,7 @@ export class LocalStore {
 
   createRenderJob(job: RenderJobRecord): RenderJobRecord {
     const copy = cloneDeep(job);
-    this.state.renderJobs.unshift(copy);
-    // Cap history to 100 jobs
-    if (this.state.renderJobs.length > 100) {
-      this.state.renderJobs = this.state.renderJobs.slice(0, 100);
-    }
-    this.persist();
+    this.persist({ renderJobs: [copy, ...this.state.renderJobs.slice(0, 99)] });
     return cloneDeep(copy);
   }
 
@@ -447,9 +462,13 @@ export class LocalStore {
       createdAt: existing.createdAt,
       updatedAt: new Date().toISOString(),
     };
-    this.state.renderJobs[idx] = updated;
     if (persistNow) {
-      this.persist();
+      const renderJobs = this.state.renderJobs.slice();
+      renderJobs[idx] = updated;
+      this.persist({ renderJobs });
+    } else {
+      // Transient progress stays in memory until the next durable transition.
+      this.state.renderJobs[idx] = updated;
     }
     return cloneDeep(updated);
   }
@@ -457,8 +476,7 @@ export class LocalStore {
   deleteRenderJob(id: string): boolean {
     const existing = this.state.renderJobs.find((j) => j.id === id);
     if (!existing) return false;
-    this.state.renderJobs = this.state.renderJobs.filter((j) => j.id !== id);
-    this.persist();
+    this.persist({ renderJobs: this.state.renderJobs.filter(j => j.id !== id) });
     if (existing.outputPath && fs.existsSync(existing.outputPath)) {
       try {
         fs.unlinkSync(existing.outputPath);
@@ -475,12 +493,9 @@ export class LocalStore {
   }
 
   updateAISettings(patch: Partial<AIProviderConfig>): AIProviderConfig {
-    this.state.aiSettings = {
-      ...this.state.aiSettings,
-      ...patch,
-    };
-    this.persist();
-    return cloneDeep(this.state.aiSettings);
+    const aiSettings = { ...this.state.aiSettings, ...patch };
+    this.persist({ aiSettings });
+    return cloneDeep(aiSettings);
   }
 }
 

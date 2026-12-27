@@ -56,7 +56,17 @@ Both scenes use hand-painted summer materials. Choose section-based shots, conti
 
 ---
 
+### Note speed for the two faster songs
+
+**Knights Errant** and **Beyond the Bounds** use the Konoha stage as their reference for note travel. Under **Stage settings → Note speed**, choose 60% to 100% or select **Auto** to follow the song tempo. The automatic values are about 65% and 80%, respectively. Set 100% to restore the original motion. Each stage saves its own setting for preview and export. Audio speed, hit times, background timing and the separate metronome drill stay unchanged.
+
+Run `pnpm check:center` to check the playhead alignment, scroll rates and manual adjustment range.
+
 ### Knights Errant · Forest Charge
+
+The recording opens on **HD-2D Charge**. A lone knight raises his sword by the blue standard. Three fading blue afterimages trace his charge. Only the rider kicks up dust, strikes shields and knocks back infantry. The first clash lands about 1.78 seconds into the song. Once the cape and tail clear the last shield, the knight returns along the far side of the clearing. Four different approaches alternate every four measures. The knight’s health stays at 10 on the left. The right counter tracks standing infantry. Impact motion stays above the score.
+
+Choose **Stage settings → Battle style → Classic 3D** to return to the previous scene. Changing the style also updates the library preview and preserves the recording, note timing and scroll speed. The metronome drill keeps its original 3D stage.
 
 [Open the original recording on stage](http://127.0.0.1:5173/?project=langressia1#stage). Use **Battle HUD** to switch between the score and combat stats during playback. **Charge 10s** exports a scored excerpt with the original audio.
 
@@ -99,8 +109,9 @@ pnpm install
 .\start-kodo.ps1
 # or run: pnpm dev
 
-# 3. Full monorepo typecheck & build
+# 3. Typecheck, run runtime checks and build the workspace
 pnpm -r typecheck
+pnpm check:runtime
 pnpm build
 
 # 4. Render via Remotion CLI (1080p60 with GPU ANGLE)
@@ -112,6 +123,10 @@ pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KodoDrumSc
 pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KamakuraCrossing16x9 kamakura_out.mp4 `
   --gl=angle --codec=h264 --crf=18 --pixel-format=yuv420p --concurrency=4
 ```
+
+The hub fetches `GET /api/projects?view=summary`. Opening the stage or editor loads the full score once per page session. Switching songs keeps pending edits in memory. Playback, measure seeks and loops use the same warp markers as the stage.
+
+Queue clients can subscribe to individual job updates at `/api/renders/stream?updates=delta`. Connections, reconnections and removals receive the full queue. Both endpoints still return full data without query parameters. The `pnpm check:runtime` command uses a temporary database to check both API formats, save ordering, timing and sustained notes.
 
 ---
 

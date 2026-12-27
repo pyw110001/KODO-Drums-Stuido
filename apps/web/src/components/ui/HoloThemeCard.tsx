@@ -67,7 +67,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   });
 
   const { tx, locale } = useI18n();
-  const poster = scenePoster(theme.id);
+  const poster = scenePoster(theme);
   const accent = theme.palette.accentPrimary;
   const secondary = theme.palette.accentSecondary;
   const scene3d = getResolvedScene3D(theme);

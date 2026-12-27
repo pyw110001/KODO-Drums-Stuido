@@ -1,5 +1,4 @@
 import { useLayoutEffect, type RefObject } from 'react';
-import gsap from 'gsap';
 
 // A responsive navigation bar can be hidden on first paint or change size when
 // the locale switches. Observe the rendered button, not just the selected ID.
@@ -17,21 +16,14 @@ export function useNavIndicator(
     const observer = new ResizeObserver(() => {
       if (!button.offsetWidth) return;
       const horizontal = direction === 'horizontal';
-      gsap.to(marker, {
-        ...(horizontal
-          ? { x: button.offsetLeft, width: button.offsetWidth }
-          : { y: button.offsetTop + 8, height: button.offsetHeight - 16 }),
-        opacity: 1,
-        duration: horizontal ? 0.36 : 0.42,
-        ease: 'power3.out',
-        overwrite: true,
-      });
+      const offset = horizontal ? button.offsetLeft : button.offsetTop + 8;
+      const size = horizontal ? button.offsetWidth : button.offsetHeight - 16;
+      marker.style.transform = `translate${horizontal ? 'X' : 'Y'}(${offset}px)`;
+      marker.style[horizontal ? 'width' : 'height'] = size + 'px';
+      marker.style.opacity = '1';
     });
     observer.observe(button);
     if (button.parentElement) observer.observe(button.parentElement);
-    return () => {
-      observer.disconnect();
-      gsap.killTweensOf(marker);
-    };
+    return () => observer.disconnect();
   }, [active, buttons, direction, indicator]);
 }

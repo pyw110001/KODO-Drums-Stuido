@@ -38,7 +38,7 @@ export function PillNav<T extends string = string>({
       {/* Animated active capsule */}
       <div
         ref={pillRef}
-        className="pointer-events-none absolute left-0 top-1 bottom-1 rounded-full opacity-0"
+        className="pointer-events-none absolute left-0 top-1 bottom-1 rounded-full opacity-0 motion-safe:transition-[transform,width,opacity] duration-[360ms] ease-out"
         style={{
           background:
             'linear-gradient(135deg, rgba(255,255,255,0.12) 0%, rgba(var(--accent-rgb), 0.16) 100%)',

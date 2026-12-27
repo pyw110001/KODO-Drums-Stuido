@@ -31,7 +31,7 @@ export async function registerRenderRoutes(app: FastifyInstance): Promise<void> 
   });
 
   // SSE stream must be registered before parameterized /:id routes for clarity
-  app.get('/api/renders/stream', async (request, reply) => {
+  app.get<{ Querystring: { updates?: string } }>('/api/renders/stream', async (request, reply) => {
     reply.hijack();
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -41,7 +41,7 @@ export async function registerRenderRoutes(app: FastifyInstance): Promise<void> 
       'X-Accel-Buffering': 'no',
     });
 
-    renderQueue.addSseClient(reply);
+    renderQueue.addSseClient(reply, request.query.updates === 'delta');
 
     // The GET request can complete while the event stream is still open.
     reply.raw.once('close', () => {

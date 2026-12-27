@@ -195,6 +195,10 @@ export interface RhythmThemeConfig {
   adaptiveSpacing?: boolean;
   /** Scale the distance between beats along the ribbon without changing the clock. */
   beatSpacing?: number;
+  /** Manual Lion / ZOE2 travel multiplier (0.6–1). Omit to match the reference song's pace. */
+  noteScrollRate?: number;
+  /** Runtime placement on the navy strip below the HD cavalry field. */
+  lionField?: boolean;
   /** Per-frame opacity of the rhythm track, including markers and strike effects. */
   scoreOpacity?: number;
   arcGain?: number;
@@ -260,6 +264,8 @@ export interface Scene3DConfig {
   environmentPreviewMode?: boolean;
   /** Atmosphere in the ZOE2 illustration. Independent of camera drift and score visibility. */
   zoe2Motion?: Zoe2Motion;
+  /** Keep the 3D drill available beside the HD-2D charge on recorded songs. */
+  lionStyle?: 'hd2d' | 'classic';
   /** Active camera mode ('game_orbit' = 360° game orbit; or 4 fixed QA benchmark cameras) */
   verificationCamera?: VerificationCameraId;
   /** Baked UV2 lightmap URL (default '/models/shohoku_summer_lightmap.png') */
@@ -392,6 +398,14 @@ export interface ProjectRecord {
   sourceType: 'demo' | 'pdf' | 'image' | 'midi' | 'musicxml' | 'gp' | 'audio';
   thumbnailAccent: string;
 }
+
+/** The library only needs the section strip and metadata, never a partial editable score. */
+export interface ProjectSummary extends Omit<ProjectRecord, 'score'> {
+  score: Pick<DrumScoreJSON, 'meta' | 'sections'>;
+  hitCount: number;
+}
+
+export type ProjectListItem = ProjectSummary | ProjectRecord;
 
 export type RenderJobMode = 'chorus_preview_10s' | 'full_1080p60' | 'full_4k60';
 export type RenderJobStatus = 'queued' | 'bundling' | 'rendering' | 'muxing' | 'completed' | 'failed' | 'cancelled';

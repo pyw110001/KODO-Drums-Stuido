@@ -1,3 +1,4 @@
+import { findFirstHitIndexAtOrAfter } from '@kodo/shared';
 import type { ThemePackageJSON, TimedDrumHit } from '@kodo/shared';
 import { clamp, smoothstep } from './deterministic';
 
@@ -33,24 +34,7 @@ export interface CameraRigState {
   chorusBoost: number;
 }
 
-/** Binary search for the first hit with timeSec >= targetSec */
-export function findFirstHitIndexAtOrAfter(
-  timedHits: TimedDrumHit[],
-  targetSec: number
-): number {
-  let lo = 0;
-  let hi = timedHits.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (timedHits[mid].timeSec < targetSec) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  return lo;
-}
-
+export { findFirstHitIndexAtOrAfter } from '@kodo/shared';
 /** Keep camera movement independent of drum hits. Energies drive local visual effects. */
 export function computeCameraRig({
   timeSec,

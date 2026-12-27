@@ -1,4 +1,4 @@
-import {getBeatsPerMeasure, getSectionAtMeasure, type DrumScoreJSON,
+import {countPlayedHits, getBeatsPerMeasure, getSectionAtMeasure, type DrumScoreJSON,
   type TimedDrumHit, type Zoe2Motion} from '@kodo/shared';
 
 const {exp, sin, cos, PI, max, min} = Math;
@@ -10,12 +10,7 @@ function ease(x:number) {
 // No state from the previous frame. The studio can seek to a song marker,
 // or render workers can evaluate interleaved frames of a chorus in parallel.
 function percussion(hits:readonly TimedDrumHit[], t:number) {
-  let lo=0, hi=hits.length;
-  while(lo<hi){
-    const mid=(lo+hi)>>>1;
-    if(hits[mid].timeSec<=t)lo=mid+1;
-    else hi=mid;
-  }
+  const lo=countPlayedHits(hits,t);
   let bass=0, edge=0, flare=0, accent=0, crashAge=4, crashTime=0;
   for(let i=lo-1;i>=0;i--){
     const {timeSec,velocity,piece}=hits[i];

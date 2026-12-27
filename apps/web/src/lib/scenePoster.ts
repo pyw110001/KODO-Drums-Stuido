@@ -1,6 +1,6 @@
 import {
   BERSERK_ECLIPSE, DMC, CHAMPLOO, KONOHA, ZOE2, LION, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, type ThemePackageJSON,
-} from '@kodo/shared';
+} from '@kodo/shared/catalog';
 import type { Locale } from './i18n';
 
 const scenes: Record<string, { zh: [string, string]; en: [string, string] }> = {
@@ -28,7 +28,9 @@ export function themeName(theme: ThemePackageJSON, locale: Locale) {
   return theme.id === RYU_SHRINE && locale === 'en' ? 'Ryu · Sakura Shrine' : theme.name;
 }
 
-/** Environment stills are only for the project picker. The stage loads the full GLB. */
-export function scenePoster(themeId: string) {
+/** The picker uses a still from the selected stage, without loading its WebGL assets. */
+export function scenePoster(theme: ThemePackageJSON) {
+  const themeId = theme.id;
+  if (themeId === LION && theme.scene3d?.lionStyle !== 'classic') return '/previews/lion-charge-hd.webp';
   return Object.hasOwn(scenes, themeId) ? '/previews/' + themeId + '.webp' : undefined;
 }

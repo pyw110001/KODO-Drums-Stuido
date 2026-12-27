@@ -113,7 +113,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
           {label ? <span className="text-[#9A9AA8] font-medium truncate">{label}</span> : <span />}
           <span
             className={cn(
-              'font-mono-num text-[11px] transition-colors',
+              'shrink-0 whitespace-nowrap pl-1 font-mono-num text-[11px] transition-colors',
               dragging ? 'text-white' : 'text-[#D4D4DE]'
             )}
           >
@@ -122,7 +122,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
         </div>
       )}
 
-      <div className="relative flex h-5 items-center">
+      <div className="relative flex h-5 items-center rounded focus-within:ring-1 focus-within:ring-white/50">
         {/* Visual Track */}
         <div
           ref={trackRef}
@@ -158,6 +158,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
         {/* Native accessible range input overlay */}
         <input
           type="range"
+          aria-label={label}
           min={min}
           max={max}
           step={step}

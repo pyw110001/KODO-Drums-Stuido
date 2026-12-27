@@ -22,8 +22,8 @@ const createProjectSchema = z.object({
 });
 
 export async function registerProjectRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/projects', async () => {
-    return store.listProjects();
+  app.get<{ Querystring: { view?: string } }>('/api/projects', async (request) => {
+    return request.query.view === 'summary' ? store.listProjectSummaries() : store.listProjects();
   });
 
   app.get<{ Params: { id: string } }>('/api/projects/:id', async (request, reply) => {

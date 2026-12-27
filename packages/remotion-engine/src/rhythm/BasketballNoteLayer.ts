@@ -1,3 +1,4 @@
+import { beatWindow } from '../utils/hitWindow.js';
 import * as THREE from 'three';
 import {
   DRUM_PIECE_MAP,
@@ -537,13 +538,18 @@ export class BasketballNoteLayer {
     const noteScaleCfg = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const rimIntensity = THREE.MathUtils.clamp(theme.noteRimIntensity ?? 1.15, 0.1, 2.5);
     const rotSpeed = theme.noteRotationSpeed ?? 1.65;
+    const scrollRate = theme.noteScrollRate ?? 1;
     const baseTrailBeats = THREE.MathUtils.clamp(theme.trailLength ?? 0.85, 0.0, 2.5);
     const baseTrailOpacity = wave || blades ? 0 : THREE.MathUtils.clamp(theme.trailOpacity ?? 0.68, 0.0, 1.0);
 
     // Pre-collect visible drum (non-cymbal) hits for clean neighbor spacing analysis (16th-note runs vs sparse hits)
     const visibleDrums: { hit: TimedDrumHit; index: number; staffSlot: number; deltaBeat: number }[] = [];
 
-    for (let i = 0; i < timedHits.length; i++) {
+    const range = beatWindow(
+      timedHits, currentBeat - RHYTHM_VISIBLE_BEHIND_BEATS,
+      currentBeat + RHYTHM_VISIBLE_AHEAD_BEATS, true
+    );
+    for (let i = range.first; i < range.end; i++) {
       const hit = timedHits[i];
       const meta = DRUM_PIECE_MAP[hit.piece];
       const isCymbal = meta.group === 'hihat' || meta.group === 'crash' || meta.group === 'ride';
@@ -571,7 +577,7 @@ export class BasketballNoteLayer {
       const item = visibleDrums[k];
       const { hit, index, staffSlot, deltaBeat } = item;
       const ageSec = currentTimeSec - hit.timeSec;
-      const stateInfo = getNoteState(ageSec, deltaBeat);
+      const stateInfo = getNoteState(ageSec, deltaBeat, scrollRate);
 
       // Detect dense rapid 16th-note runs (neighbor drum hit within 0.30 beats) to prevent visual clumping
       let minNeighborBeats = 99;
@@ -610,7 +616,14 @@ export class BasketballNoteLayer {
         // - triggered: crisp localized pop 1.06 -> 1.11 (restrained, never bloating into neighbors!)
         // - released: settles gently back to 0.96 as it fades out
         let stateScale = 1.0;
-        if (stateInfo.state === 'approaching') {
+        let recoil = stateInfo.triggerGlow;
+        if (scrollRate < 1) {
+          // Ease into contact over several frames instead of snapping the sword
+          // and shield to the short flash. Both still peak at the actual hit.
+          const pulse = Math.exp(-((ageSec / (ageSec < 0 ? 0.075 : 0.165)) ** 2));
+          recoil = pulse * 0.55;
+          stateScale = 1 + pulse * (isAccent ? 0.065 : 0.05);
+        } else if (stateInfo.state === 'approaching') {
           stateScale = 1.0 + stateInfo.approachT * 0.06;
         } else if (stateInfo.state === 'triggered') {
           stateScale = 1.03 + stateInfo.triggerGlow * (isAccent ? 0.095 : 0.065);
@@ -638,7 +651,7 @@ export class BasketballNoteLayer {
         if (heraldry) {
           entry.heraldryMaterial ??= heraldry.material(entry.material.uniforms);
           entry.mesh.material = entry.heraldryMaterial;
-          heraldry.pose(entry.mesh, hit.piece !== 'kick', ageSec, seedA, stateInfo.triggerGlow,
+          heraldry.pose(entry.mesh, hit.piece !== 'kick', ageSec, seedA, recoil,
             getBeatSpacing(theme) * (-sample.position.z) * .134, minNeighborBeats, finalScale, theme);
         } else if (projectile) {
           const kind = theme.ballStyle === 'vector' ? 'vector' : 'shuriken';

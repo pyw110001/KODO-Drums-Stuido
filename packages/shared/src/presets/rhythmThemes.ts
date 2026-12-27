@@ -1,7 +1,9 @@
 import type {
+  DrumScoreJSON,
   RhythmThemeConfig,
   RhythmVisualPreset,
   Scene3DConfig,
+  Scene3DId,
   ThemePackageJSON,
 } from '../types.js';
 
@@ -163,4 +165,36 @@ export function getResolvedRhythmTheme(
     ...SLAM_DUNK_GOLDEN_FLOW,
     ...raw,
   };
+}
+
+// At the same camera angle, 104 BPM with unit spacing is the Konoha reading speed.
+// Keep enough distance for the full-size heads and never speed up slower songs.
+const REFERENCE_SCROLL_BPM = 104;
+export const MIN_NOTE_SCROLL_RATE = 0.6;
+
+export function usesLionField(scene: Scene3DConfig, score: DrumScoreJSON): boolean {
+  return scene.sceneId === 'lion_charge' && scene.enabled !== false &&
+    !score.audio.metronomeExercise && scene.lionStyle !== 'classic';
+}
+
+export function getNoteScrollRate(sceneId: Scene3DId, score: DrumScoreJSON, manual?: number): number {
+  if ((sceneId !== 'lion_charge' && sceneId !== 'zoe2_cockpit') || score.audio.metronomeExercise) return 1;
+  const bpm = score.meta.bpm;
+  const automatic = Number.isFinite(bpm) && bpm > REFERENCE_SCROLL_BPM ? REFERENCE_SCROLL_BPM / bpm : 1;
+  const rate = typeof manual === 'number' && Number.isFinite(manual) ? manual : automatic;
+  return Math.max(MIN_NOTE_SCROLL_RATE, Math.min(1, rate));
+}
+
+/** Resolve on a fresh copy so preview, seeking and export never compound or persist automatic scaling. */
+export function getPlaybackRhythmTheme(
+  theme: ThemePackageJSON, sceneId: Scene3DId, score: DrumScoreJSON
+): RhythmThemeConfig {
+  const rhythm = getResolvedRhythmTheme(theme);
+  const rate = getNoteScrollRate(sceneId, score, rhythm.noteScrollRate);
+  rhythm.noteScrollRate = rate;
+  if (rate < 1) {
+    rhythm.beatSpacing = (rhythm.beatSpacing ?? 1) * rate;
+    rhythm.noteRotationSpeed *= rate;
+  }
+  return rhythm;
 }

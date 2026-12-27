@@ -9,6 +9,7 @@
     "dev:server": "pnpm --filter @kodo/server dev",
     "build": "pnpm --filter @kodo/shared build && pnpm --filter @kodo/remotion-engine build && pnpm --filter @kodo/web build && pnpm --filter @kodo/server build",
     "typecheck": "pnpm -r typecheck",
+    "check:runtime": "pnpm --filter @kodo/server exec tsx scripts/check-runtime.mts",
     "check:scenes": "pnpm --filter @kodo/server exec tsx scripts/check-project-scenes.mts",
     "check:center": "pnpm --filter @kodo/server exec tsx scripts/check-centered-hits.mts",
     "check:dmc": "pnpm --filter @kodo/server exec tsx scripts/check-dmc.mts",

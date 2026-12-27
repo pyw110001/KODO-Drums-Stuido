@@ -3,19 +3,19 @@ import {
   AudioLines, ChevronLeft, ChevronRight, Clapperboard, FileMusic, ListMusic, Play, Plus, Trash2,
 } from 'lucide-react';
 import {
-  DMC_PROJECT_ID, KIRAMEKU_TOKI_PROJECT_ID, LION_PROJECT_ID, projectSceneId, type ProjectRecord, type ThemePackageJSON,
-} from '@kodo/shared';
+  DMC_PROJECT_ID, KIRAMEKU_TOKI_PROJECT_ID, LION_PROJECT_ID, projectSceneId, type ProjectListItem, type ThemePackageJSON,
+} from '@kodo/shared/catalog';
 import { sceneLabels, scenePoster, themeName } from '../lib/scenePoster';
 import { useI18n } from '../lib/i18n';
 import './projectsHub.css';
 
 interface ProjectsHubViewProps {
-  projects: ProjectRecord[];
+  projects: ProjectListItem[];
   activeProjectId: string;
   themes: ThemePackageJSON[];
   activeTheme: ThemePackageJSON;
   onSelectProject: (id: string) => void;
-  onOpenProject: (project: ProjectRecord, targetView?: 'editor' | 'studio') => void;
+  onOpenProject: (project: ProjectListItem, targetView?: 'editor' | 'studio') => void;
   onCreateNew: () => void;
   onDeleteProject: (id: string) => void;
 }
@@ -29,6 +29,7 @@ function usePage<T extends { id: string }>(items: T[], selected: string, size: n
   const page = browse?.selected === selected ? Math.min(browse.page, pages - 1) : current;
   return {
     entries: items.slice(page * size, (page + 1) * size),
+    offset: page * size,
     controls: pages > 1 && (
       <div className="hub-pager">
         <button type="button" disabled={!page} aria-label={tx('上一页', 'Previous page')}
@@ -45,7 +46,7 @@ function displayBpm(bpm: number) {
   return Math.round(bpm * 100) / 100;
 }
 
-function songTitle(project: ProjectRecord) {
+function songTitle(project: ProjectListItem) {
   const title = project.score.meta.title || project.name;
   // Keep the alternate Japanese title and mix details in the full project information.
   if (project.id === KIRAMEKU_TOKI_PROJECT_ID || project.id === DMC_PROJECT_ID) return title.split(' (')[0];
@@ -53,7 +54,7 @@ function songTitle(project: ProjectRecord) {
 }
 
 function SceneImage({ theme }: { theme: ThemePackageJSON }) {
-  const poster = scenePoster(theme.id);
+  const poster = scenePoster(theme);
   return poster ? <img src={poster} alt="" draggable={false} /> : (
     <span className="hub-placeholder" style={{ background: theme.palette.accentPrimary }}><Clapperboard /></span>
   );
@@ -68,8 +69,9 @@ export function ProjectsHubView({
   const songs = usePage(projects, activeProjectId, 7);
   const byId = new Map(themes.map(theme => [theme.id, theme]));
   const [series, location] = sceneLabels(activeTheme, locale);
-  const poster = scenePoster(activeTheme.id);
-  const { meta, sections, hits } = project.score;
+  const poster = scenePoster(activeTheme);
+  const { meta, sections } = project.score;
+  const hitCount = 'hitCount' in project ? project.hitCount : project.score.hits.length;
   const canDelete = project.sourceType !== 'demo' && project.id !== 'slam-dunk-demo';
   const bars = tx('小节', 'bars');
   const stage = tx('进入舞台', 'Open stage');
@@ -106,7 +108,7 @@ export function ProjectsHubView({
                 <h2 title={project.name}>{project.id === KIRAMEKU_TOKI_PROJECT_ID ? songTitle(project) : meta.title || project.name}</h2>
                 <p>{meta.artist || project.animeOrGame}
                   <span>{sections.length} {tx('乐段', 'sections')}</span>
-                  <span>{hits.length} {tx('鼓点', 'hits')}</span>
+                  <span>{hitCount} {tx('鼓点', 'hits')}</span>
                 </p>
               </div>
             </div>
@@ -141,7 +143,7 @@ export function ProjectsHubView({
             {songs.controls}
           </div>
           <ol className="hub-tracks">
-            {songs.entries.map(song => {
+            {songs.entries.map((song, index) => {
               const selected = song.id === activeProjectId;
               const scene = byId.get(projectSceneId(song)) ?? themes[0] ?? activeTheme;
               const [source, place] = sceneLabels(scene, locale);
@@ -152,7 +154,7 @@ export function ProjectsHubView({
                   <button type="button" className="hub-select" aria-pressed={selected}
                     title={title + ' · ' + themeName(scene, locale)} onClick={() => onSelectProject(song.id)}>
                     <span className="hub-number" aria-hidden="true">
-                      {selected ? <AudioLines /> : String(projects.indexOf(song) + 1).padStart(2, '0')}
+                      {selected ? <AudioLines /> : String(songs.offset + index + 1).padStart(2, '0')}
                     </span>
                     <span className="hub-cover"><SceneImage theme={scene} /></span>
                     <span className="hub-song">

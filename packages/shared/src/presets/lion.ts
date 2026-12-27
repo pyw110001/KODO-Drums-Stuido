@@ -1,8 +1,9 @@
 import type { DrumHit, DrumScoreJSON, ProjectRecord } from '../types.js';
+import { LION_PROJECT_ID } from './projectIds.js';
 import { getBeatsPerMeasure, getScoreDurationSec, globalBeatToTimeSec } from '../timing.js';
 import { LION, getThemeById } from './themes.js';
 
-export const LION_PROJECT_ID = 'lion-drill';
+export { LION_PROJECT_ID };
 export const LION_BPM = 120;
 export const LION_BEATS_PER_CYCLE = 16;
 const cycles = 8;

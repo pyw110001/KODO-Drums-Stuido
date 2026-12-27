@@ -136,7 +136,8 @@ function evaluateSpinePosition(
   breezePhase: number,
   target = new THREE.Vector3(),
   sunset = false,
-  cockpit = false
+  cockpit = false,
+  lionField = false
 ): THREE.Vector3 {
   const k = THREE.MathUtils.clamp(curvature, 0, 2.0);
   const u = deltaBeat;
@@ -156,7 +157,8 @@ function evaluateSpinePosition(
   const envelope = Math.exp(-Math.pow((u - 0.6) / 4.8, 2));
   const sWave = -0.085 * Math.sin(u * 0.56) * envelope;
   // Trace a shallow arc along the control console below the target window.
-  const ndcY = cockpit ? -.638 + .06 * k * (1 - Math.cos(.39*u)) - .004*u : sunset
+  const ndcY = lionField ? -.769 + .072 * k * (1 - Math.cos(.46*u))
+    : cockpit ? -.638 + .06 * k * (1 - Math.cos(.39*u)) - .004*u : sunset
     ? -.465 - .034 * u - .13 * k * Math.sin(.41 * u)
     : -0.26 - 0.08 * u + k * sWave;
 
@@ -165,7 +167,7 @@ function evaluateSpinePosition(
   const breezeY = Math.sin(breezePhase + u * 0.24) * 0.012 * Math.min(1.2, k) * breezeDamp;
 
   const x = ndcX * halfW;
-  const y = ndcY * halfH + breezeY;
+  const y = ndcY * halfH + (lionField ? 0 : breezeY);
   const z = -depth;
 
   return target.set(x, y, z);
@@ -204,9 +206,9 @@ export function evaluateLanePoint(
   const cockpit = theme.id === 'ZOE2';
   const sunset = cockpit || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION';
   const breeze = rhythmPhase(timeSec, .55, theme.loopDurationSec);
-  const center = evaluateSpinePosition(deltaBeat * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit);
-  const prev = evaluateSpinePosition((deltaBeat - TANGENT_EPS) * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit);
-  const next = evaluateSpinePosition((deltaBeat + TANGENT_EPS) * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit);
+  const center = evaluateSpinePosition(deltaBeat * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit, theme.lionField);
+  const prev = evaluateSpinePosition((deltaBeat - TANGENT_EPS) * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit, theme.lionField);
+  const next = evaluateSpinePosition((deltaBeat + TANGENT_EPS) * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit, theme.lionField);
 
   const tangent = next.sub(prev).normalize();
 
@@ -216,7 +218,13 @@ export function evaluateLanePoint(
   const normal = new THREE.Vector3().crossVectors(tangent, binormal).normalize();
 
   const slotOffset = getStaffSlotOffset(staffSlot, theme);
+  // Project the five lines into the fixed lower panel. X and the original
+  // seconds-to-beats mapping remain shared with every other stage.
+  const centerSlope = center.y / -center.z;
   const position = offsetOnBeat(center, binormal, slotOffset, center);
+  if (theme.lionField) {
+    position.y = (-position.z) * (centerSlope + slotOffset * REF_TAN_HALF_FOV * .231);
+  }
 
   const depth = Math.max(1.5, -position.z);
   const perspectiveScale = RHYTHM_TRIGGER_DEPTH / depth;
@@ -321,14 +329,18 @@ export function sampleTrailPoints(
  *
  * @param ageSec    `currentTimeSec - hit.timeSec` (< 0 before trigger, 0 at exact trigger, > 0 after trigger)
  * @param deltaBeat `hit.globalBeat - currentBeat` (> 0 upcoming, 0 at trigger, < 0 past)
+ * @param scrollRate Adjust approach and fade distances. Hit timing stays in seconds.
  */
-export function getNoteState(ageSec: number, deltaBeat: number): NoteStateResult {
+export function getNoteState(ageSec: number, deltaBeat: number, scrollRate = 1): NoteStateResult {
+  const distance = deltaBeat * scrollRate;
   const APPROACH_WINDOW_BEATS = 2.6;
   const TRIGGER_LEAD_SEC = -0.025;
   const TRIGGER_HOLD_SEC = 0.38;
+  // One continuous ramp through the approach / trigger boundary, peaking at contact.
+  const softAttack = scrollRate < 1 ? smoothstep(-0.07, 0, ageSec) : undefined;
 
   if (ageSec < TRIGGER_LEAD_SEC) {
-    if (deltaBeat > APPROACH_WINDOW_BEATS) {
+    if (distance > APPROACH_WINDOW_BEATS) {
       return {
         state: 'upcoming',
         approachT: 0,
@@ -337,8 +349,8 @@ export function getNoteState(ageSec: number, deltaBeat: number): NoteStateResult
       };
     }
 
-    const approachT = smoothstep(APPROACH_WINDOW_BEATS, 0.0, deltaBeat);
-    const preGlow = smoothstep(-0.075, 0.0, ageSec) * 0.35;
+    const approachT = smoothstep(APPROACH_WINDOW_BEATS, 0.0, distance);
+    const preGlow = softAttack ?? smoothstep(-0.075, 0.0, ageSec) * 0.35;
     return {
       state: 'approaching',
       approachT,
@@ -348,7 +360,7 @@ export function getNoteState(ageSec: number, deltaBeat: number): NoteStateResult
   }
 
   if (ageSec <= TRIGGER_HOLD_SEC) {
-    const attack = ageSec < 0 ? clamp01(1.0 + ageSec / Math.abs(TRIGGER_LEAD_SEC)) : 1.0;
+    const attack = softAttack ?? clamp01(1.0 + ageSec / Math.abs(TRIGGER_LEAD_SEC));
     const decay = ageSec > 0 ? Math.exp(-ageSec * 5.2) : attack;
     return {
       state: 'triggered',
@@ -361,7 +373,7 @@ export function getNoteState(ageSec: number, deltaBeat: number): NoteStateResult
   // Released: smooth fade-out & trail decay past trigger zone
   const residualGlow = Math.exp(-ageSec * 5.2);
   const timeFade = 1.0 - smoothstep(TRIGGER_HOLD_SEC, 1.45, ageSec);
-  const beatFade = smoothstep(-3.65, -0.75, deltaBeat);
+  const beatFade = smoothstep(-3.65, -0.75, distance);
   const releaseFade = clamp01(Math.min(timeFade, beatFade));
 
   return {

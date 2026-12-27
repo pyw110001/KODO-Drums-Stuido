@@ -1,11 +1,10 @@
 import React, { useMemo } from 'react';
 import { AbsoluteFill } from 'remotion';
 import {
-  computeTimedHits,
+  countPlayedHits,
+  findFirstHitIndexAtOrAfter,
   getBeatsPerMeasure,
   getResolvedRhythmTheme,
-  getScoreDurationSec,
-  globalBeatToTimeSec,
   type DrumPiece,
   type DrumScoreJSON,
   type SectionMarker,
@@ -13,6 +12,7 @@ import {
   type TimedDrumHit,
 } from '@kodo/shared';
 import { clamp, hexToRgba } from '../utils/deterministic';
+import { renderTiming } from '../utils/renderTiming';
 
 export interface AnimeHudProps {
   score: DrumScoreJSON;
@@ -79,7 +79,8 @@ function computeDeterministicSpectrum(
   // Accumulate nearby drum hit energy with crisp attack and natural exponential decay
   const windowBack = 0.42;
   const windowAhead = 0.035;
-  for (let h = 0; h < hits.length; h++) {
+  const first = findFirstHitIndexAtOrAfter(hits, timeSec - windowBack - 1e-7);
+  for (let h = first; h < hits.length; h++) {
     const hit = hits[h];
     const dt = timeSec - hit.timeSec;
     if (dt < -windowAhead) {
@@ -132,13 +133,11 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   headerOnly = false,
 }) => {
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(theme), [theme]);
-  const resolvedTimedHits = useMemo(
-    () => timedHits ?? computeTimedHits(score),
-    [timedHits, score]
-  );
+  const timing = renderTiming(score);
+  const resolvedTimedHits = timedHits ?? timing.hits;
 
   const beatsPerMeasure = getBeatsPerMeasure(score);
-  const totalDuration = getScoreDurationSec(score);
+  const totalDuration = timing.duration;
   const progressRatio = clamp(timeSec / Math.max(1, totalDuration), 0, 1);
 
   // Deterministic quarter-note beat pulse
@@ -148,17 +147,8 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   const clampedMeasure = clamp(currentMeasure, 1, score.meta.totalMeasures);
 
   // Real played note count up to `timeSec` + deterministic last-hit pulse (ZERO fake scores!)
-  let playedNoteCount = 0;
-  let lastHitAgeSec = 99;
-  for (let i = 0; i < resolvedTimedHits.length; i++) {
-    const hitTime = resolvedTimedHits[i].timeSec;
-    if (hitTime <= timeSec) {
-      playedNoteCount += 1;
-      lastHitAgeSec = timeSec - hitTime;
-    } else {
-      break;
-    }
-  }
+  const playedNoteCount = countPlayedHits(resolvedTimedHits, timeSec);
+  const lastHitAgeSec = playedNoteCount ? timeSec - resolvedTimedHits[playedNoteCount - 1].timeSec : 99;
   const hitPulse = lastHitAgeSec < 0.35 ? Math.exp(-lastHitAgeSec * 12.5) : 0;
 
   // Mood multiplier from active RhythmVisualPreset (subtle, airy, never noisy)
@@ -176,7 +166,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   let sectionEnterT = 1;
   if (currentSection) {
     const secStartBeat = (currentSection.startMeasure - 1) * beatsPerMeasure;
-    const secStartSec = globalBeatToTimeSec(secStartBeat, score);
+    const secStartSec = timing.clock.toTime(secStartBeat);
     const dtSection = Math.max(0, timeSec - secStartSec);
     const raw = clamp(dtSection / 0.36, 0, 1);
     sectionEnterT = 1 - Math.pow(1 - raw, 3);

@@ -12,20 +12,23 @@ import {
 import {
   applyRhythmPreset,
   getBeatsPerMeasure,
+  createScoreClock,
   getDefaultAnimeStyleForTheme,
   PRESET_THEMES,
   RYU_PROJECT_ID, DMC_PROJECT_ID, LION_PROJECT_ID, LANGRESSIA_PROJECT_ID,
   getResolvedAnimeStyle,
+  getNoteScrollRate,
   getResolvedRhythmTheme,
+  MIN_NOTE_SCROLL_RATE,
   getResolvedScene3D,
   getScoreDurationSec,
-  globalBeatToTimeSec,
   resolveScene3DId,
   type AnimeStyleConfig,
   type Camera3DPreset,
   type HiHatVisualStyle,
   type Note3DStyle,
   type ProjectRecord,
+  type ProjectListItem,
   type RenderJobMode,
   type RhythmThemeConfig,
   type RhythmVisualPreset,
@@ -50,9 +53,11 @@ import {
   Play,
   Sun,
   Upload,
+  X,
   Zap,
 } from 'lucide-react';
-import { kodoApi } from '../lib/api';
+import { useAssetUpload } from '../lib/useAssetUpload';
+import { useActiveStrip } from '../lib/useActiveStrip';
 import { themeName } from '../lib/scenePoster';
 import { AnimeStylePanel } from '../components/AnimeStylePanel';
 import {
@@ -70,9 +75,10 @@ gsap.registerPlugin(Flip, useGSAP);
 
 interface StudioPreviewViewProps {
   project: ProjectRecord;
-  projects?: ProjectRecord[];
+  projects?: ProjectListItem[];
   activeTheme: ThemePackageJSON;
-  onSwitchProject?: (project: ProjectRecord) => void;
+  onSwitchProject?: (project: ProjectListItem) => void;
+  pendingProjectId?: string;
   onUpdateTheme: (theme: ThemePackageJSON) => void;
   onTriggerRender: (mode: RenderJobMode) => void;
 }
@@ -200,6 +206,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   projects,
   activeTheme,
   onSwitchProject,
+  pendingProjectId,
   onUpdateTheme,
   onTriggerRender,
 }) => {
@@ -217,20 +224,67 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     project.score.sections[0]?.id ?? ''
   );
 
-  const [uploadingGlb, setUploadingGlb] = useState(false);
-
-  // Sync local stage state smoothly when switching between projects (e.g. Shohoku <-> Kamakura)
-  useEffect(() => {
-    setPlaying(false);
-    setActiveSectionId(project.score.sections[0]?.id ?? '');
-  }, [project.id, project.score.sections]);
-
   const { contextSafe } = useGSAP({ scope: scopeRef });
 
   const durationInFrames = useMemo(() => {
     const durSec = getScoreDurationSec(project.score);
     return Math.max(DEFAULT_FPS * 4, Math.ceil(durSec * DEFAULT_FPS));
   }, [project.score]);
+
+  const sectionRail = useActiveStrip(activeSectionId);
+  const sections = useMemo(() => {
+    const clock = createScoreClock(project.score);
+    const bar = getBeatsPerMeasure(project.score);
+    return project.score.sections.map(section => {
+      const cueSec = clock.toTime((section.startMeasure - 1) * bar);
+      const frame = Math.ceil(cueSec * DEFAULT_FPS - 1e-7);
+      return { ...section, frame: Math.max(0, Math.min(durationInFrames - 1, frame)) };
+    });
+  }, [project.score, durationInFrames]);
+
+  // Both native controls and the dock drive the same transport. Only section
+  // changes should re-render the inspector, not every frame of the player.
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    let lastSection: string | undefined;
+    const syncPlaying = () => setPlaying(player.isPlaying());
+    const syncSection = (frame: number) => {
+      let id = sections[0]?.id ?? '';
+      for (const section of sections) {
+        if (section.frame > frame) break;
+        id = section.id;
+      }
+      if (id !== lastSection) {
+        lastSection = id;
+        setActiveSectionId(id);
+      }
+    };
+    const onFrame = ({ detail }: { detail: { frame: number } }) => syncSection(detail.frame);
+    syncPlaying();
+    syncSection(player.getCurrentFrame());
+    player.addEventListener('play', syncPlaying);
+    player.addEventListener('pause', syncPlaying);
+    player.addEventListener('ended', syncPlaying);
+    player.addEventListener('frameupdate', onFrame);
+    return () => {
+      player.removeEventListener('play', syncPlaying);
+      player.removeEventListener('pause', syncPlaying);
+      player.removeEventListener('ended', syncPlaying);
+      player.removeEventListener('frameupdate', onFrame);
+    };
+  }, [project.id, sections]);
+
+  useEffect(() => {
+    if (!theaterMode && !inspectorOpen) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.fullscreenElement) return;
+      if (theaterMode) setTheaterMode(false);
+      else if (window.innerWidth < 1024) setInspectorOpen(false);
+    };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, [theaterMode, inspectorOpen]);
 
   const inputProps = useMemo(
     () => ({
@@ -262,27 +316,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   });
 
   const handleTogglePlay = () => {
-    const p = playerRef.current;
-    if (!p) return;
-    if (p.isPlaying()) {
-      p.pause();
-      setPlaying(false);
-    } else {
-      p.play();
-      setPlaying(true);
-    }
+    const player = playerRef.current;
+    if (player?.isPlaying()) player.pause();
+    else player?.play();
   };
-
-  const jumpToSection = (sectionId: string, startMeasure: number) => {
-    const p = playerRef.current;
-    if (!p) return;
-    const beatsPerMeasure = getBeatsPerMeasure(project.score);
-    const startSec = globalBeatToTimeSec((startMeasure - 1) * beatsPerMeasure, project.score);
-    const targetFrame = Math.max(0, Math.min(durationInFrames - 1, Math.ceil(startSec * DEFAULT_FPS - 1e-7)));
-    p.seekTo(targetFrame);
-    setActiveSectionId(sectionId);
-  };
-
   const patchTheme = (updater: (t: ThemePackageJSON) => ThemePackageJSON) => {
     const next = updater(activeTheme);
     onUpdateTheme(next);
@@ -310,6 +347,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     [sceneId]
   );
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(activeTheme), [activeTheme]);
+  const canAdjustNoteSpeed = (isLion || isZoe2) && !project.score.audio.metronomeExercise;
+  const scrollRate = getNoteScrollRate(sceneId, project.score, rhythmTheme.noteScrollRate);
   const animeStyle = useMemo(() => getResolvedAnimeStyle(activeTheme), [activeTheme]);
   const defaultAnimeStyle = useMemo(
     () => {
@@ -368,21 +407,11 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     });
   };
 
-  const handleGlbUpload = async (file: File) => {
-    setUploadingGlb(true);
-    try {
-      const uploaded = await kodoApi.uploadAsset(file);
-      patchScene3D((s) => ({
-        ...s,
-        enabled: true,
-        arenaModelUrl: uploaded.url,
-        lightmapUrl: '',
-        arenaLabel: file.name,
-      }));
-    } finally {
-      setUploadingGlb(false);
-    }
-  };
+  const { upload: handleGlbUpload, uploading: uploadingGlb, failed: glbFailed } = useAssetUpload(
+    project.id, (asset, file) => patchScene3D(s => ({
+      ...s, enabled: true, arenaModelUrl: asset.url, lightmapUrl: '', arenaLabel: file.name,
+    }))
+  );
 
   return (
     <div ref={scopeRef} className="relative flex h-full w-full overflow-hidden bg-[#060608]">
@@ -390,12 +419,12 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
       <div
         className={cn(
           'flex min-w-0 flex-1 flex-col items-center justify-between gap-3 overflow-auto',
-          theaterMode ? 'fixed inset-0 z-40 bg-[#040406] p-5' : 'relative px-5 py-3'
+          theaterMode ? 'fixed inset-0 z-40 bg-[#040406] p-3 sm:p-5' : 'relative p-3 sm:px-5'
         )}
       >
         {/* Top Minimalist Stage HUD */}
         <div className="flex w-full shrink-0 max-w-[1280px] flex-wrap items-center justify-between gap-2 whitespace-nowrap">
-          <div className="flex min-w-[165px] flex-1 items-center gap-2">
+          <div className="flex min-w-0 sm:min-w-[165px] flex-1 items-center gap-2">
             <span
               className="h-2 w-2 shrink-0 rounded-full"
               style={{
@@ -406,12 +435,16 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 {projects && projects.length > 1 && onSwitchProject ? (
-                  <select aria-label={tx('切换演奏工程','Stage project')} value={project.id}
+                  <select aria-label={tx('切换演奏工程','Stage project')} value={pendingProjectId ?? project.id}
+                    aria-busy={Boolean(pendingProjectId)}
                     onChange={event=>{
                       const found=projects.find(item=>item.id===event.target.value);
-                      if(found) onSwitchProject(found);
+                      if (found) {
+                        playerRef.current?.pause();
+                        onSwitchProject(found);
+                      }
                     }}
-                    className="h-8 min-w-0 max-w-[300px] cursor-pointer truncate rounded-lg border border-white/10 bg-[#111116] px-2 text-xs text-white">
+                    className="h-8 min-w-0 max-w-full sm:max-w-[300px] cursor-pointer truncate rounded-lg border border-white/10 bg-[#111116] px-2 text-xs text-white">
                     {projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.score.meta.totalMeasures} {tx('小节','bars')}</option>)}
                   </select>
                 ) : (
@@ -481,6 +514,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => setInspectorOpen((v) => !v)}
+                aria-expanded={inspectorOpen}
                 title={tx('切换舞台设置面板', 'Toggle Stage Settings')}
                 className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/[0.1] bg-[#0E0E14] text-[#9A9AA8] transition-colors hover:text-white cursor-pointer"
               >
@@ -529,21 +563,22 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
         {/* Floating GlassDock Transport & Render Triggers */}
         <div className="flex w-full shrink-0 justify-center">
-          <GlassDock className="w-full max-w-[1160px]">
-            <GlassDockItem accent onClick={handleTogglePlay}>
+          <GlassDock className="w-full max-w-[1160px] max-sm:gap-1 max-sm:px-1.5 max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-[11px]">
+            <GlassDockItem accent onClick={handleTogglePlay} aria-pressed={playing}>
               {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               <span>{playing ? tx('暂停', 'Pause') : tx('播放', 'Play')}</span>
             </GlassDockItem>
 
-            <div className="h-5 w-[1px] bg-white/[0.1]" />
+            <div className="hidden sm:block h-5 w-[1px] bg-white/[0.1]" />
 
             {/* Section quick jumps (horizontally scrollable for full 13-section songs) */}
-            <div className="flex min-w-[100px] flex-1 items-center gap-1 overflow-x-auto pb-0.5">
-              {project.score.sections.map((sec) => (
+            <div ref={sectionRail} className="flex min-w-[100px] max-sm:basis-[65%] flex-1 items-center gap-1 overflow-x-auto pb-0.5">
+              {sections.map((sec) => (
                 <GlassDockItem
                   key={sec.id}
                   active={activeSectionId === sec.id}
-                  onClick={() => jumpToSection(sec.id, sec.startMeasure)}
+                  aria-current={activeSectionId === sec.id ? 'step' : undefined}
+                  onClick={() => playerRef.current?.seekTo(sec.frame)}
                   className="shrink-0"
                 >
                   <span>{sec.label}</span>
@@ -551,10 +586,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
               ))}
             </div>
 
-            <div className="h-5 w-[1px] bg-white/[0.1]" />
+            <div className="hidden sm:block h-5 w-[1px] bg-white/[0.1]" />
 
             {/* Render actions */}
-            <GlassDockItem onClick={() => onTriggerRender('chorus_preview_10s')}>
+            <GlassDockItem disabled={Boolean(pendingProjectId)} onClick={() => onTriggerRender('chorus_preview_10s')}>
               <Zap className="h-3.5 w-3.5" style={{ color: 'var(--accent-secondary)' }} />
               <span>{project.id === DMC_PROJECT_ID ? tx('双踩预览 10 秒', 'Double kick 10s')
                 : project.id === LANGRESSIA_PROJECT_ID ? tx('原曲冲锋 10 秒', 'Charge 10s')
@@ -564,12 +599,12 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                   ? tx('首段副歌 10 秒', 'First chorus 10s') : tx('副歌 10 秒', 'Chorus 10s')}</span>
             </GlassDockItem>
 
-            <GlassDockItem onClick={() => onTriggerRender('full_1080p60')}>
+            <GlassDockItem disabled={Boolean(pendingProjectId)} onClick={() => onTriggerRender('full_1080p60')}>
               <Film className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               <span>{tx('导出 1080p60', 'Export 1080p60')}</span>
             </GlassDockItem>
 
-            <GlassDockItem onClick={() => onTriggerRender('full_4k60')}>
+            <GlassDockItem disabled={Boolean(pendingProjectId)} onClick={() => onTriggerRender('full_4k60')}>
               <Clapperboard className="h-3.5 w-3.5" />
               <span>4K60</span>
             </GlassDockItem>
@@ -579,13 +614,18 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
       {/* Collapsible Right Inspector Panel */}
       {!theaterMode && inspectorOpen && (
-        <aside className="max-lg:absolute max-lg:right-0 max-lg:z-20 flex h-full w-[356px] shrink-0 flex-col border-l border-white/[0.08] bg-[#09090D]/95">
+        <aside className="max-lg:absolute max-lg:bg-[#09090D] max-w-full max-lg:right-0 max-lg:z-20 flex h-full w-[356px] shrink-0 flex-col border-l border-white/[0.08] bg-[#09090D]/95">
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
             <h2 className="flex shrink-0 items-center gap-2 text-xs font-semibold text-white">
               <Clapperboard className="h-4 w-4" style={{ color: 'var(--accent)' }} />
               {tx('舞台设置', 'Stage settings')}
             </h2>
-            <span className="text-right text-xs text-[#B8B8C4]">{themeName(activeTheme, locale)}</span>
+            <span className="ml-auto truncate text-right text-xs text-[#B8B8C4]">{themeName(activeTheme, locale)}</span>
+            <button type="button" aria-label={tx('关闭舞台设置', 'Close stage settings')}
+              onClick={() => setInspectorOpen(false)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 text-white lg:hidden">
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
           <div className="flex-1 space-y-6 overflow-y-auto px-4 py-4">
@@ -605,6 +645,49 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 ))}
               </div>
             </div>
+
+            {isLion && !project.score.audio.metronomeExercise && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-[#bdbdc7]">{tx('战场风格', 'Battle style')}</span>
+                <div className="flex gap-1" role="group" aria-label={tx('战场风格', 'Battle style')}>
+                  {(['hd2d', 'classic'] as const).map(choice => (
+                    <button
+                      key={choice}
+                      type="button"
+                      className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/70 aria-pressed:border-[#e9ba73]/40 aria-pressed:bg-[#e9ba73]/15 aria-pressed:text-[#ffe4ac]"
+                      aria-pressed={(scene3d.lionStyle ?? 'hd2d') === choice}
+                      onClick={() => patchScene3D(s => ({ ...s, lionStyle: choice }))}
+                    >
+                      {choice === 'hd2d' ? tx('HD-2D 冲锋', 'HD-2D Charge') : tx('经典 3D', 'Classic 3D')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {canAdjustNoteSpeed && (
+              <div className="flex items-center gap-3">
+                <ElasticSlider
+                  compact
+                  className="min-w-0 flex-1"
+                  label={tx('音符移速', 'Note speed')}
+                  value={Math.round(scrollRate * 100)}
+                  min={MIN_NOTE_SCROLL_RATE * 100}
+                  max={100}
+                  unit="%"
+                  onChange={value => patchRhythmTheme(r => ({ ...r, noteScrollRate: value / 100 }))}
+                />
+                <button
+                  type="button"
+                  aria-pressed={rhythmTheme.noteScrollRate == null}
+                  title={tx('按曲速自动调整音符移动，音乐速度不变', 'Match note travel to the tempo without changing audio speed')}
+                  className="rounded-lg border border-white/10 px-3 py-1.5 text-[11px] text-white/70 aria-pressed:bg-white/15 aria-pressed:text-white"
+                  onClick={() => patchRhythmTheme(r => ({ ...r, noteScrollRate: undefined }))}
+                >
+                  {tx('自动', 'Auto')}
+                </button>
+              </div>
+            )}
 
             {summer && <section className="space-y-2 rounded-xl border border-[#e9ba73]/20 bg-[#e9ba73]/5 p-3">
               <h3 className="text-xs font-medium text-[#f4d3a3]">{tx('镜头与乐段','Camera and sections')}</h3>
@@ -1160,6 +1243,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.target.value = '';
                     if (f) void handleGlbUpload(f);
                   }}
                 />
@@ -1168,6 +1252,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                   size="sm"
                   className="w-full"
                   disabled={uploadingGlb}
+                  aria-busy={uploadingGlb}
                   icon={<Upload className="h-3.5 w-3.5" />}
                   onClick={() => glbUploadRef.current?.click()}
                 >
@@ -1175,6 +1260,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     ? tx('导入 3D 场馆中...', 'Uploading 3D Scene...')
                     : tx('导入自定义 Blender / .GLB 动漫场景', 'Upload Custom Blender / .GLB Scene')}
                 </SpecularButton>
+                {glbFailed && <p role="alert" className="text-xs text-amber-200">
+                  {tx('导入失败，已保留原场景模型。', 'Upload failed. The original model is unchanged.')}
+                </p>}
               </section>
             )}
           </div>

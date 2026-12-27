@@ -1,8 +1,9 @@
 import type { DrumScoreJSON, DrumHit, DrumPiece, ProjectRecord, SectionMarker } from '../types.js';
+import { CHAMPLOO_PROJECT_ID } from './projectIds.js';
 import { CHAMPLOO, getThemeById } from './themes.js';
 import attacks from './luvSicAttacks.json';
 
-export const CHAMPLOO_PROJECT_ID = 'luv-sic-part3';
+export { CHAMPLOO_PROJECT_ID };
 export const CHAMPLOO_AUDIO_FILE = 'luv-sic-part3.m4a';
 const bpm = 95;
 // The recording opens on a pickup. The first complete downbeat is at 1.117 s.

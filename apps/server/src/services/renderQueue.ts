@@ -58,42 +58,46 @@ class RenderQueueService {
   private isProcessing = false;
   private cachedBundleUrl: string | null = null;
   private activeCancel: ActiveCancel | null = null;
-  private sseClients = new Set<FastifyReply>();
+  private sseClients = new Map<FastifyReply, 'snapshot' | 'delta'>();
 
-  // --- SSE Broadcast ---
-  addSseClient(reply: FastifyReply): void {
-    this.sseClients.add(reply);
-    this.sendSseEvent(reply, 'snapshot', { jobs: store.listRenderJobs() });
+  // Full state on connect/reconnect and deletion. Opt-in players only need the
+  // changed job for progress. Legacy clients still get the complete update.
+  addSseClient(reply: FastifyReply, delta = false): void {
+    this.sseClients.set(reply, delta ? 'delta' : 'snapshot');
+    this.sendSseEvent(reply, 'snapshot', JSON.stringify({ jobs: store.listRenderJobs() }));
   }
 
   removeSseClient(reply: FastifyReply): void {
     this.sseClients.delete(reply);
   }
 
-  private sendSseEvent(reply: FastifyReply, event: string, data: unknown): void {
+  private sendSseEvent(reply: FastifyReply, event: string, payload: string): void {
     try {
-      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      reply.raw.write(`event: ${event}\ndata: ${payload}\n\n`);
     } catch {
       this.sseClients.delete(reply);
     }
   }
 
-  private broadcast(event: string, data: unknown): void {
-    for (const client of this.sseClients) {
-      this.sendSseEvent(client, event, data);
+  private broadcastJob(job: RenderJobRecord): void {
+    let delta: string | undefined;
+    let full: string | undefined;
+    for (const [client, mode] of this.sseClients) {
+      const payload = mode === 'delta'
+        ? (delta ??= JSON.stringify({ job }))
+        : (full ??= JSON.stringify({ job, jobs: store.listRenderJobs() }));
+      this.sendSseEvent(client, 'update', payload);
     }
   }
 
-  private broadcastJob(job: RenderJobRecord): void {
-    this.broadcast('update', { job, jobs: store.listRenderJobs() });
-  }
-
   private broadcastJobsSnapshot(): void {
-    this.broadcast('snapshot', { jobs: store.listRenderJobs() });
+    if (!this.sseClients.size) return;
+    const payload = JSON.stringify({ jobs: store.listRenderJobs() });
+    for (const client of this.sseClients.keys()) this.sendSseEvent(client, 'snapshot', payload);
   }
 
   broadcastHeartbeat(): void {
-    for (const client of this.sseClients) {
+    for (const client of this.sseClients.keys()) {
       try {
         client.raw.write(`: heartbeat ${Date.now()}\n\n`);
       } catch {
@@ -101,7 +105,6 @@ class RenderQueueService {
       }
     }
   }
-
   // --- Enqueue / Cancel / Delete ---
   enqueue(input: EnqueueRenderInput): RenderJobRecord {
     const project = store.getProject(input.projectId);
@@ -400,7 +403,7 @@ class RenderQueueService {
         onProgress: (p) => {
           if (!this.pendingInputs.has(jobId)) return;
           const nowMs = Date.now();
-          if (nowMs - lastBroadcastMs < 250 && p.progress < 0.99) return;
+          if (nowMs - lastBroadcastMs < 250 && p.progress < 1) return;
           lastBroadcastMs = nowMs;
 
           const overallPct = Math.min(92, Math.round(5 + p.progress * 87));

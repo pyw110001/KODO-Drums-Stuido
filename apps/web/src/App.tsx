@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Clapperboard,
   FileMusic,
@@ -14,39 +14,72 @@ import {
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
   projectSceneId,
+  type ProjectListItem,
   type ProjectRecord,
   type RenderJobMode,
   type RenderJobRecord,
   type ThemePackageJSON,
-} from '@kodo/shared';
-import { createBuiltinDemoProjects, kodoApi, type ServerHealth } from './lib/api';
+} from '@kodo/shared/catalog';
+import { kodoApi, type ServerHealth } from './lib/api';
 import { hexToRgbString } from './lib/cn';
 import { useI18n } from './lib/i18n';
-import { LineSidebar, PillNav, type LineSidebarItem, type PillNavOption } from './components/ui';
+import { createWriteQueue } from './lib/writeQueue';
+import { LineSidebar, type LineSidebarItem } from './components/ui/LineSidebar';
+import { PillNav, type PillNavOption } from './components/ui/PillNav';
 import { ProjectsHubView } from './views/ProjectsHubView';
-import { ImportWizardView } from './views/ImportWizardView';
-import { ScoreEditorView } from './views/ScoreEditorView';
-import { StudioPreviewView } from './views/StudioPreviewView';
-import { RenderQueueDrawer } from './views/RenderQueueDrawer';
-import { AISettingsModal } from './views/AISettingsModal';
 
+const loadEditor = () => import('./views/ScoreEditorView');
+const loadStage = () => import('./views/StudioPreviewView');
+const ScoreEditorView = lazy(() => loadEditor().then(m => ({ default: m.ScoreEditorView })));
+const StudioPreviewView = lazy(() => loadStage().then(m => ({ default: m.StudioPreviewView })));
+const ImportWizardView = lazy(() => import('./views/ImportWizardView').then(m => ({ default: m.ImportWizardView })));
+const RenderQueueDrawer = lazy(() => import('./views/RenderQueueDrawer').then(m => ({ default: m.RenderQueueDrawer })));
+const AISettingsModal = lazy(() => import('./views/AISettingsModal').then(m => ({ default: m.AISettingsModal })));
 type StudioView = 'hub' | 'import' | 'editor' | 'studio';
+
+// Keep the library and unsaved drafts mounted if an optional chunk fails to load.
+class ViewBoundary extends React.Component<React.PropsWithChildren<{ fallback: React.ReactNode }>> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
 
 export const App: React.FC = () => {
   const { locale, setLocale, tx } = useI18n();
   const [view, setView] = useState<StudioView>(() => window.location.hash === '#stage' ? 'studio' : 'hub');
-  const [projects, setProjects] = useState<ProjectRecord[]>(() => createBuiltinDemoProjects());
+  const [projects, setProjects] = useState<ProjectListItem[]>([]);
+  const [loadFailed, setLoadFailed] = useState<string>();
+  const [retry, setRetry] = useState(0);
+  const [pendingProjectId, setPendingProjectId] = useState<string>();
   const [activeProjectId, setActiveProjectId] = useState<string>(
     () => new URLSearchParams(window.location.search).get('project') ||
       (window.location.hash === '#stage' ? KIRAMEKU_TOKI_PROJECT_ID : '')
   );
   const [themes, setThemes] = useState<ThemePackageJSON[]>(() => PRESET_THEMES);
   const [renders, setRenders] = useState<RenderJobRecord[]>([]);
-  const [health, setHealth] = useState<ServerHealth>({ ok: false, offline: true });
+  const [health, setHealth] = useState<ServerHealth>({ ok: false });
+  const [standalone, setStandalone] = useState(false);
 
   const [renderDrawerOpen, setRenderDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!settingsOpen && !renderDrawerOpen) return;
+    const previous = document.activeElement;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || document.fullscreenElement) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (settingsOpen) setSettingsOpen(false);
+      else setRenderDrawerOpen(false);
+    };
+    document.addEventListener('keydown', keydown, true);
+    return () => {
+      document.removeEventListener('keydown', keydown, true);
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [renderDrawerOpen, settingsOpen]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -67,77 +100,107 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('hashchange', followStageLink);
   }, []);
 
-  // Initial hydration + SSE subscription
+  // Start in parallel. An optional audio worker probe or a slow queue must not block the library.
   useEffect(() => {
     let mounted = true;
     let hasSnapshot = false;
-    void (async () => {
-      const [h, projRes, themeRes, renderList] = await Promise.all([
-        kodoApi.getHealth(),
-        kodoApi.listProjects(),
-        kodoApi.listThemes(),
-        kodoApi.listRenders(),
-      ]);
+    let unsubscribe: (() => void) | undefined;
+    // Skip the discarded first mount in React Strict Mode.
+    queueMicrotask(() => {
       if (!mounted) return;
-      setHealth(h);
-      if (projRes.projects.length > 0) {
-        setProjects(projRes.projects);
-        setActiveProjectId((curr) =>
-          projRes.projects.some((p) => p.id === curr) ? curr : projRes.projects[0].id
-        );
-      }
-      if (themeRes.themes.length > 0) {
-        const mergedThemes = [...themeRes.themes];
-        for (const preset of PRESET_THEMES) {
-          if (!mergedThemes.some((t) => t.id === preset.id)) {
-            mergedThemes.push(preset);
-          }
-        }
-        setThemes(mergedThemes);
-      }
-      if (!hasSnapshot) setRenders(renderList);
-    })();
-
-    const unsubscribe = kodoApi.subscribeRenderStream(
-      (allJobs) => {
-        hasSnapshot = true;
-        if (mounted) setRenders(allJobs);
-      },
-      (singleJob) => {
+      void kodoApi.getHealth().then(h => { if (mounted) setHealth(h); });
+      void kodoApi.listRenders().then(jobs => {
+        if (mounted && !hasSnapshot) setRenders(jobs);
+      });
+      void Promise.all([kodoApi.listProjects(), kodoApi.listThemes()]).then(([library, catalog]) => {
         if (!mounted) return;
-        setRenders((prev) => {
-          const exists = prev.some((j) => j.id === singleJob.id);
-          if (exists) return prev.map((j) => (j.id === singleJob.id ? singleJob : j));
-          return [singleJob, ...prev];
+        const ids = new Set(catalog.themes.map(t => t.id));
+        setStandalone(library.offline);
+        setThemes([...catalog.themes, ...PRESET_THEMES.filter(t => !ids.has(t.id))]);
+        setProjects(prev => {
+          if (!prev.length) return library.projects;
+          // An import may have completed while the initial request was in flight.
+          const currentIds = new Set(prev.map(project => project.id));
+          return [...prev, ...library.projects.filter(project => !currentIds.has(project.id))];
         });
-      }
-    );
+        setActiveProjectId(curr => curr || library.projects[0].id);
+      }).catch(() => { if (mounted) setLoadFailed('library'); });
 
+      unsubscribe = kodoApi.subscribeRenderStream(
+        jobs => {
+          hasSnapshot = true;
+          if (mounted) setRenders(jobs);
+        },
+        job => {
+          if (!mounted) return;
+          setRenders(prev => prev.some(j => j.id === job.id)
+            ? prev.map(j => j.id === job.id ? job : j)
+            : [job, ...prev].slice(0, 100));
+        }
+      );
+    });
     return () => {
       mounted = false;
-      unsubscribe();
+      unsubscribe?.();
     };
   }, []);
 
-  const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) ?? projects[0],
+  const selected = useMemo(
+    () => projects.find(p => p.id === activeProjectId) ?? projects[0],
     [projects, activeProjectId]
   );
+  const activeProject = selected && !('hitCount' in selected) ? selected : undefined;
+  const needsScore = view === 'studio' || view === 'editor';
 
-  const sceneId = activeProject && projectSceneId(activeProject);
-  const activeTheme = themes.find((theme) => theme.id === sceneId) ?? themes[0] ?? PRESET_THEMES[0];
+  // Keep the current player, inspector, and quality settings mounted during a cold switch.
+  const pending = view === 'studio' && pendingProjectId
+    ? projects.find(p => p.id === pendingProjectId) : undefined;
+  const target = pending ?? selected;
+  useEffect(() => {
+    if (view !== 'studio') setPendingProjectId(undefined);
+  }, [view]);
 
+  useEffect(() => {
+    if (!needsScore || !target || !('hitCount' in target)) return;
+    const request = new AbortController();
+    setLoadFailed(undefined);
+    void kodoApi.getProject(target.id, request.signal).then(record => {
+      if (request.signal.aborted) return;
+      setProjects(prev => prev.map(item => item === target ? record : item));
+      if (pending) {
+        setPendingProjectId(undefined);
+        setActiveProjectId(record.id);
+        setToast(tx(`已切换工程：《${record.name}》`, `Switched project: "${record.name}"`));
+      }
+    }).catch(() => {
+      if (request.signal.aborted) return;
+      if (pending) {
+        setPendingProjectId(undefined);
+        setToast(tx('切换失败，已保留当前工程', 'Could not switch. Kept the current project.'));
+      } else setLoadFailed(target.id);
+    });
+    return () => request.abort();
+  }, [needsScore, target, pending, retry, tx]);
+
+  // Fetch code alongside the score, including when arriving via a direct stage link.
+  useEffect(() => {
+    if (view === 'studio') void loadStage().catch(() => {});
+    if (view === 'editor') void loadEditor().catch(() => {});
+  }, [view]);
+
+  const sceneId = selected && projectSceneId(selected);
+  const activeTheme = themes.find(theme => theme.id === sceneId) ?? themes[0] ?? PRESET_THEMES[0];
   // Refreshing a stage link should retain the selected recording and its scene.
   useEffect(() => {
-    if (activeProject?.id !== activeProjectId) return;
+    if (!selected) return;
     const url = new URL(window.location.href);
     const stage = view === 'studio';
-    url.searchParams.set('project', activeProjectId);
+    url.searchParams.set('project', selected.id);
     url.searchParams.delete('pair');
     if (stage) url.hash = 'stage';
     else if (url.hash === '#stage') url.hash = '';
     window.history.replaceState(window.history.state, '', url);
-  }, [view, activeProjectId, activeProject?.id]);
+  }, [view, selected?.id]);
 
   // Sync dynamic CSS --accent variables to active Anime/Game theme
   useEffect(() => {
@@ -183,12 +246,18 @@ export const App: React.FC = () => {
     };
   }, [renders, activeRenderCount]);
 
-  const handleOpenProject = (project: ProjectRecord, targetView: 'editor' | 'studio' = 'studio') => {
+  const handleOpenProject = (project: ProjectListItem, targetView: 'editor' | 'studio' = 'studio') => {
     setActiveProjectId(project.id);
     setView(targetView);
   };
 
-  const handleSwitchProject = (project: ProjectRecord) => {
+  const handleSwitchProject = (project: ProjectListItem) => {
+    if ('hitCount' in project) {
+      setPendingProjectId(project.id);
+      return;
+    }
+    setPendingProjectId(undefined);
+    if (project.id === selected?.id) return;
     setActiveProjectId(project.id);
     showToast(
       tx(
@@ -204,14 +273,9 @@ export const App: React.FC = () => {
 
   // Keep writes in click order. A render is one barrier: subsequent slider
   // changes cannot reach the server until this exact version is enqueued.
-  const writes = useRef(Promise.resolve());
+  const [serialize] = useState(createWriteQueue);
   const unsynced = useRef(new Map<string, () => Promise<unknown>>());
   const [syncFailed, setSyncFailed] = useState(false);
-  const serialize = (task: () => Promise<void>) => {
-    const next = writes.current.then(task);
-    writes.current = next.catch(() => {});
-    return next;
-  };
   const remember = async (key: string, save: () => Promise<unknown>) => {
     try {
       await save();
@@ -238,31 +302,35 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteProject = async (id: string) => {
-    await kodoApi.deleteProject(id);
-    setProjects((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      if (activeProjectId === id && next.length > 0) {
-        setActiveProjectId(next[0].id);
-      }
-      return next.length > 0 ? next : createBuiltinDemoProjects();
-    });
-    showToast(tx('已删除工程', 'Project deleted'));
+    try {
+      await serialize(() => kodoApi.deleteProject(id));
+      unsynced.current.delete('project:' + id);
+      setSyncFailed(unsynced.current.size > 0);
+      setProjects(prev => prev.filter(p => p.id !== id));
+      setActiveProjectId(curr => curr === id ? (projects.find(p => p.id !== id)?.id ?? '') : curr);
+      showToast(tx('已删除工程', 'Project deleted'));
+    } catch {
+      showToast(tx('删除失败，请检查服务连接', 'Delete failed. Check the server connection.'));
+    }
   };
-
   const handleUpdateTheme = (updated: ThemePackageJSON) => {
     setThemes((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
-    void serialize(()=>saveTheme(updated)).catch(offline);
+    void serialize(() => saveTheme(updated), updated.id).catch(offline);
   };
 
-  const handleImported = (project: ProjectRecord, notice?: string) => {
+  const handleImported = (project: ProjectRecord, notice?: string, background = false) => {
     setProjects((prev) => [project, ...prev.filter((p) => p.id !== project.id)]);
+    if (background) {
+      showToast(notice || tx(`已导入工程《${project.name}》`, `Imported "${project.name}"`));
+      return;
+    }
     setActiveProjectId(project.id);
     setView('editor');
     showToast(notice || tx(`已导入工程《${project.name}》，进入鼓谱编辑器`, `Imported "${project.name}", opening Score Editor`));
   };
 
   const handleTriggerRender = async (mode: RenderJobMode) => {
-    if (!activeProject) return;
+    if (!activeProject || pending) return;
     await serialize(async () => {
       try {
         await saveTheme(activeTheme);
@@ -282,7 +350,7 @@ export const App: React.FC = () => {
           ? getScenePreviewRange(activeProject.score, activeTheme.scene3d?.edition)
           : {}),
       });
-      setRenders((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev]));
+      setRenders((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev].slice(0, 100)));
       setRenderDrawerOpen(true);
       showToast(
         tx(`已加入渲染队列 · ${activeProject.name}`, `Queued render · ${activeProject.name}`)
@@ -340,10 +408,46 @@ export const App: React.FC = () => {
     },
   ];
 
+  const failed = loadFailed && loadFailed === (selected?.id ?? 'library');
+  const panelOpen = renderDrawerOpen || settingsOpen;
+  const unavailable = (panel: boolean) => (
+    <div role="alert" className={`grid place-content-center justify-items-center gap-4 bg-[#09090D] p-6 text-center text-sm ${panel ? 'fixed inset-0 z-50' : 'h-full'}`}>
+      <span>{tx('页面未能载入。请先保存其他更改，再刷新页面。', 'This view could not load. Save other changes before refreshing.')}</span>
+      <button className="hub-btn" type="button" onClick={() => {
+        if (panel) {
+          setSettingsOpen(false);
+          setRenderDrawerOpen(false);
+        } else if (view === 'hub') window.location.reload();
+        else setView('hub');
+      }}>
+        {panel ? tx('关闭', 'Close') : view === 'hub' ? tx('刷新页面', 'Refresh') : tx('返回工程大厅', 'Back to projects')}
+      </button>
+    </div>
+  );
+  const loading = (
+    <div className="grid h-full place-content-center justify-items-center gap-4 text-sm text-[#B8B8C4]" role="status">
+      {failed ? (
+        <>
+          <span>{tx('载入失败，请检查连接', 'Could not load. Check the connection.')}</span>
+          <button type="button" className="hub-btn" onClick={() => {
+            if (!selected) window.location.reload();
+            else setRetry(n => n + 1);
+          }}>{tx('重新加载', 'Retry')}</button>
+        </>
+      ) : (
+        <>
+          <span className="size-6 animate-spin rounded-full border-2 border-white/15 border-t-[var(--accent)]" />
+          <span>{selected?.name ?? tx('正在加载工程', 'Loading projects')}</span>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div data-view={view} className="obsidian-backdrop flex h-dvh w-full overflow-hidden text-[#F4F4F6]">
       {/* Left Ultra-Minimal Line Sidebar */}
       <LineSidebar
+        inert={panelOpen}
         className="app-rail"
         items={sidebarItems}
         activeId={view}
@@ -369,7 +473,7 @@ export const App: React.FC = () => {
       />
 
       {/* Main Content Area */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <div inert={panelOpen} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Minimal Header Bar */}
         <header className="app-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#08080C]/85 px-6 backdrop-blur-md">
           <div className="app-crumb flex items-center gap-3 min-w-0">
@@ -378,7 +482,7 @@ export const App: React.FC = () => {
             </span>
             <span className="text-white/15">/</span>
             <span className="truncate text-xs text-[#B8B8C4]">
-              {activeProject ? (locale === 'en' ? activeProject.name : `《${activeProject.name}》`) : tx('无工程', 'No Project')}
+              {selected ? (locale === 'en' ? selected.name : `《${selected.name}》`) : tx('正在加载', 'Loading')}
             </span>
           </div>
 
@@ -433,10 +537,10 @@ export const App: React.FC = () => {
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  health.ok && !health.offline ? 'bg-emerald-400' : 'bg-amber-400'
+                  standalone ? 'bg-amber-400' : health.ok ? 'bg-emerald-400' : 'bg-white/40'
                 }`}
               />
-              {health.ok && !health.offline ? 'SERVER ONLINE' : 'STANDALONE DEMO'}
+              {standalone ? 'STANDALONE DEMO' : health.ok ? 'SERVER ONLINE' : health.offline ? 'SERVER OFFLINE' : 'CONNECTING'}
             </button>
 
             <button
@@ -457,64 +561,77 @@ export const App: React.FC = () => {
 
         {/* Active View Canvas */}
         <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          {view === 'hub' && (
-            <ProjectsHubView
-              projects={projects}
-              activeProjectId={activeProject?.id ?? ''}
-              themes={themes}
-              activeTheme={activeTheme}
-              onSelectProject={setActiveProjectId}
-              onOpenProject={handleOpenProject}
-              onCreateNew={() => setView('import')}
-              onDeleteProject={handleDeleteProject}
-            />
-          )}
+          <ViewBoundary key={view} fallback={unavailable(false)}>
+            <Suspense fallback={loading}>
+              {((view === 'hub' && !selected) || (needsScore && !activeProject)) && loading}
+              {view === 'hub' && selected && (
+                <ProjectsHubView
+                  projects={projects}
+                  activeProjectId={selected.id}
+                  themes={themes}
+                  activeTheme={activeTheme}
+                  onSelectProject={setActiveProjectId}
+                  onOpenProject={handleOpenProject}
+                  onCreateNew={() => setView('import')}
+                  onDeleteProject={handleDeleteProject}
+                />
+              )}
 
-          {view === 'import' && (
-            <ImportWizardView
-              onImported={handleImported}
-              onCancel={() => setView('hub')}
-            />
-          )}
+              {view === 'import' && (
+                <ImportWizardView
+                  onImported={handleImported}
+                  onCancel={() => setView('hub')}
+                />
+              )}
 
-          {view === 'editor' && activeProject && (
-            <ScoreEditorView
-              project={activeProject}
-              onUpdateProject={handleUpdateProject}
-              onSaveProject={handleSaveProject}
-              onOpenStudio={() => setView('studio')}
-            />
-          )}
+              {view === 'editor' && activeProject && (
+                <ScoreEditorView
+                  key={activeProject.id}
+                  project={activeProject}
+                  onUpdateProject={handleUpdateProject}
+                  onSaveProject={handleSaveProject}
+                  onOpenStudio={() => setView('studio')}
+                />
+              )}
 
-          {view === 'studio' && activeProject && (
-            <StudioPreviewView
-              project={activeProject}
-              projects={projects}
-              activeTheme={activeTheme}
-              onSwitchProject={handleSwitchProject}
-              onUpdateTheme={handleUpdateTheme}
-              onTriggerRender={handleTriggerRender}
-            />
-          )}
+              {view === 'studio' && activeProject && (
+                <StudioPreviewView
+                  project={activeProject}
+                  projects={projects}
+                  activeTheme={activeTheme}
+                  onSwitchProject={handleSwitchProject}
+                  pendingProjectId={pending?.id}
+                  onUpdateTheme={handleUpdateTheme}
+                  onTriggerRender={handleTriggerRender}
+                />
+              )}
+            </Suspense>
+          </ViewBoundary>
         </main>
       </div>
 
-      {/* Render Queue Slide-Over Drawer */}
-      <RenderQueueDrawer
-        open={renderDrawerOpen}
-        onClose={() => setRenderDrawerOpen(false)}
-        jobs={renders}
-        onCancelJob={handleCancelRender}
-      />
-
-      {/* AI Settings Modal */}
-      <AISettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        health={health}
-        onSaved={() => showToast(tx('AI 引擎配置已保存', 'AI engine settings saved'))}
-      />
-
+      {panelOpen && <ViewBoundary fallback={unavailable(true)}>
+        <Suspense fallback={<div className="fixed inset-0 z-50 grid place-content-center bg-black/60" role="status">{tx('正在加载…', 'Loading…')}</div>}>
+          {renderDrawerOpen && (
+            <RenderQueueDrawer
+              open
+              onClose={() => setRenderDrawerOpen(false)}
+              jobs={renders}
+              onCancelJob={handleCancelRender}
+            />
+          )}
+          {settingsOpen && (
+            <AISettingsModal
+              open
+              onClose={() => setSettingsOpen(false)}
+              health={health}
+              onSaved={() => showToast(standalone
+                ? tx('离线配置仅在当前页面生效', 'Offline settings apply only to this page')
+                : tx('AI 引擎配置已保存', 'AI engine settings saved'))}
+            />
+          )}
+        </Suspense>
+      </ViewBoundary>}
       {/* Minimalist Floating Toast */}
       {syncFailed && (
         <button type="button" className="fixed top-16 right-6 z-50 rounded-lg border border-amber-400/40 bg-[#221d18] px-4 py-2 text-xs text-amber-200"
@@ -526,7 +643,7 @@ export const App: React.FC = () => {
         </button>
       )}
       {toast && (
-        <div className="pointer-events-none fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-white/[0.14] bg-[#101018]/95 px-4 py-2.5 text-xs text-[#F4F4F6] shadow-2xl backdrop-blur-xl">
+        <div role="status" className="pointer-events-none fixed bottom-14 right-3 z-50 flex max-w-[calc(100%-24px)] items-center gap-2.5 rounded-xl border border-white/[0.14] bg-[#101018]/95 px-4 py-2.5 text-xs text-[#F4F4F6] shadow-2xl backdrop-blur-xl sm:bottom-6 sm:right-6">
           <span
             className="h-2 w-2 rounded-full"
             style={{ background: 'var(--accent)', boxShadow: '0 0 10px var(--accent)' }}

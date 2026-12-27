@@ -1,3 +1,4 @@
+import { beatWindow } from '../utils/hitWindow.js';
 import React from 'react';
 import { AbsoluteFill } from 'remotion';
 import {
@@ -215,7 +216,8 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
   const passedHits: TimedDrumHit[] = [];
   const upcomingHits: TimedDrumHit[] = [];
 
-  for (let i = 0; i < timedHits.length; i++) {
+  const range = beatWindow(timedHits, minVisibleBeat, maxVisibleBeat);
+  for (let i = range.first; i < range.end; i++) {
     const hit = timedHits[i];
     if (hit.globalBeat < minVisibleBeat) continue;
     if (hit.globalBeat > maxVisibleBeat) break;

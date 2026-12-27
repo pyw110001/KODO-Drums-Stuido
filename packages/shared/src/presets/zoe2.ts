@@ -1,8 +1,9 @@
 import type { DrumScoreJSON, DrumHit, DrumPiece, ProjectRecord, SectionMarker, Zoe2Motion } from '../types.js';
+import { ZOE2_PROJECT_ID } from './projectIds.js';
 import { ZOE2, getThemeById } from './themes.js';
 import attacks from './boundsAttacks.json';
 
-export const ZOE2_PROJECT_ID = 'beyond-the-bounds';
+export { ZOE2_PROJECT_ID };
 export const ZOE2_PROJECT_NAME = 'Beyond the Bounds · ZOE2 橙光对峙';
 export const ZOE2_AUDIO_FILE = 'beyond-the-bounds.m4a';
 export const ZOE2_DURATION = 338.338367;

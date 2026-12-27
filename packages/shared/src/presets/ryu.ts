@@ -1,9 +1,10 @@
 import type { DrumHit, DrumPiece, DrumScoreJSON, ProjectRecord } from '../types.js';
+import { RYU_PROJECT_ID } from './projectIds.js';
 import { RYU_SHRINE, getThemeById } from './themes.js';
 import transcript from './ryuStageTheme.json';
 
 export const RYU_AUDIO_FILE = 'ryu-stage-theme.m4a';
-export const RYU_PROJECT_ID = 'ryu-stage-theme';
+export { RYU_PROJECT_ID };
 
 /** Observed attacks from the supplied recording, quantized to sixteenths.
  * Keep the original duration, including the silent tail after the fade. */

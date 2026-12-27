@@ -35,6 +35,8 @@ export const Stepper: React.FC<StepperProps> = ({
           <React.Fragment key={step.id}>
             <button
               type="button"
+              aria-label={step.title}
+              aria-current={active ? 'step' : undefined}
               disabled={!clickable}
               onClick={() => clickable && onStepClick(index)}
               className={cn(
@@ -66,7 +68,7 @@ export const Stepper: React.FC<StepperProps> = ({
                 {completed ? <Check className="h-4 w-4 stroke-[2.5]" /> : `0${index + 1}`}
               </div>
 
-              <div className="min-w-0">
+              <div className={cn('min-w-0', !active && 'hidden sm:block')}>
                 <div
                   className={cn(
                     'text-xs font-medium tracking-wide transition-colors',
@@ -76,7 +78,7 @@ export const Stepper: React.FC<StepperProps> = ({
                   {step.title}
                 </div>
                 {step.subtitle && (
-                  <div className="text-[10px] text-[#6E6E7C] truncate">{step.subtitle}</div>
+                  <div className="hidden sm:block text-[10px] text-[#6E6E7C] truncate">{step.subtitle}</div>
                 )}
               </div>
             </button>

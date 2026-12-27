@@ -1,6 +1,6 @@
 import type { DrumHit, DrumPiece, DrumScoreJSON, WarpMarker } from '../types.js';
 
-export const KIRAMEKU_TOKI_PROJECT_ID = 'slam-dunk-kamakura-kirameku';
+export { KIRAMEKU_TOKI_PROJECT_ID } from './projectIds.js';
 
 let hitCounter = 0;
 

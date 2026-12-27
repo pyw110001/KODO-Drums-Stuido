@@ -54,7 +54,17 @@
 - **Web Studio（`apps/web`）**：支持顶栏 **`中 / EN` 一键即时切换**，涵盖工程大厅、导入/提鼓向导、16 分音符鼓谱与 `WarpMarker` 对轨编辑器、多场景 16:9 光轨舞台、**14 参数 Anime Style 面板**、AI 主题导演及 SSE 后台渲染队列。
 - **Python 音频提鼓节点（`workers/audio-py`，可选）**：基于 Demucs v4 + Librosa 的 5 鼓多轨转录与 PDF/PNG 鼓谱去水印预处理。
 
+### 两首快歌的音符移速
+
+《Knights Errant》和《Beyond the Bounds》默认按木叶村场景的读谱速度自动调整。进入 **舞台设置 → 音符移速** 可以在 60% 到 100% 之间微调，100% 恢复原来的移速，点击 **自动** 重新按曲速换算。两首歌的自动值分别约为 65% 和 80%。设置按场景保存，预览和导出共用，原声、鼓点时间和背景节拍都保持不变。独立节拍练习沿用原速度。
+
+运行 `pnpm check:center` 可检查每个鼓点的过线时刻、移动速度和手动调速范围。
+
 ### 梦幻模拟战 2 重制版 · Knights Errant
+
+原曲默认使用 **HD-2D 冲锋**。一名骑士在蓝旗下举剑，催马冲锋时身后依次浮现三道青蓝残影。首轮约在 1.78 秒撞上盾阵，只有本体触发剑光、扬尘和击退。马尾和披风越过最后一面盾后，骑士从远处回驰。左上角的骑士生命值固定显示 10，右上角显示仍站立的步兵人数。每四小节一轮，四种起跑动作交替出现。剑盾音符与头像仍按原谱过线，镜头震动只影响战场。
+
+在 **舞台设置 → 战场风格** 可切回 **经典 3D**。大厅封面随选择更新。原声、鼓谱和音符移速独立于战场风格，节拍练习保留原有 3D 画面。
 
 在工程大厅选择 **Knights Errant · 林间冲锋**，或直接[打开原曲舞台](http://127.0.0.1:5173/?project=langressia1#stage)。鼓谱按 161 BPM、4/4 拍编排，共 178 小节，包含从原声自动提取的 1,628 个打击事件。默认演奏模式显示剑盾鼓谱和六名角色的镲片头像。播放时可在右侧切换 **战斗栏预览**，查看双方头像与攻防数值。点击 **原曲冲锋 10 秒** 可导出从 6.23 秒开始的带谱原声片段。
 
@@ -63,7 +73,7 @@
 - 旧版工程沿用 `langressia1` 链接。首次安装新录音并重启服务后，旧版默认谱会切换为新曲。若旧谱、混音或工程名有修改，工程大厅会保留一份配旧录音的副本。
 - 在 Remotion Studio 选择 `LionCharge16x9` 可打开独立节拍练习。练习无需原声，速度为 120 BPM，每四小节一轮。
 
-运行 `pnpm check:lion` 可核对分段时钟、鼓点、旧工程迁移和渲染队列。测试使用临时数据库。
+运行 `pnpm check:lion` 可核对 44 轮冲锋的转身位置、两端图集、分段时钟、鼓点、旧工程迁移和渲染队列。运行 `pnpm check:center` 可核对两种风格下的音符过线时间。测试使用临时数据库。
 
 ### ZONE OF THE ENDERS 2 · 橙光对峙
 
@@ -108,8 +118,9 @@ pnpm install
 .\start-kodo.ps1
 # 或使用 pnpm dev
 
-# 3. 全仓类型校验与构建
+# 3. 全仓类型校验、运行时回归与构建
 pnpm -r typecheck
+pnpm check:runtime
 pnpm build
 
 # 4. Remotion CLI 离线渲染示例 (1080p60 GPU ANGLE)
@@ -121,6 +132,10 @@ pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KodoDrumSc
 pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KamakuraCrossing16x9 kamakura_out.mp4 `
   --gl=angle --codec=h264 --crf=18 --pixel-format=yuv420p --concurrency=4
 ```
+
+工程大厅通过 `GET /api/projects?view=summary` 读取列表。首次进入编辑器或舞台时才加载完整鼓谱，同一页面内切歌会保留已载入的编辑内容。编辑器的播放、小节跳转和循环与舞台共用对轨锚点。
+
+渲染队列可通过 `/api/renders/stream?updates=delta` 订阅单项进度。首次连接、重连和移除任务时返回完整列表。不带查询参数的工程列表和队列接口仍返回完整数据。`pnpm check:runtime` 使用临时数据库，校验新旧接口、保存顺序、时钟和长音边界，不会写入日常工程库。
 
 ---
 

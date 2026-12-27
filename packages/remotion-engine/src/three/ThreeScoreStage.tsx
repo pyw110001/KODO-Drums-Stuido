@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   continueRender,
   cancelRender,
@@ -10,11 +10,13 @@ import {
 } from 'remotion';
 import {
   getResolvedScene3D,
+  usesLionField,
   type AnimeStyleConfig,
   type DrumScoreJSON,
   type ThemePackageJSON,
 } from '@kodo/shared';
 import { ScoreWorldEngine } from './ScoreWorldEngine.js';
+import { HD_VALLEY } from './lion/atlas.js';
 
 interface ThreeScoreStageProps {
   score: DrumScoreJSON;
@@ -68,9 +70,9 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
   const [message, setMessage] = useState('');
   const latest = useRef({ frame, fps, score, theme, clipStartSec, animeStyleOverride });
 
-  const scene3d = getResolvedScene3D(theme);
+  const scene3d = useMemo(() => getResolvedScene3D(theme), [theme]);
   const sceneId = scene3d.sceneId;
-  const arenaUrl = scene3d.arenaModelUrl;
+  const arenaUrl = usesLionField(scene3d, score) ? HD_VALLEY : scene3d.arenaModelUrl;
   const hihatStyle = scene3d.hihatStyle;
   const lightmapUrl = scene3d.lightmapUrl;
   const noteModelUrl = scene3d.noteStyle === 'basketball' ? scene3d.noteModelUrl : undefined;

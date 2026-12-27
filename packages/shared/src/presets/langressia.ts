@@ -1,10 +1,11 @@
 import type { DrumScoreJSON, DrumHit, DrumPiece, ProjectRecord, SectionMarker } from '../types.js';
+import { LANGRESSIA_PROJECT_ID } from './projectIds.js';
 import { timeSecToGlobalBeat } from '../timing.js';
 import { LION, getThemeById } from './themes.js';
 import attacks from './langressiaAttacks.json';
 import grid from './langressiaGrid.json';
 
-export const LANGRESSIA_PROJECT_ID = 'langressia1';
+export { LANGRESSIA_PROJECT_ID };
 export const LANGRESSIA_PROJECT_NAME = 'Knights Errant · 林间冲锋';
 export const LANGRESSIA_AUDIO_FILE = 'knights-errant.m4a';
 export const LANGRESSIA_DURATION = 266.325;

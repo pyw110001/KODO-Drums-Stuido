@@ -1,8 +1,9 @@
 import type { DrumScoreJSON, DrumHit, DrumPiece, ProjectRecord, SectionMarker } from '../types.js';
+import { DMC_PROJECT_ID } from './projectIds.js';
 import { DMC, getThemeById } from './themes.js';
 import attacks from './devilsAttacks.json';
 
-export const DMC_PROJECT_ID = 'devils-never-cry-hr';
+export { DMC_PROJECT_ID };
 export const DMC_AUDIO_FILE = DMC_PROJECT_ID + '.m4a';
 export const DMC_DURATION = 216.479;
 const bpm = 150;

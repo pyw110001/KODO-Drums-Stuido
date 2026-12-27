@@ -2,12 +2,15 @@
 import assert from 'node:assert/strict';
 import {
   CHAMPLOO, DMC, KONOHA, ZOE2, LION, SUMMER_GYM, DRUM_PIECES, PRESET_THEMES,
-  getResolvedRhythmTheme, getResolvedScene3D, getThemeById,
+  createKonohaScore, createLangressiaScore, createLionScore, createZoe2Score,
+  getNoteScrollRate, getPlaybackRhythmTheme, getResolvedRhythmTheme, getResolvedScene3D,
+  getThemeById, resolveScene3DId, type RhythmThemeConfig,
 } from '@kodo/shared';
 import {
-  RHYTHM_VISIBLE_AHEAD_BEATS, evaluateLanePoint, getBeatSpacing, offsetOnBeat,
+  RHYTHM_VISIBLE_AHEAD_BEATS, evaluateLanePoint, getBeatSpacing, getNoteState, offsetOnBeat,
   sampleRibbonCurve, sampleTrailPoints,
 } from '../../../packages/remotion-engine/src/rhythm/RhythmPathMapping.js';
+import { renderTiming } from '../../../packages/remotion-engine/src/utils/renderTiming.js';
 import {
   PLAYHEAD_X, STAGE_WIDTH, beatDeltaToX,
 } from '../../../packages/remotion-engine/src/utils/staffGeometry.js';
@@ -19,7 +22,7 @@ const lifts = [[0, 0], [.028, .032], [.135, 0], [.008, 0], [.22, 0]]; // blade, 
 const pixelX = (p: { x: number; z: number }, width: number, fov: number) =>
   width * .5 * (1 + p.x / (-p.z * Math.tan(fov * Math.PI / 360) * (16 / 9)));
 
-// The same song must travel the same distance in the weapon scenes as in the gym.
+// The unscaled presets must still match the gym at equal beat offsets.
 const gym = getResolvedRhythmTheme(getThemeById(SUMMER_GYM));
 for (const [id, oldSpacing] of [[DMC, 2.25], [CHAMPLOO, 2.45], [KONOHA, 1], [ZOE2, 1], [LION, 1]] as const) {
   const preset = getResolvedRhythmTheme(getThemeById(id));
@@ -35,6 +38,82 @@ for (const [id, oldSpacing] of [[DMC, 2.25], [CHAMPLOO, 2.45], [KONOHA, 1], [ZOE
   }
   assert.equal(getBeatSpacing({ ...preset, beatSpacing: 1.2 }), 1.2);
 }
+// Measure travel in seconds using the recording clock, including the Lion warp
+// markers. A speed reduction must never shift the frame of a hit or change the score.
+const reference = createKonohaScore();
+const referenceTheme = getResolvedRhythmTheme(getThemeById(KONOHA));
+const position = (db: number, slot: number, theme: RhythmThemeConfig, sec: number) =>
+  pixelX(evaluateLanePoint(db, slot, theme, sec).position, 1920, 40);
+const step = 1 / 60;
+const referenceSpeed = (position(step * reference.meta.bpm / 60, 4, referenceTheme, 1) - 960) / step;
+for (const [id, score] of [[LION, createLangressiaScore()], [ZOE2, createZoe2Score()]] as const) {
+  const preset = getThemeById(id);
+  const sceneId = resolveScene3DId(preset);
+  const original = getResolvedRhythmTheme(preset);
+  const before = JSON.stringify([score, preset]);
+  const theme = getPlaybackRhythmTheme(preset, sceneId, score);
+  const field = { ...theme, lionField: true };
+  if (id === LION) {
+    const tan = Math.tan(40 * Math.PI / 360);
+    for (let delta = -7; delta <= 7; delta += .125) {
+      for (const slot of [0, 2, 4, 6, 8]) {
+        const a = evaluateLanePoint(delta, slot, field).position;
+        const y = (1 - a.y / (-a.z * tan)) * .5;
+        assert(y > .76 && y < .95, 'line outside the lower music panel');
+        assert(Math.abs(position(delta, slot, field, 0) - position(delta, slot, theme, 0)) < 1e-6);
+      }
+    }
+  }
+  const rate = reference.meta.bpm / score.meta.bpm;
+  assert.equal(theme.noteScrollRate, rate);
+  assert.equal(getBeatSpacing(theme), rate);
+  assert.deepEqual(getPlaybackRhythmTheme(preset, sceneId, score), theme);
+  const { hits, clock } = renderTiming(score);
+  assert.equal(hits.length, score.hits.length);
+  let total = 0;
+  for (const hit of hits) {
+    const x = (offset: number, style: RhythmThemeConfig) => {
+      const t = hit.timeSec + offset;
+      return position(hit.globalBeat - clock.toBeat(t), 9.95, style, t);
+    };
+    assert(Math.abs(x(0, theme) - 960) < 1e-6, hit.id + ' left the playhead');
+    if (id === LION) {
+      for (const offset of [-step, 0, step]) assert(Math.abs(x(offset, theme) - x(offset, field)) < 1e-6);
+    }
+    const speed = (x(-step, theme) - x(step, theme)) / (2 * step);
+    assert(Math.abs(speed / referenceSpeed - 1) < .01, hit.id + ' differs from Konoha');
+    assert(x(-step, original) > x(-step, theme) && x(step, theme) < 960);
+    total += speed;
+  }
+  for (const age of [-1, -.4, 0, .5, 1.2]) {
+    const state = getNoteState(age, -age * score.meta.bpm / 60, rate);
+    const target = getNoteState(age, -age * reference.meta.bpm / 60);
+    assert.equal(state.state, target.state);
+    assert(Math.abs(state.approachT - target.approachT) < 1e-9);
+    assert(Math.abs(state.releaseFade - target.releaseFade) < 1e-9);
+    if (age === 0) assert.equal(state.triggerGlow, 1);
+  }
+  const manual = (value: number) => getPlaybackRhythmTheme({
+    ...preset, scene3d: { ...getResolvedScene3D(preset), rhythmTheme: { ...original, noteScrollRate: value } },
+  }, sceneId, score);
+  assert.equal(getBeatSpacing(manual(.72)), .72);
+  assert.equal(getBeatSpacing(manual(0)), .6);
+  assert.equal(getBeatSpacing(manual(1)), 1);
+  assert.equal(getBeatSpacing(manual(NaN)), rate);
+  assert(position(RHYTHM_VISIBLE_AHEAD_BEATS, 4, manual(.6), 0) > 1920);
+  let previousGlow = 0;
+  for (let ms = -75; ms <= 0; ms++) {
+    const glow = getNoteState(ms / 1000, -ms * score.meta.bpm / 60000, rate).triggerGlow;
+    assert(glow >= previousGlow && glow - previousGlow < .025);
+    previousGlow = glow;
+  }
+  assert.equal(previousGlow, 1);
+  assert.equal(JSON.stringify([score, preset]), before);
+  console.log(id, hits.length, 'centered,', (total / hits.length).toFixed(2), 'px/s at 1080p');
+}
+assert.equal(getNoteScrollRate('lion_charge', createLionScore(), .6), 1);
+assert.equal(getNoteScrollRate('konoha_village', createLangressiaScore(), .6), 1);
+assert.equal(getNoteScrollRate('zoe2_cockpit', reference), 1);
 assert.equal(PLAYHEAD_X, STAGE_WIDTH / 2);
 assert(PRESET_THEMES.length > 0);
 for (const preset of PRESET_THEMES) {

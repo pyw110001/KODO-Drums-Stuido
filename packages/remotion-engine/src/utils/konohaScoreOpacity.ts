@@ -1,15 +1,10 @@
 import { MathUtils } from 'three';
-import type { TimedDrumHit } from '@kodo/shared';
+import { countPlayedHits, type TimedDrumHit } from '@kodo/shared';
 
 // The vocal break and ringing final chord are unaccompanied. Derive the rests
 // from the current chart so moving a hit in the editor never hides that hit.
 export function konohaScoreOpacity(hits: readonly TimedDrumHit[], seconds: number): number {
-  let low = 0, high = hits.length;
-  while (low < high) {
-    const mid = (low + high) >>> 1;
-    if (hits[mid].timeSec <= seconds) low = mid + 1;
-    else high = mid;
-  }
+  const low = countPlayedHits(hits, seconds);
   const last = hits[low - 1]?.timeSec;
   const next = hits[low]?.timeSec;
   if (last === undefined) return 1;

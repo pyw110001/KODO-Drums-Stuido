@@ -10,6 +10,7 @@ export interface LineSidebarItem {
 }
 
 interface LineSidebarProps {
+  inert?: boolean;
   items: LineSidebarItem[];
   activeId: string;
   onSelect: (id: string) => void;
@@ -20,6 +21,7 @@ interface LineSidebarProps {
 }
 
 export const LineSidebar: React.FC<LineSidebarProps> = ({
+  inert,
   items,
   activeId,
   onSelect,
@@ -35,6 +37,7 @@ export const LineSidebar: React.FC<LineSidebarProps> = ({
 
   return (
     <aside
+      inert={inert}
       className={cn(
         'relative flex h-full w-[68px] shrink-0 flex-col items-center justify-between border-r border-white/[0.08] bg-[#08080C]/95 py-4 select-none z-30',
         className
@@ -49,7 +52,7 @@ export const LineSidebar: React.FC<LineSidebarProps> = ({
           {/* Glowing hairline active indicator */}
           <div
             ref={indicatorRef}
-            className="pointer-events-none absolute left-0 top-0 w-[2px] rounded-r-full opacity-0"
+            className="pointer-events-none absolute left-0 top-0 w-[2px] rounded-r-full opacity-0 motion-safe:transition-[transform,height,opacity] duration-[420ms] ease-out"
             style={{
               background: 'var(--accent)',
               boxShadow: '0 0 14px var(--accent), 0 0 4px #fff',

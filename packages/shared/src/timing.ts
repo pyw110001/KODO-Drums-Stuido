@@ -63,11 +63,11 @@ function buildAnchorPoints(score: DrumScoreJSON): AnchorPoint[] {
 }
 
 export function globalBeatToTimeSec(globalBeat: number, score: DrumScoreJSON): number {
-  return interpolateBeat(globalBeat, score, buildAnchorPoints(score));
+  return interpolateBeat(globalBeat, score.meta.bpm, buildAnchorPoints(score));
 }
 
-function interpolateBeat(globalBeat: number, score: DrumScoreJSON, anchors: AnchorPoint[]): number {
-  const bpm = Math.max(20, score.meta.bpm || 120);
+function interpolateBeat(globalBeat: number, tempo: number, anchors: AnchorPoint[]): number {
+  const bpm = Math.max(20, tempo || 120);
   const secPerBeat = 60 / bpm;
 
   if (globalBeat <= anchors[0].globalBeat) {
@@ -88,8 +88,11 @@ function interpolateBeat(globalBeat: number, score: DrumScoreJSON, anchors: Anch
 }
 
 export function timeSecToGlobalBeat(timeSec: number, score: DrumScoreJSON): number {
-  const anchors = buildAnchorPoints(score);
-  const bpm = Math.max(20, score.meta.bpm || 120);
+  return interpolateTime(timeSec, score.meta.bpm, buildAnchorPoints(score));
+}
+
+function interpolateTime(timeSec: number, tempo: number, anchors: AnchorPoint[]): number {
+  const bpm = Math.max(20, tempo || 120);
   const beatsPerSec = bpm / 60;
 
   if (timeSec <= anchors[0].timeSec) {
@@ -109,13 +112,46 @@ export function timeSecToGlobalBeat(timeSec: number, score: DrumScoreJSON): numb
   return last.globalBeat + (timeSec - last.timeSec) * beatsPerSec;
 }
 
+/** Snapshot a score revision for repeated playback queries. One-shot conversions
+ * still read fresh data for importers which edit markers in place. */
+export function createScoreClock(score: DrumScoreJSON) {
+  const anchors = buildAnchorPoints(score);
+  const { bpm } = score.meta;
+  return {
+    toBeat: (seconds: number) => interpolateTime(seconds, bpm, anchors),
+    toTime: (beat: number) => interpolateBeat(beat, bpm, anchors),
+  };
+}
+
+function hitBoundary(hits: readonly TimedDrumHit[], seconds: number, after: boolean): number {
+  let lo = 0;
+  let hi = hits.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const time = hits[mid].timeSec;
+    if (time < seconds || (after && time === seconds)) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** First event at or after the requested time, including all simultaneous attacks. */
+export function findFirstHitIndexAtOrAfter(hits: readonly TimedDrumHit[], seconds: number) {
+  return hitBoundary(hits, seconds, false);
+}
+
+/** Count all events up to and including the playhead. */
+export function countPlayedHits(hits: readonly TimedDrumHit[], seconds: number) {
+  return hitBoundary(hits, seconds, true);
+}
+
 export function computeTimedHits(score: DrumScoreJSON): TimedDrumHit[] {
   const beatsPerMeasure = getBeatsPerMeasure(score);
   const anchors = buildAnchorPoints(score);
   return score.hits
     .map((hit) => {
       const globalBeat = measureBeatToGlobalBeat(hit.measure, hit.beat, beatsPerMeasure);
-      const timeSec = interpolateBeat(globalBeat, score, anchors);
+      const timeSec = interpolateBeat(globalBeat, score.meta.bpm, anchors);
       return { ...hit, globalBeat, timeSec };
     })
     .sort((a, b) => a.timeSec - b.timeSec || a.piece.localeCompare(b.piece));

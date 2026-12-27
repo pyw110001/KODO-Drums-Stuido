@@ -1,9 +1,10 @@
 import type { DrumHit, DrumPiece, DrumScoreJSON, ProjectRecord } from '../types.js';
+import { FORCES_PROJECT_ID } from './projectIds.js';
 import { BERSERK_ECLIPSE, getThemeById } from './themes.js';
 import transcript from './forcesOriginal.json';
 
 export const FORCES_AUDIO_FILE = 'forces-original.m4a';
-export const FORCES_PROJECT_ID = 'berserk-forces';
+export { FORCES_PROJECT_ID };
 
 /** Measured attacks from the supplied studio recording. Each entry contains the
  * bar, beat, instrument, velocity and articulation of one observed onset.

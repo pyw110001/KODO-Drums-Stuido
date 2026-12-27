@@ -7,8 +7,11 @@ import { ChamplooPass } from './ChamplooPass.js';
 import { KonohaPass } from './KonohaPass.js';
 import { Zoe2Pass } from './Zoe2Pass.js';
 import { LionPass, battleBeat } from './LionPass.js';
+import { LionFieldPass } from './lion/LionFieldPass.js';
+import { HD_VALLEY } from './lion/atlas.js';
 import { konohaScoreOpacity } from '../utils/konohaScoreOpacity.js';
 import { exerciseWindow } from '../utils/exerciseWindow.js';
+import { renderTiming } from '../utils/renderTiming.js';
 import { RyuPass } from './RyuPass.js';
 import { chibiAtlasForStyle } from '../rhythm/ChibiHihatLayer.js';
 import {
@@ -17,11 +20,10 @@ import {
   getBeatsPerMeasure,
   getEnergyAtBeat,
   getResolvedAnimeStyle,
-  getResolvedRhythmTheme,
+  getPlaybackRhythmTheme,
   getResolvedScene3D,
-  getScoreDurationSec,
+  findFirstHitIndexAtOrAfter,
   resolveScene3DId,
-  timeSecToGlobalBeat,
   type AnimeStyleConfig,
   type DrumScoreJSON,
   type HiHatVisualStyle,
@@ -197,7 +199,7 @@ export class ScoreWorldEngine {
   private coastalEnvRT: THREE.WebGLRenderTarget | null = null;
   private activeSceneId: Scene3DId = 'shohoku_gym';
   private readonly devilArms = new DevilArms();
-  private environmentPass: InstanceType<EnvironmentPassClass> | null = null;
+  private environmentPass: InstanceType<EnvironmentPassClass> | LionFieldPass | null = null;
   private assetGeneration = 0;
   private loadedArenaUrl: string | null = null;
   private loadedArenaScene: THREE.Object3D | null = null;
@@ -773,13 +775,14 @@ export class ScoreWorldEngine {
     const pass = this.environmentPass;
     if (!(pass instanceof Zoe2Pass)) return;
     this.ensureScoreTimedHits(score);
-    pass.setScore(score, this.timedHits, config.zoe2Motion, time, timeSecToGlobalBeat(time, score));
+    pass.setScore(score, this.timedHits, config.zoe2Motion, time, renderTiming(score).clock.toBeat(time));
     pass.shade = 0;
     this.drawLandscape(pass, time, config, width, height);
   }
 
   setLionView(x: number, y: number, zoom: number): void {
-    if (this.environmentPass instanceof LionPass) this.environmentPass.trim.set(x, y, zoom);
+    const pass = this.environmentPass;
+    if (pass instanceof LionPass || pass instanceof LionFieldPass) pass.trim.set(x, y, zoom);
   }
 
   renderLionLandscape(
@@ -787,7 +790,7 @@ export class ScoreWorldEngine {
   ): void {
     const pass = this.environmentPass;
     if (!(pass instanceof LionPass)) return;
-    pass.beat = score ? battleBeat(timeSecToGlobalBeat(time, score), score) : time * LION_BPM / 60;
+    pass.beat = score ? battleBeat(renderTiming(score).clock.toBeat(time), score) : time * LION_BPM / 60;
     pass.withStaff = false;
     this.drawLandscape(pass, time, config, width, height);
   }
@@ -844,7 +847,18 @@ export class ScoreWorldEngine {
     let arenaChanged = false;
     let lightmapChanged = false;
 
-    if (arenaUrl && arenaUrl !== this.loadedArenaUrl) {
+    if (nextSceneId === 'lion_charge' && arenaUrl === HD_VALLEY && arenaUrl !== this.loadedArenaUrl) {
+      tasks.push(LionFieldPass.load(resolveUrl).then(pass => {
+        if (stale()) {
+          pass.dispose();
+          return;
+        }
+        this.disposeLoadedArena();
+        this.environmentPass = pass;
+        this.activeSceneId = nextSceneId;
+        this.loadedArenaUrl = arenaUrl;
+      }));
+    } else if (arenaUrl && arenaUrl !== this.loadedArenaUrl) {
       const resolved = resolveUrl(arenaUrl);
       tasks.push(
         new Promise<void>((resolve,reject) => {
@@ -1115,7 +1129,7 @@ export class ScoreWorldEngine {
     const sceneId = resolveScene3DId(theme);
     if (this.activeSceneId !== sceneId) return;
     const isKamakura = sceneId === 'kamakura_crossing';
-    const rhythmTheme = getResolvedRhythmTheme(theme);
+    const rhythmTheme = getPlaybackRhythmTheme(theme, sceneId, score);
     rhythmTheme.ballStyle = scene3d.noteStyle;
     if (scene3d.edition) {
       rhythmTheme.arcGain = scene3d.camera3d.arcGlowIntensity ?? 1;
@@ -1125,7 +1139,8 @@ export class ScoreWorldEngine {
     const animeStyle = getResolvedAnimeStyle(theme, animeStyleOverride);
 
     const currentTimeSec = clipStartSec + frame / fps;
-    const currentBeat = timeSecToGlobalBeat(currentTimeSec, score);
+    const timing = renderTiming(score);
+    const currentBeat = timing.clock.toBeat(currentTimeSec);
     const beatsPerMeasure = getBeatsPerMeasure(score);
     const sectionEnergy = getEnergyAtBeat(currentBeat, score);
 
@@ -1151,7 +1166,10 @@ export class ScoreWorldEngine {
           rhythmTheme.bloomIntensity *= rhythmTheme.scoreOpacity;
         }
       }
-      if (this.environmentPass instanceof LionPass) {
+      if (this.environmentPass instanceof LionFieldPass) {
+        rhythmTheme.lionField = true;
+        this.environmentPass.setBattle(score, battleBeat(currentBeat, score), sectionEnergy, !isEnvPreview);
+      } else if (this.environmentPass instanceof LionPass) {
         // Seek and render jobs use the same beat, including any per-song warp points.
         this.environmentPass.beat = battleBeat(currentBeat, score);
         this.environmentPass.withStaff = !isEnvPreview;
@@ -1178,10 +1196,17 @@ export class ScoreWorldEngine {
         rhythmTheme.bloomIntensity*=opacity;
         this.environmentPass.shade = isEnvPreview?0:scene3d.scoreSurface.glassOpacity*opacity;
         this.ensureScoreTimedHits(score);
-        this.environmentPass.pulse = this.timedHits.reduce((p,h)=>{
-          const age=currentTimeSec-h.timeSec;
-          return age>=0 && age<.36 && (h.piece==='kick'||h.piece==='snare') ? Math.max(p,h.velocity*Math.exp(-age*10)) : p;
-        },0);
+        let pulse = 0;
+        const first = findFirstHitIndexAtOrAfter(this.timedHits, currentTimeSec - .36 - 1e-7);
+        for (let i = first; i < this.timedHits.length; i++) {
+          const hit = this.timedHits[i];
+          const age = currentTimeSec - hit.timeSec;
+          if (age < 0) break;
+          if (age < .36 && (hit.piece === 'kick' || hit.piece === 'snare')) {
+            pulse = Math.max(pulse, hit.velocity * Math.exp(-age * 10));
+          }
+        }
+        this.environmentPass.pulse = pulse;
       }
       this.environmentPass.update(currentTimeSec, scene3d.verificationCamera,
         scene3d.camera3d.orbitSpeed ?? 1, gymExposure);
@@ -1296,7 +1321,7 @@ export class ScoreWorldEngine {
       this.hitEffectsLayer.resetLights();
     } else {
       this.ensureScoreTimedHits(score);
-      if (this.marginBars) rhythmTheme.loopDurationSec = getScoreDurationSec(score);
+      if (this.marginBars) rhythmTheme.loopDurationSec = timing.duration;
 
       // Keep identity rig anchored strictly to camera for RhythmPathMapping camera-local space
       this.scoreRig.position.set(0, 0, 0);

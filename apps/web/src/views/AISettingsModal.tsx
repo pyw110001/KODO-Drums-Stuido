@@ -52,19 +52,35 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
   const [config, setConfig] = useState<AIProviderConfig | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [failure, setFailure] = useState<'load' | 'save'>();
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
+    setFailure(undefined);
     kodoApi.getAISettings().then((cfg) => {
       if (active) setConfig(cfg);
+    }).catch(() => {
+      if (active) setFailure('load');
     });
     return () => {
       active = false;
     };
-  }, [open]);
+  }, [open, retry]);
 
-  if (!open || !config) return null;
+  if (!open) return null;
+  if (!config) return (
+    <div role="dialog" aria-modal="true" aria-label={tx('引擎配置', 'Engine settings')}
+      className="fixed inset-0 z-50 flex items-center justify-center gap-3 bg-black/80 p-4 text-sm">
+      {failure === 'load' ? (
+        <button type="button" className="hub-btn" onClick={() => setRetry(n => n + 1)}>
+          {tx('配置读取失败，点击重试', 'Could not load settings. Retry')}
+        </button>
+      ) : <span role="status">{tx('正在读取配置…', 'Loading settings…')}</span>}
+      <button autoFocus type="button" onClick={onClose}>{tx('关闭', 'Close')}</button>
+    </div>
+  );
 
   const update = <K extends keyof AIProviderConfig>(key: K, val: AIProviderConfig[K]) => {
     setConfig((prev) => (prev ? { ...prev, [key]: val } : prev));
@@ -89,18 +105,22 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
 
   const handleSave = async () => {
     setSaving(true);
+    setFailure(undefined);
+    setSavedFlag(false);
     try {
       const saved = await kodoApi.saveAISettings(config);
-      setConfig(saved);
+      setConfig(current => current === config ? saved : current);
       setSavedFlag(true);
       onSaved?.(saved);
+    } catch {
+      setFailure('save');
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
+    <div role="dialog" aria-modal="true" aria-labelledby="settings-title" className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
       <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/[0.12] bg-[#0B0B10] shadow-[0_32px_90px_-12px_rgba(0,0,0,0.95)]">
         {/* Top glowing line */}
         <div
@@ -115,7 +135,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           <div className="flex items-center gap-2.5">
             <KeyRound className="h-4 w-4" style={{ color: 'var(--accent)' }} />
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 id="settings-title" className="text-sm font-semibold text-white">
                 {tx('AI 引擎与本地工作节点配置', 'AI Engine & Local Worker Settings')}
               </h2>
               <p className="text-[11px] text-[#8A8A96]">
@@ -128,6 +148,8 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           </div>
           <button
             type="button"
+            autoFocus
+            aria-label={tx('关闭引擎配置', 'Close engine settings')}
             onClick={onClose}
             className="rounded-lg p-1.5 text-[#8A8A96] transition-colors hover:bg-white/[0.06] hover:text-white cursor-pointer"
           >
@@ -136,7 +158,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
+        <div inert={saving} className="flex-1 space-y-6 overflow-y-auto px-6 py-5">
           {/* Live Health Bar */}
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#07070A] px-3.5 py-2.5 text-xs">
@@ -317,8 +339,11 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-white/[0.08] bg-[#08080C] px-6 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#08080C] px-6 py-3.5">
           <div className="flex items-center gap-2 text-xs">
+            {failure === 'save' && <span role="alert" className="text-amber-200">
+              {tx('保存失败，已保留输入。', 'Save failed. Your input is still here.')}
+            </span>}
             {savedFlag && (
               <span className="inline-flex items-center gap-1.5 text-emerald-400">
                 <CheckCircle2 className="h-3.5 w-3.5" /> {tx('已保存配置', 'Settings Saved')}

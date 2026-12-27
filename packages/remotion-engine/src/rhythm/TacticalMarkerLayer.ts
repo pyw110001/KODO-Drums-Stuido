@@ -1,3 +1,4 @@
+import { beatWindow } from '../utils/hitWindow.js';
 import * as THREE from 'three';
 import {
   DRUM_PIECE_MAP,
@@ -353,7 +354,11 @@ export class TacticalMarkerLayer {
 
     let slotIdx = 0;
 
-    for (let i = 0; i < timedHits.length && slotIdx < MAX_MARKER_POOL; i++) {
+    const range = beatWindow(
+      timedHits, currentBeat - RHYTHM_VISIBLE_BEHIND_BEATS,
+      currentBeat + RHYTHM_VISIBLE_AHEAD_BEATS
+    );
+    for (let i = range.first; i < range.end && slotIdx < MAX_MARKER_POOL; i++) {
       const hit = timedHits[i];
       const meta = DRUM_PIECE_MAP[hit.piece];
       const isCymbal = meta.group === 'hihat' || meta.group === 'crash' || meta.group === 'ride';
@@ -367,7 +372,7 @@ export class TacticalMarkerLayer {
       }
 
       const ageSec = currentTimeSec - hit.timeSec;
-      const stateInfo = getNoteState(ageSec, deltaBeat);
+      const stateInfo = getNoteState(ageSec, deltaBeat, theme.noteScrollRate);
       const variant = resolveTacticalVariant(hit.piece, hit.articulation);
       const cardSlot = resolveTacticalSlot(hit.piece);
 

@@ -1,5 +1,6 @@
 import * as T from 'three';
 
+export const LION_FULL_HP = '10';
 
 // The original 618 × 402 picture sets the proportion of the blue plaques.
 // Only the two portrait windows sample the supplied status strip.
@@ -52,7 +53,7 @@ function label(title:string,terrain:string){
     c.fillText(title,19,27);c.font='bold 22px "Microsoft YaHei",sans-serif';c.fillText('地形'+terrain,19,56);
   });
 }
-function footer(){
+function footer(liveInfantry: boolean){
   return panel(618,115,c=>{
     const g=c.createLinearGradient(0,18,0,115);g.addColorStop(0,'#0a1880');g.addColorStop(1,'#000551');
     c.fillStyle=g;c.fillRect(0,0,618,115);
@@ -83,10 +84,10 @@ function footer(){
     for(const x of [103,513]){c.fillStyle=gold;c.fillRect(x,20,2,95)}
     c.textBaseline='middle';c.textAlign='center';c.lineJoin='round';
     c.font='900 74px Georgia,"Times New Roman",serif';
-    for(const x of [155,463]){
-      c.lineWidth=5;c.strokeStyle='#10092d';c.strokeText('10',x,58);
-      c.fillStyle='#af4716';c.fillText('10',x+1.4,60);
-      c.fillStyle='#ffcf18';c.fillText('10',x,57);
+    for(const x of liveInfantry ? [155] : [155,463]){
+      c.lineWidth=5;c.strokeStyle='#10092d';c.strokeText(LION_FULL_HP,x,58);
+      c.fillStyle='#af4716';c.fillText(LION_FULL_HP,x+1.4,60);
+      c.fillStyle='#ffcf18';c.fillText(LION_FULL_HP,x,57);
     }
     c.fillStyle=white;c.shadowColor=ink;c.shadowOffsetY=4;
     c.font='bold 22px Georgia,serif';c.fillText('VS',309,55);
@@ -101,9 +102,15 @@ export class BattleFrame{
   private readonly cam=new T.OrthographicCamera(-309,309,201,-201,0,10);
   private readonly left=label('骑士统帅','5%');
   private readonly right=label('步兵','20%');
-  private readonly bar=footer();
+  private readonly bar: ReturnType<typeof footer>;
   private readonly faces:T.Mesh[]=[];
-  constructor(portraits:T.Texture){
+  constructor(portraits:T.Texture,infantry?:T.Mesh){
+    this.bar=footer(!!infantry);
+    if(infantry){
+      infantry.scale.set(.788,.788,1);
+      infantry.position.set(154,.5,0);
+      this.bar.add(infantry);
+    }
     this.cam.position.z=5;
     this.scene.add(this.left,this.right,this.bar);
     // GLTFLoader keeps image-space V (top = 0). Preserve the original expressions

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { beatWindow } from '../utils/hitWindow.js';
 import type { RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
 import { evaluateLanePoint, getBeatSpacing } from './RhythmPathMapping.js';
 import { isChibiHihatPiece } from './ChibiHihatLayer.js';
@@ -189,7 +190,9 @@ export class DevilArms {
     }
     let n=0;
     const spacing=getBeatSpacing(theme);
-    for(const {hit,gap} of this.cues){
+    const range = beatWindow(this.cues, beat - 3.1 / spacing, beat + 8.6 / spacing);
+    for(let i=range.first; i<range.end; i++){
+      const {hit,gap}=this.cues[i];
       const db=hit.globalBeat-beat;
       if(db*spacing>8.6)break;
       if(db*spacing< -3.1 || !this.texture)continue;

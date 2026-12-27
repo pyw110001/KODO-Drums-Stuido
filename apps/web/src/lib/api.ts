@@ -1,27 +1,11 @@
 import {
-  createForcesProject,
-  createKiramekuTokiFullScore,
-  DMC, isDevilsThemePrompt, createDevilsProject,
-  CHAMPLOO, isChamplooThemePrompt, createChamplooProject,
-  KONOHA, isKonohaThemePrompt, createKonohaProject,
-  ZOE2, isZoe2ThemePrompt, createZoe2Project,
-  LION, isLionThemePrompt,
-  createLangressiaProject,
-  createRyuProject,
-  createSlamDunkDemoScore,
-  getThemeById,
-  isRyuThemePrompt,
-  KIRAMEKU_TOKI_PROJECT_ID,
-  PRESET_THEMES,
-  RYU_SHRINE,
-  SUMMER_COAST,
-  type AIProviderConfig,
-  type DrumScoreJSON,
-  type ProjectRecord,
-  type RenderJobMode,
-  type RenderJobRecord,
-  type ThemePackageJSON,
-} from '@kodo/shared';
+  DMC, isDevilsThemePrompt, CHAMPLOO, isChamplooThemePrompt,
+  KONOHA, isKonohaThemePrompt, ZOE2, isZoe2ThemePrompt, LION, isLionThemePrompt,
+  getThemeById, isRyuThemePrompt,
+  PRESET_THEMES, RYU_SHRINE, SUMMER_COAST,
+  type AIProviderConfig, type DrumScoreJSON, type ProjectListItem, type ProjectRecord,
+  type RenderJobMode, type RenderJobRecord, type ThemePackageJSON,
+} from '@kodo/shared/catalog';
 
 export interface ServerHealth {
   ok: boolean;
@@ -50,55 +34,17 @@ export const DEFAULT_AI_CONFIG: AIProviderConfig = {
   externalAudioApiKey: '',
 };
 
-export function createKiramekuShowcaseProject(): ProjectRecord {
-  const now = new Date().toISOString();
-  return {
-    id: KIRAMEKU_TOKI_PROJECT_ID,
-    name: '捕捉闪耀的瞬间 (煌めく瞬間に捕われて)',
-    animeOrGame: '灌篮高手 ED3 / SLAM DUNK',
-    themeId: SUMMER_COAST,
-    score: createKiramekuTokiFullScore(),
-    createdAt: now,
-    updatedAt: now,
-    sourceType: 'demo',
-    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
-  };
+async function offlineProjects(): Promise<ProjectRecord[]> {
+  if (!localState.projects.length) {
+    const { createBuiltinDemoProjects } = await import('./builtinProjects');
+    if (!localState.projects.length) localState.projects = createBuiltinDemoProjects();
+  }
+  return localState.projects;
 }
-
-export function createBuiltinDemoProject(): ProjectRecord {
-  const now = new Date().toISOString();
-  return {
-    id: 'slam-dunk-demo',
-    name: '好想大声说爱你',
-    animeOrGame: '灌篮高手 / SLAM DUNK',
-    themeId: SUMMER_COAST,
-    score: createSlamDunkDemoScore(),
-    createdAt: now,
-    updatedAt: now,
-    sourceType: 'demo',
-    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
-  };
-}
-
-export function createBuiltinDemoProjects(): ProjectRecord[] {
-  // Allow a direct stage link to paint the correct scene before hydration.
-  // Only the server project has access to the original recording.
-  return [
-    createKiramekuShowcaseProject(),
-    createBuiltinDemoProject(),
-    createForcesProject(new Date().toISOString()),
-    createRyuProject(new Date().toISOString()),
-    createDevilsProject(new Date().toISOString()),
-    createChamplooProject(new Date().toISOString()),
-    createKonohaProject(new Date().toISOString()),
-    createZoe2Project(new Date().toISOString()),
-    createLangressiaProject(new Date().toISOString()),
-  ];
-}
-
 // Local fallback store when backend is offline
 const localState = {
-  projects: createBuiltinDemoProjects() as ProjectRecord[],
+  standalone: false,
+  projects: [] as ProjectRecord[],
   themes: PRESET_THEMES.map((t) => structuredClone(t)) as ThemePackageJSON[],
   renders: [] as RenderJobRecord[],
   aiConfig: { ...DEFAULT_AI_CONFIG } as AIProviderConfig,
@@ -108,13 +54,18 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     ...init,
     headers: {
-      ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(init?.body != null && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...(init?.headers ?? {}),
     },
   });
   if (!res.ok) {
     const text = await res.text().catch(() => res.statusText);
-    throw new Error(text || `HTTP ${res.status}`);
+    let detail = text;
+    try {
+      const data = JSON.parse(text);
+      detail = data.message || data.error || text;
+    } catch { /* A proxy may return plain text. */ }
+    throw new Error(String(detail || `HTTP ${res.status}`).slice(0, 280));
   }
   return (await res.json()) as T;
 }
@@ -222,21 +173,34 @@ export const kodoApi = {
     }
   },
 
-  async listProjects(): Promise<{ projects: ProjectRecord[]; offline: boolean }> {
+  async listProjects(): Promise<{ projects: ProjectListItem[]; offline: boolean }> {
     try {
-      const data = await requestJson<ProjectRecord[] | { projects: ProjectRecord[] }>(
-        '/api/projects'
+      // Older servers ignore the query and return complete records, which are also valid.
+      const data = await requestJson<ProjectListItem[] | { projects: ProjectListItem[] }>(
+        '/api/projects?view=summary'
       );
       const list = Array.isArray(data) ? data : data.projects;
-      return {
-        projects: list.length > 0 ? list : createBuiltinDemoProjects(),
-        offline: false,
-      };
+      if (list.length) {
+        localState.standalone = false;
+        return { projects: list, offline: false };
+      }
     } catch {
-      return { projects: localState.projects, offline: true };
+      // Start standalone mode below.
     }
+    localState.standalone = true;
+    return { projects: await offlineProjects(), offline: true };
   },
 
+  async getProject(id: string, signal: AbortSignal): Promise<ProjectRecord> {
+    const data = await requestJson<ProjectRecord | { project: ProjectRecord }>(
+      `/api/projects/${encodeURIComponent(id)}`, { signal }
+    );
+    const project = 'project' in data ? data.project : data;
+    if (project.id !== id || !Array.isArray(project.score?.hits)) {
+      throw new Error('Unexpected project response');
+    }
+    return project;
+  },
   async createProject(payload: {
     name: string;
     animeOrGame: string;
@@ -287,13 +251,13 @@ export const kodoApi = {
       ],
       hits: [],
     };
-    try {
+    if (!localState.standalone) {
       const data = await requestJson<ProjectRecord | { project: ProjectRecord }>('/api/projects', {
         method: 'POST',
         body: JSON.stringify({ ...payload, score }),
       });
       return 'project' in data ? data.project : data;
-    } catch {
+    } else {
       const now = new Date().toISOString();
       const created: ProjectRecord = {
         id: `local-${Date.now().toString(36)}`,
@@ -315,6 +279,9 @@ export const kodoApi = {
 
   async updateProject(project: ProjectRecord, requireServer = false): Promise<ProjectRecord> {
     try {
+      if (localState.standalone || project.score.audio.originalAudioUrl?.startsWith('blob:')) {
+        throw new Error('Local preview only');
+      }
       const data = await requestJson<ProjectRecord | { project: ProjectRecord }>(
         `/api/projects/${encodeURIComponent(project.id)}`,
         {
@@ -332,11 +299,11 @@ export const kodoApi = {
   },
 
   async deleteProject(id: string): Promise<void> {
-    try {
-      await requestJson(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
-    } catch {
-      localState.projects = localState.projects.filter((p) => p.id !== id);
+    if (localState.standalone) {
+      localState.projects = localState.projects.filter(p => p.id !== id);
+      return;
     }
+    await requestJson(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
   },
 
   async listThemes(): Promise<{ themes: ThemePackageJSON[]; offline: boolean }> {
@@ -353,6 +320,9 @@ export const kodoApi = {
 
   async updateTheme(theme: ThemePackageJSON, requireServer = false): Promise<ThemePackageJSON> {
     try {
+      if (localState.standalone || theme.scene3d?.arenaModelUrl?.startsWith('blob:')) {
+        throw new Error('Local preview only');
+      }
       const data = await requestJson<ThemePackageJSON | { theme: ThemePackageJSON }>(
         `/api/themes/${encodeURIComponent(theme.id)}`,
         {
@@ -391,98 +361,46 @@ export const kodoApi = {
     }
   },
 
-  async importScore(formData: FormData): Promise<{ project: ProjectRecord; notice?: string }> {
-    try {
-      const data = await requestJson<{ project: ProjectRecord; notice?: string }>(
-        '/api/import/score',
-        {
-          method: 'POST',
-          body: formData,
-        }
-      );
-      return data;
-    } catch {
-      const title = String(formData.get('title') || '未命名鼓谱工程');
-      const artist = String(formData.get('artist') || 'Unknown');
-      const animeOrGame = String(formData.get('animeOrGame') || '原创主题');
-      const bpm = Number(formData.get('bpm') || 132);
-      const demo = createSlamDunkDemoScore();
-      demo.meta.title = title;
-      demo.meta.artist = artist;
-      demo.meta.animeOrGame = animeOrGame;
-      demo.meta.bpm = Number.isFinite(bpm) && bpm >= 40 ? bpm : 132;
-
-      const project = await this.createProject({
-        name: title,
-        animeOrGame,
-        themeId: String(formData.get('themeId') || PRESET_THEMES[0].id),
-        score: demo,
-        sourceType: 'pdf',
+  async importSource(mode: 'sheet' | 'audio', formData: FormData): Promise<{ project: ProjectRecord; notice?: string }> {
+    const file = formData.get('file');
+    if (file instanceof File && !localState.standalone) {
+      // A rejected upload must not silently create a different score from a demo.
+      return requestJson(mode === 'sheet' ? '/api/import/score' : '/api/import/audio', {
+        method: 'POST', body: formData,
       });
-      return {
-        project,
-        notice: '本地演示模式：已基于模板创建可编辑鼓谱工程（启动后端后将启用真实解析管线）。',
-      };
     }
+
+    // Intentionally skipped source, or standalone preview without a server.
+    const { createSlamDunkDemoScore } = await import('./builtinProjects');
+    const score = createSlamDunkDemoScore();
+    const title = String(formData.get('title') || '未命名鼓谱');
+    const animeOrGame = String(formData.get('animeOrGame') || '原创主题');
+    const bpm = Number(formData.get('bpm'));
+    score.meta = {
+      ...score.meta, title, animeOrGame, artist: String(formData.get('artist') || 'Unknown'),
+      bpm: Number.isFinite(bpm) && bpm >= 40 && bpm <= 260 ? bpm : 132,
+    };
+    const audio = mode === 'sheet' ? formData.get('audioFile') : file;
+    if (audio instanceof File) {
+      const asset = await this.uploadAsset(audio);
+      score.audio.originalAudioUrl = asset.url;
+      score.audio.originalAudioPath = asset.path;
+    }
+    const project = await this.createProject({
+      name: title, animeOrGame, themeId: String(formData.get('themeId') || PRESET_THEMES[0].id),
+      score, sourceType: mode === 'sheet' ? 'pdf' : 'audio',
+    });
+    return {
+      project,
+      notice: localState.standalone ? '离线演示模式，使用模板鼓谱。更改仅保留在当前页面。' : undefined,
+    };
   },
 
-  async importAudio(formData: FormData): Promise<{ project: ProjectRecord; notice?: string }> {
-    try {
-      const data = await requestJson<{ project: ProjectRecord; notice?: string }>(
-        '/api/import/audio',
-        {
-          method: 'POST',
-          body: formData,
-        }
-      );
-      return data;
-    } catch {
-      const title = String(formData.get('title') || '音频提鼓工程');
-      const artist = String(formData.get('artist') || 'Unknown');
-      const animeOrGame = String(formData.get('animeOrGame') || '原创动漫');
-      const bpm = Number(formData.get('bpm') || 140);
-      const audioFile = formData.get('file');
-      const audioUrl = audioFile instanceof File ? URL.createObjectURL(audioFile) : undefined;
-
-      const demo = createSlamDunkDemoScore();
-      demo.meta.title = title;
-      demo.meta.artist = artist;
-      demo.meta.animeOrGame = animeOrGame;
-      demo.meta.bpm = Number.isFinite(bpm) && bpm >= 40 ? bpm : 140;
-      if (audioUrl) {
-        demo.audio.originalAudioUrl = audioUrl;
-      }
-
-      const project = await this.createProject({
-        name: title,
-        animeOrGame,
-        themeId: String(formData.get('themeId') || PRESET_THEMES[0].id),
-        score: demo,
-        sourceType: 'audio',
-      });
-      return {
-        project,
-        notice:
-          '本地演示模式：已挂载本地音频并生成节拍骨架（启动后端与 RTX 5080 Python Worker 后将自动执行 Demucs 抽鼓）。',
-      };
-    }
-  },
-
-  async uploadAsset(file: File): Promise<{ url: string; filename: string; path?: string }> {
+  async uploadAsset(file: File, signal?: AbortSignal): Promise<{ url: string; filename: string; path?: string }> {
+    if (localState.standalone) return { url: URL.createObjectURL(file), filename: file.name };
     const fd = new FormData();
     fd.append('file', file);
-    try {
-      const data = await requestJson<{ url: string; filename: string; path?: string }>('/api/upload/asset', {
-        method: 'POST',
-        body: fd,
-      });
-      return data;
-    } catch {
-      return {
-        url: URL.createObjectURL(file),
-        filename: file.name,
-      };
-    }
+    return requestJson('/api/upload/asset', { method: 'POST', body: fd, signal });
   },
 
   async listRenders(requireServer = false): Promise<RenderJobRecord[]> {
@@ -548,7 +466,7 @@ export const kodoApi = {
 
     const connect = () => {
       if (closed) return;
-      es = new EventSource('/api/renders/stream');
+      es = new EventSource('/api/renders/stream' + (onSingleJob ? '?updates=delta' : ''));
       const receive = (ev: MessageEvent) => handlePayload(ev.data);
       es.onmessage = receive;
       for (const name of ['jobs', 'job', 'snapshot', 'update']) {
@@ -572,29 +490,20 @@ export const kodoApi = {
   },
 
   async getAISettings(): Promise<AIProviderConfig> {
-    try {
-      const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>(
-        '/api/settings/ai'
-      );
-      return 'config' in data ? data.config : data;
-    } catch {
-      return localState.aiConfig;
-    }
+    if (localState.standalone) return localState.aiConfig;
+    const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>('/api/settings/ai');
+    return 'config' in data ? data.config : data;
   },
 
   async saveAISettings(config: AIProviderConfig): Promise<AIProviderConfig> {
-    try {
-      const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>(
-        '/api/settings/ai',
-        {
-          method: 'PUT',
-          body: JSON.stringify(config),
-        }
-      );
-      return 'config' in data ? data.config : data;
-    } catch {
+    if (localState.standalone) {
       localState.aiConfig = { ...config };
       return localState.aiConfig;
     }
+    const data = await requestJson<AIProviderConfig | { config: AIProviderConfig }>('/api/settings/ai', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+    });
+    return 'config' in data ? data.config : data;
   },
 };

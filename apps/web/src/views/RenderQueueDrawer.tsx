@@ -53,13 +53,13 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
       {/* Click outside to dismiss */}
       <div className="flex-1" onClick={onClose} />
 
-      <aside className="relative flex h-full w-full max-w-[440px] flex-col border-l border-white/[0.1] bg-[#0A0A0F] shadow-[-24px_0_80px_rgba(0,0,0,0.9)]">
+      <aside role="dialog" aria-modal="true" aria-labelledby="queue-title" className="relative flex h-full w-full max-w-[440px] flex-col border-l border-white/[0.1] bg-[#0A0A0F] shadow-[-24px_0_80px_rgba(0,0,0,0.9)]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-2.5">
             <Film className="h-4 w-4" style={{ color: 'var(--accent)' }} />
             <div>
-              <h2 className="text-sm font-semibold text-white">
+              <h2 id="queue-title" className="text-sm font-semibold text-white">
                 {tx('后台渲染队列 · RENDER QUEUE', 'RENDER QUEUE')}
               </h2>
               <p className="text-[11px] font-mono-num text-[#7A7A86]">
@@ -70,6 +70,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
           <button
             type="button"
             aria-label={tx('关闭渲染队列', 'Close render queue')}
+            autoFocus
             onClick={onClose}
             className="rounded-lg p-1.5 text-[#8A8A96] hover:bg-white/[0.06] hover:text-white cursor-pointer"
           >

@@ -14,7 +14,6 @@ import { kodoApi } from '../lib/api';
 import { themeName } from '../lib/scenePoster';
 import {
   BorderGlow,
-  ScrambleStatus,
   SpecularButton,
   SpotlightCard,
   Stepper,
@@ -23,7 +22,7 @@ import { cn } from '../lib/cn';
 import { useI18n } from '../lib/i18n';
 
 interface ImportWizardViewProps {
-  onImported: (project: ProjectRecord, notice?: string) => void;
+  onImported: (project: ProjectRecord, notice?: string, background?: boolean) => void;
   onCancel: () => void;
 }
 
@@ -51,37 +50,30 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
   const [bpm, setBpm] = useState(140);
   const [themeId, setThemeId] = useState(SUMMER_GYM);
 
-  const [logIndex, setLogIndex] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const mounted = useRef(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
 
+  const wizardRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
 
-  const logs =
-    mode === 'sheet'
-      ? [
-          'INITIALIZING KODO SHEET INGESTION PIPELINE...',
-          'PREPROCESSING PDF WATERMARK & CROPPING APP SIDEBAR...',
-          'SLICING HORIZONTAL 5-LINE PERCUSSION STAFF SYSTEMS...',
-          'MAPPING DRUM NOTEHEADS -> CANONICAL 12-PIECE KIT...',
-          'BUILDING 16TH-NOTE MEASURE GRID & SECTION ENERGY...',
-        ]
-      : [
-          'CONNECTING LOCAL RTX 5080 CUDA AUDIO WORKER...',
-          'DEMUCS V4 HTDEMUCS DRUM STEM SEPARATION (CUDA)...',
-          'TRACKING TEMPO & MEASURE DOWNBEAT WARP MARKERS...',
-          'MULTI-BAND TRANSIENT 5-PIECE DRUM CLASSIFICATION...',
-          'QUANTIZING DRUM HITS -> KODO SCORE JSON...',
-        ];
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
+  React.useLayoutEffect(() => {
+    if (wizardRef.current) wizardRef.current.scrollTop = 0;
+  }, [step]);
 
   useEffect(() => {
     if (!processing) return;
-    const timer = window.setInterval(() => {
-      setLogIndex((prev) => (prev < logs.length - 1 ? prev + 1 : prev));
-    }, 850);
+    const started = performance.now();
+    const timer = window.setInterval(() => setElapsed(Math.floor((performance.now() - started) / 1000)), 1000);
     return () => window.clearInterval(timer);
-  }, [processing, logs.length]);
+  }, [processing]);
 
   const acceptPrimaryFile = (file: File) => {
     setPrimaryFile(file);
@@ -107,7 +99,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
     setStep(2);
     setProcessing(true);
     setErrorMsg(null);
-    setLogIndex(0);
+    setElapsed(0);
 
     try {
       const fd = new FormData();
@@ -121,43 +113,36 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
       fd.append('bpm', String(bpm));
       fd.append('themeId', themeId);
 
-      const minDelay = new Promise((r) => setTimeout(r, 1500));
-      const [res] = await Promise.all([
-        mode === 'sheet' ? kodoApi.importScore(fd) : kodoApi.importAudio(fd),
-        minDelay,
-      ]);
-
-      setLogIndex(logs.length - 1);
-      window.setTimeout(() => {
-        setProcessing(false);
-        onImported(res.project, res.notice);
-      }, 480);
+      const res = await kodoApi.importSource(mode, fd);
+      onImported(res.project, res.notice, !mounted.current);
     } catch (err) {
+      if (!mounted.current) return;
       setProcessing(false);
       setErrorMsg(err instanceof Error ? err.message : tx('导入解析失败', 'Import extraction failed'));
     }
   };
 
   return (
-    <div className="h-full overflow-y-auto px-8 py-7">
-      <div className="mx-auto max-w-4xl space-y-8 pb-12">
+    <div ref={wizardRef} className="h-full overflow-y-auto px-3 py-4 sm:px-8 sm:py-7">
+      <div className="mx-auto max-w-4xl space-y-4 pb-8 sm:space-y-8 sm:pb-12">
         {/* Header */}
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="text-[10px] font-mono-num uppercase tracking-[0.18em] text-[#8A8A96]">
+            <div className="hidden text-[10px] font-mono-num uppercase tracking-[0.18em] text-[#8A8A96] sm:block">
               IMPORT &amp; AUDIO EXTRACTION WIZARD
             </div>
-            <h1 className="mt-1 font-display text-2xl font-bold text-[#F4F4F6]">
-              {tx('导入鼓谱 / RTX 5080 音频提鼓', 'Import Drum Sheet / Audio Extraction')}
+            <h1 className="mt-1 font-display text-lg sm:text-2xl font-bold text-[#F4F4F6]">
+              <span className="hidden sm:inline">{tx('导入鼓谱 / RTX 5080 音频提鼓', 'Import Drum Sheet / Audio Extraction')}</span>
+              <span className="sm:hidden">{tx('导入鼓谱 / 音频', 'Import a track')}</span>
             </h1>
           </div>
-          <SpecularButton variant="ghost" size="sm" icon={<ArrowLeft className="h-3.5 w-3.5" />} onClick={onCancel}>
+          <SpecularButton variant="ghost" size="sm" className="shrink-0 whitespace-nowrap" icon={<ArrowLeft className="h-3.5 w-3.5" />} onClick={onCancel}>
             {tx('返回工作台', 'Back to Hub')}
           </SpecularButton>
         </div>
 
         {/* Stepper */}
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] px-6 py-4">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0B0B10] px-3 py-3 sm:px-6 sm:py-4">
           <Stepper
             steps={steps}
             currentIndex={step}
@@ -272,7 +257,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                       : tx('拖拽音频文件 (MP3 / WAV / FLAC)至此，或点击选择', 'Drop audio file (MP3 / WAV / FLAC / M4A) here, or click to browse')}
                   </div>
                   <div className="text-xs text-[#747482]">
-                    {tx('也可跳过文件上传，直接创建空白或模板鼓谱进入编辑器', 'Or skip file upload to start with a blank/template score in the editor')}
+                    {tx('也可跳过上传，从模板创建鼓谱', 'Or skip the upload to start from a template')}
                   </div>
                 </div>
               )}
@@ -293,7 +278,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
 
         {/* Step 1: Metadata & IP */}
         {step === 1 && (
-          <div className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-6">
+          <div className="space-y-5 rounded-2xl border border-white/[0.08] bg-[#0B0B10] p-3 sm:p-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="space-y-1.5">
                 <span className="text-xs text-[#9A9AA8]">{tx('曲目标题 *', 'Track Title *')}</span>
@@ -392,7 +377,7 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <SpecularButton
                 variant="obsidian"
                 size="md"
@@ -407,46 +392,26 @@ export const ImportWizardView: React.FC<ImportWizardViewProps> = ({
                 onClick={startExtraction}
                 icon={<Sparkles className="h-4 w-4" />}
               >
-                {tx('启动解析管线并进入编辑器', 'Run Pipeline & Open Editor')}
+                {primaryFile
+                  ? tx('解析并进入编辑器', 'Import & Open Editor')
+                  : tx('从模板创建鼓谱', 'Create from Template')}
               </SpecularButton>
             </div>
           </div>
         )}
 
-        {/* Step 2: ScrambleStatus Live Processing */}
         {step === 2 && (
           <BorderGlow active glowColor="var(--accent)">
-            <div className="space-y-6 rounded-2xl bg-[#09090D] p-8">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span
-                    className="h-2.5 w-2.5 rounded-full animate-kodo-pulse"
-                    style={{ background: 'var(--accent)', boxShadow: '0 0 12px var(--accent)' }}
-                  />
-                  <span className="font-mono-num text-xs uppercase tracking-[0.18em] text-white">
-                    {errorMsg ? 'PIPELINE INTERRUPTED' : 'EXECUTING EXTRACTION PIPELINE'}
-                  </span>
-                </div>
-                <span className="font-mono-num text-xs text-[#8A8A96]">
-                  STEP {Math.min(logIndex + 1, logs.length)} / {logs.length}
-                </span>
+            <div className="space-y-4 rounded-2xl bg-[#09090D] p-4 sm:p-8">
+              <div role="status" className="flex items-center justify-between gap-3 text-sm text-white">
+                {processing && <span className="size-4 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-[var(--accent)]" />}
+                <span className="flex-1">{errorMsg ? tx('导入失败', 'Import failed')
+                  : primaryFile ? tx('正在导入素材', 'Importing source') : tx('正在创建鼓谱', 'Creating score')}</span>
+                <span className="font-mono-num text-xs text-[#B8B8C4]">{elapsed} s</span>
               </div>
-
-              <div className="space-y-2.5 rounded-xl border border-white/[0.07] bg-black/70 p-5 font-mono-num text-xs">
-                {logs.slice(0, logIndex + 1).map((line, i) => (
-                  <div key={line} className="flex items-center gap-3">
-                    <span className="text-[#565664]">[{String(i + 1).padStart(2, '0')}]</span>
-                    <ScrambleStatus
-                      text={line}
-                      active={i === logIndex && processing}
-                      className={i === logIndex ? 'text-white' : 'text-[#8A8A96]'}
-                    />
-                  </div>
-                ))}
-              </div>
-
+              <div className="truncate text-xs text-[#B8B8C4]">{primaryFile?.name || title}</div>
               {errorMsg && (
-                <div className="flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
+                <div className="flex flex-wrap items-center justify-between gap-2 break-words rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs text-red-300">
                   <span>{errorMsg}</span>
                   <SpecularButton variant="obsidian" size="sm" onClick={() => setStep(1)}>
                     {tx('返回重试', 'Back & Retry')}

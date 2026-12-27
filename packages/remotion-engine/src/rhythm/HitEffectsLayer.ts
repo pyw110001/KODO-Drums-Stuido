@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   DRUM_PIECE_MAP,
+  findFirstHitIndexAtOrAfter,
   type DrumPiece,
   type RhythmThemeConfig,
   type TimedDrumHit,
@@ -225,7 +226,7 @@ export class HitEffectsLayer {
   private hitLights: THREE.PointLight[] = [];
 
   private cachedHitsRef: TimedDrumHit[] | null = null;
-  private voiceLinks: VoiceArcLink[] = [];
+  private voiceLinks: VoiceArcLink[][] = [];
 
   private tmpBasis = new THREE.Matrix4();
   private tmpQuat = new THREE.Quaternion();
@@ -413,8 +414,8 @@ export class HitEffectsLayer {
       }
     }
 
-    const links: VoiceArcLink[] = [];
     const buildChain = (arr: TimedDrumHit[], isCymbal: boolean) => {
+      const links: VoiceArcLink[] = [];
       for (let i = 0; i < arr.length - 1; i++) {
         const a = arr[i];
         const b = arr[i + 1];
@@ -425,11 +426,26 @@ export class HitEffectsLayer {
           links.push({ from: a, to: b, isCymbal, arcHeight });
         }
       }
+      return links;
     };
 
-    buildChain(cymbalHits, true);
-    buildChain(drumHits, false);
-    this.voiceLinks = links;
+    this.voiceLinks = [buildChain(cymbalHits, true), buildChain(drumHits, false)];
+  }
+
+  private *visibleLinks(seconds: number) {
+    // Arrival times are sorted within each voice. Keep cymbal-first pool order.
+    for (const voice of this.voiceLinks) {
+      let lo = 0, hi = voice.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (seconds - voice[mid].to.timeSec > 0.36) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let i = lo; i < voice.length; i++) {
+        if (attackAge(seconds, voice[i].from.timeSec) < 0) break;
+        yield voice[i];
+      }
+    }
   }
 
   public resetLights(): void {
@@ -494,8 +510,10 @@ export class HitEffectsLayer {
     const RIPPLE_LIFE = 0.54;
     const SPARK_LIFE = 0.68;
 
-    for (let i = 0; i < timedHits.length; i++) {
+    const first = findFirstHitIndexAtOrAfter(timedHits, currentTimeSec - SPARK_LIFE - 1e-7);
+    for (let i = first; i < timedHits.length; i++) {
       const hit = timedHits[i];
+      if (hit.timeSec - currentTimeSec > 0.025) break;
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
         continue;
@@ -698,10 +716,10 @@ export class HitEffectsLayer {
   ): void {
     let slotIdx = 0;
 
-    for (let i = 0; i < this.voiceLinks.length && slotIdx < MAX_ARC_POOL; i++) {
-      const link = this.voiceLinks[i];
-      const weaponTrail = theme.ballStyle === 'shuriken' || theme.ballStyle === 'vector' || theme.ballStyle === 'heraldry';
-      const bladeFlash = theme.ballStyle === 'dual_katana' || weaponTrail;
+    const weaponTrail = theme.ballStyle === 'shuriken' || theme.ballStyle === 'vector' || theme.ballStyle === 'heraldry';
+    const bladeFlash = theme.ballStyle === 'dual_katana' || weaponTrail;
+    for (const link of this.visibleLinks(currentTimeSec)) {
+      if (slotIdx >= MAX_ARC_POOL) break;
       if (link.isCymbal && (theme.showTacticalMarkers === false || bladeFlash)) continue;
 
       const dur = Math.max(0.06, link.to.timeSec - link.from.timeSec);
