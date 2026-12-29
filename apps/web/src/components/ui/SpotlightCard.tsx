@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { cn } from '../../lib/cn';
 
 interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -17,22 +17,20 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   ...rest
 }) => {
   const cardRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ x: -999, y: -999, active: false });
 
   const handleMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = cardRef.current?.getBoundingClientRect();
-    if (rect) {
-      setPos({
-        x: e.clientX - rect.left,
-        y: e.clientY - rect.top,
-        active: true,
-      });
+    const el = cardRef.current;
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      el.style.setProperty('--spot-x', `${e.clientX - rect.left}px`);
+      el.style.setProperty('--spot-y', `${e.clientY - rect.top}px`);
+      el.style.setProperty('--spot-opacity', '1');
     }
     onMouseMove?.(e);
   };
 
   const handleLeave = (e: React.MouseEvent<HTMLDivElement>) => {
-    setPos((prev) => ({ ...prev, active: false }));
+    cardRef.current?.style.setProperty('--spot-opacity', '0');
     onMouseLeave?.(e);
   };
 
@@ -47,12 +45,13 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
       )}
       {...rest}
     >
-      {/* Radial cursor spotlight */}
+      {/* Radial cursor spotlight driven purely by CSS variables */}
       <div
+        aria-hidden
         className="pointer-events-none absolute inset-0 transition-opacity duration-300"
         style={{
-          opacity: pos.active ? 1 : 0,
-          background: `radial-gradient(${spotlightSize}px circle at ${pos.x}px ${pos.y}px, ${spotlightColor}, transparent 72%)`,
+          opacity: 'var(--spot-opacity, 0)' as unknown as number,
+          background: `radial-gradient(${spotlightSize}px circle at var(--spot-x, -999px) var(--spot-y, -999px), ${spotlightColor}, transparent 72%)`,
         }}
       />
       <div className="relative z-10 h-full">{children}</div>

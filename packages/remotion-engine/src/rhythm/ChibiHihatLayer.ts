@@ -144,7 +144,7 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
 };
 
 // Match the large reference faces in HD. Keep the head size independent of ball presets.
-const HEAD_HEIGHT_FRACTION = 75 / 1080;
+export const HEAD_HEIGHT_FRACTION = 75 / 1080;
 // Resting armor widths in the six 256px cells (154px tall). Fit each silhouette
 // in a 90 × 75 HD box, allowing for the outline between eighth notes. Use the
 // same scale for every expression so a star appearing never shrinks the face.
@@ -162,18 +162,146 @@ const TRIGGER_ONSET_SEC = -0.015;
 const HALO_LIFE_SEC = 0.48;
 const STAR_LIFE_SEC = 0.58;
 
+export interface AllocatedChibiHit {
+  hit: TimedDrumHit;
+  castIndex: number;
+  slot: number;
+  stack: number;
+  effectLife: number;
+}
+
+export function getChibiMinGapBeats(scrollRate: number, projectionY: number): number {
+  const minGap = projectionY < WIDE_LENS_PROJECTION_Y ? 0.55 : 0.45;
+  return minGap / scrollRate;
+}
+
+export function getChibiHeadHeightFraction(theme: RhythmThemeConfig): number {
+  return theme.lionField ? HEAD_HEIGHT_FRACTION * 0.78 : HEAD_HEIGHT_FRACTION;
+}
+
+export function getChibiRowPitch(theme: RhythmThemeConfig): number {
+  const scrollRate = theme.noteScrollRate ?? 1;
+  return theme.lionField ? 0.85 : scrollRate < 1 ? 1.04 : ROW_PITCH;
+}
+
+export function getChibiRowLift(theme: RhythmThemeConfig, atlasId: ChibiAtlasId): number {
+  if (atlasId === 'zoe2') return 0.16;
+  if (theme.lionField) return 0.02;
+  if (atlasId === 'dmc' || atlasId === 'champloo' || atlasId === 'konoha' || atlasId === 'lion') return 0.07;
+  return 0;
+}
+
+export function computeChibiHeadCenterY(
+  anchorY: number,
+  stack: number,
+  rowHeight: number,
+  rowPitch: number,
+  rowLift: number
+): number {
+  return anchorY + stack * rowHeight * rowPitch + rowHeight * rowLift;
+}
+
 // Allocate across the whole score so entering or leaving the viewport and seeking
 // never change a face's row. Hits in different rows keep the same horizontal timing.
-function reserveRow(lastBeats: number[], beat: number, minGapBeats: number, compact: boolean): number {
-  let row = 0;
+// Strictly capped at 2 visual rows (stack <= 1.0): lastBeats tracks [row 0, row 0.5, row 1].
+export function reserveChibiRow(
+  lastBeats: number[],
+  beat: number,
+  minGapBeats: number,
+  compact: boolean,
+  allowHalfStep = compact
+): number {
   // Near an eighth-note gap only the edges of the helmets meet. Allow a half
   // step there, keeping a whole head of clearance for sixteenths and chords.
   const clearance = minGapBeats * 0.82;
-  const gap = (index: number) => beat - (lastBeats[index] ?? -Infinity);
-  while (gap(row) < minGapBeats ||
-    (compact && (gap(row - 1) < clearance || gap(row + 1) < clearance))) row++;
-  lastBeats[row] = beat;
-  return compact ? row / 2 : row;
+  const g0 = beat - (lastBeats[0] ?? -Infinity);
+  const g05 = beat - (lastBeats[1] ?? -Infinity);
+  const g1 = beat - (lastBeats[2] ?? -Infinity);
+
+  if (g0 >= minGapBeats && (!compact || g05 >= clearance)) {
+    lastBeats[0] = beat;
+    return 0;
+  }
+
+  if (compact && allowHalfStep && g0 >= clearance && g05 >= minGapBeats && g1 >= clearance) {
+    lastBeats[1] = beat;
+    return 0.5;
+  }
+
+  if (g1 >= minGapBeats && (!compact || g05 >= clearance)) {
+    lastBeats[2] = beat;
+    return 1;
+  }
+
+  // Dense 16ths or chords fill both rows: alternate between row 0 and row 1
+  // by choosing whichever has more horizontal breathing room (never stack > 1.0).
+  if (g1 > g0) {
+    lastBeats[2] = beat;
+    return 1;
+  }
+  lastBeats[0] = beat;
+  return 0;
+}
+
+export function allocateChibiStackRows(
+  timedHits: TimedDrumHit[],
+  minGapBeats: number,
+  compact: boolean
+): AllocatedChibiHit[] {
+  const hits = timedHits.filter((hit) => isChibiHihatPiece(hit.piece));
+  const result: AllocatedChibiHit[] = [];
+  // The practice score includes copies from both neighboring passes. Anchor
+  // the cast to the original cymbal order so the seam keeps the same faces.
+  const cast = new Map<string, number>();
+  if (hits[0]?.globalBeat < 0) {
+    for (const hit of hits) {
+      if (hit.globalBeat >= 0 && !cast.has(hit.id)) cast.set(hit.id, cast.size);
+    }
+  }
+  const upperRows: number[] = [];
+  const pedalRows: number[] = [];
+  for (let i = 0; i < hits.length;) {
+    // A simultaneous crash pair shares one horizontal anchor. The pedal
+    // already has a separate lane below the staff, so stack it independently.
+    let end = i + 1;
+    while (end < hits.length && Math.abs(hits[end].globalBeat - hits[i].globalBeat) < 1e-6) {
+      end++;
+    }
+    const effectLife = end < hits.length
+      ? THREE.MathUtils.clamp((hits[end].timeSec - hits[i].timeSec) * 0.93, 0.105, HALO_LIFE_SEC)
+      : HALO_LIFE_SEC;
+    let upperCount = 0;
+    let pedalCount = 0;
+    for (let j = i; j < end; j++) {
+      if (hits[j].piece === 'hihat_pedal') pedalCount++;
+      else upperCount++;
+    }
+    let topSlot: number | undefined;
+    for (let j = i; j < end; j++) {
+      const hit = hits[j];
+      const pedal = hit.piece === 'hihat_pedal';
+      const slot = pedal
+        ? resolveHihatSlot(hit.piece)
+        : (topSlot ??= resolveHihatSlot(hit.piece));
+      const sameLaneCount = pedal ? pedalCount : upperCount;
+      const row = reserveChibiRow(
+        pedal ? pedalRows : upperRows,
+        hit.globalBeat,
+        minGapBeats,
+        compact,
+        compact && sameLaneCount === 1
+      );
+      result.push({
+        hit,
+        castIndex: cast.get(hit.id) ?? j,
+        slot,
+        stack: pedal ? -row : row,
+        effectLife,
+      });
+    }
+    i = end;
+  }
+  return result;
 }
 
 export function isChibiHihatPiece(piece: DrumPiece): boolean {
@@ -516,14 +644,7 @@ export class ChibiHihatLayer {
   private cachedHitsRef: TimedDrumHit[] | null = null;
   private cachedMinGapBeats = 0;
   private cachedCompact = false;
-  private cymbalHits: {
-    hit: TimedDrumHit;
-    castIndex: number;
-    slot: number;
-    stack: number;
-    solo: boolean;
-    effectLife: number;
-  }[] = [];
+  private cymbalHits: AllocatedChibiHit[] = [];
 
   private rimInnerColor = new THREE.Color('#FFE39E');
   private rimOuterColor = new THREE.Color('#E9BA73');
@@ -762,48 +883,7 @@ export class ChibiHihatLayer {
     this.cachedHitsRef = timedHits;
     this.cachedMinGapBeats = minGapBeats;
     this.cachedCompact = compact;
-    const hits = timedHits.filter((hit) => isChibiHihatPiece(hit.piece));
-    this.cymbalHits = [];
-    // The practice score includes copies from both neighboring passes. Anchor
-    // the cast to the original cymbal order so the seam keeps the same faces.
-    const cast = new Map<string, number>();
-    if (hits[0]?.globalBeat < 0) {
-      for (const hit of hits) {
-        if (hit.globalBeat >= 0 && !cast.has(hit.id)) cast.set(hit.id, cast.size);
-      }
-    }
-    const upperRows: number[] = [];
-    const pedalRows: number[] = [];
-    for (let i = 0; i < hits.length;) {
-      // A simultaneous crash pair shares one horizontal anchor. The pedal
-      // already has a separate lane below the staff, so stack it independently.
-      let end = i + 1;
-      while (end < hits.length && Math.abs(hits[end].globalBeat - hits[i].globalBeat) < 1e-6) {
-        end++;
-      }
-      const effectLife = end < hits.length
-        ? THREE.MathUtils.clamp((hits[end].timeSec - hits[i].timeSec) * 0.93, 0.105, HALO_LIFE_SEC)
-        : HALO_LIFE_SEC;
-      let topSlot: number | undefined;
-      for (let j = i; j < end; j++) {
-        const hit = hits[j];
-        const pedal = hit.piece === 'hihat_pedal';
-        const slot = pedal
-          ? resolveHihatSlot(hit.piece)
-          : (topSlot ??= resolveHihatSlot(hit.piece));
-        const row = reserveRow(pedal ? pedalRows : upperRows, hit.globalBeat, minGapBeats, compact);
-        this.cymbalHits.push({
-          hit,
-          castIndex: cast.get(hit.id) ?? j,
-          slot,
-          stack: pedal ? -row : row,
-          solo: hit.globalBeat - (hits[j - 1]?.globalBeat ?? -Infinity) >= minGapBeats &&
-            (hits[j + 1]?.globalBeat ?? Infinity) - hit.globalBeat >= minGapBeats,
-          effectLife,
-        });
-      }
-      i = end;
-    }
+    this.cymbalHits = allocateChibiStackRows(timedHits, minGapBeats, compact);
   }
 
   public hideAll(): void {
@@ -839,15 +919,13 @@ export class ChibiHihatLayer {
     // Reserve the same on-screen footprint at slower scroll rates. Assign across
     // the whole song so a seek or a new note entering the view cannot move a row.
     const scrollRate = theme.noteScrollRate ?? 1;
-    const minGap = projectionY < WIDE_LENS_PROJECTION_Y ? 0.55 : 0.45;
-    const rowPitch = theme.lionField ? .87 : scrollRate < 1 ? 1.04 : ROW_PITCH;
-    this.cacheCymbals(timedHits, minGap / scrollRate, scrollRate < 1);
+    const rowPitch = getChibiRowPitch(theme);
+    this.cacheCymbals(timedHits, getChibiMinGapBeats(scrollRate, projectionY), scrollRate < 1);
 
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const cockpit = atlasId === 'zoe2';
-    const heightPerDepth = (2 * HEAD_HEIGHT_FRACTION) / projectionY;
-    const rowLift = cockpit ? .16
-      : atlasId === 'dmc' || atlasId === 'champloo' || atlasId === 'konoha' || atlasId === 'lion' ? .07 : 0;
+    const heightPerDepth = (2 * getChibiHeadHeightFraction(theme)) / projectionY;
+    const rowLift = getChibiRowLift(theme, atlasId);
     const accentCol = new THREE.Color(theme.accentColor || '#E9BA73');
     const haloCol = new THREE.Color(theme.cymbalGlow || theme.haloColor || '#FFAD55');
     this.rimOuterColor.copy(accentCol);
@@ -864,7 +942,7 @@ export class ChibiHihatLayer {
       currentBeat + RHYTHM_VISIBLE_AHEAD_BEATS
     );
     for (let i = range.first; i < range.end; i++) {
-      const { hit, castIndex, slot: cardSlot, stack, solo, effectLife: maxLife } = this.cymbalHits[i];
+      const { hit, castIndex, slot: cardSlot, stack, effectLife: maxLife } = this.cymbalHits[i];
 
       const deltaBeat = hit.globalBeat - currentBeat;
       if (deltaBeat < -RHYTHM_VISIBLE_BEHIND_BEATS || deltaBeat > RHYTHM_VISIBLE_AHEAD_BEATS) {
@@ -902,10 +980,7 @@ export class ChibiHihatLayer {
       // Row pitch and baseline stay fixed even for the broad-shouldered frames.
       const rowHeight = -headCenterZ * heightPerDepth;
       const headHeight = cockpit ? -headCenterZ * 2 * ZOE2_HEAD_FRACTIONS[characterRow] / projectionY : rowHeight;
-      const headCenterY = theme.lionField && cardSlot > 0
-        ? (-headCenterZ / projectionY) * (-.582 + .005 * (1 - Math.cos(deltaBeat * scrollRate * .46)))
-          + (solo ? .5 : stack) * rowHeight * rowPitch
-        : anchor.y + stack * rowHeight * rowPitch + rowHeight * rowLift;
+      const headCenterY = computeChibiHeadCenterY(anchor.y, stack, rowHeight, rowPitch, rowLift);
       if (spriteIdx < MAX_CHIBI_POOL) {
         const slot = this.spritePool[spriteIdx++];
         const quadSize = (headHeight * 512) / spec.headHeights[characterRow][expressionCol];

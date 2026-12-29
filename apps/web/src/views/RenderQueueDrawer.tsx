@@ -5,11 +5,18 @@ import {
   Film,
   Loader2,
   Play,
+  RotateCcw,
   Square,
   X,
   XCircle,
 } from 'lucide-react';
-import { DMC_PROJECT_ID, RYU_PROJECT_ID, type RenderJobRecord } from '@kodo/shared';
+import {
+  DMC_PROJECT_ID,
+  LANGRESSIA_PROJECT_ID,
+  LION_PROJECT_ID,
+  RYU_PROJECT_ID,
+  type RenderJobRecord,
+} from '@kodo/shared';
 import { RollingCounter, SpecularButton } from '../components/ui';
 import { cn } from '../lib/cn';
 import { useI18n } from '../lib/i18n';
@@ -19,6 +26,7 @@ interface RenderQueueDrawerProps {
   onClose: () => void;
   jobs: RenderJobRecord[];
   onCancelJob: (id: string) => void;
+  onRetryJob?: (job: RenderJobRecord) => void;
 }
 
 const MODE_LABELS: Record<RenderJobRecord['mode'], { zh: string; en: string }> = {
@@ -37,23 +45,61 @@ const STATUS_STYLE: Record<RenderJobRecord['status'], { zh: string; en: string; 
   cancelled: { zh: '已取消', en: 'Cancelled', color: 'text-[#686876]' },
 };
 
+function isActiveJob(job: RenderJobRecord): boolean {
+  return (
+    job.status === 'queued' ||
+    job.status === 'bundling' ||
+    job.status === 'rendering' ||
+    job.status === 'muxing'
+  );
+}
+
 export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
   open,
   onClose,
   jobs,
   onCancelJob,
+  onRetryJob,
 }) => {
   const { locale, tx } = useI18n();
   const [previewJobId, setPreviewJobId] = useState<string | null>(null);
+  const [onlyActive, setOnlyActive] = useState(false);
 
   if (!open) return null;
+
+  const activeCount = jobs.filter(isActiveJob).length;
+  const finishedCount = jobs.length - activeCount;
+  const visibleJobs = onlyActive ? jobs.filter(isActiveJob) : jobs;
+
+  const formatModeLabel = (job: RenderJobRecord) => {
+    if (job.mode === 'chorus_preview_10s') {
+      if (job.projectId === DMC_PROJECT_ID) {
+        return tx('10 秒双踩预览', '10s Double Kick Preview');
+      }
+      if (job.projectId === RYU_PROJECT_ID) {
+        return tx('10 秒主旋律预览', '10s Main Theme Preview');
+      }
+      if (job.projectId === LANGRESSIA_PROJECT_ID) {
+        return tx('10 秒原曲冲锋预览', '10s Charge Preview');
+      }
+      if (job.projectId === LION_PROJECT_ID) {
+        return tx('10 秒冲锋预览', '10s Charge Preview');
+      }
+    }
+    return MODE_LABELS[job.mode][locale];
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm">
       {/* Click outside to dismiss */}
       <div className="flex-1" onClick={onClose} />
 
-      <aside role="dialog" aria-modal="true" aria-labelledby="queue-title" className="relative flex h-full w-full max-w-[440px] flex-col border-l border-white/[0.1] bg-[#0A0A0F] shadow-[-24px_0_80px_rgba(0,0,0,0.9)]">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="queue-title"
+        className="relative flex h-full w-full max-w-[440px] flex-col border-l border-white/[0.1] bg-[#0A0A0F] shadow-[-24px_0_80px_rgba(0,0,0,0.9)]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-2.5">
@@ -78,6 +124,49 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
           </button>
         </div>
 
+        {/* Filter bar when finished jobs exist */}
+        {jobs.length > 0 && finishedCount > 0 && (
+          <div className="flex items-center justify-between border-b border-white/[0.06] bg-[#08080C] px-5 py-2.5">
+            <div
+              role="group"
+              aria-label={tx('筛选渲染任务', 'Filter render jobs')}
+              className="inline-flex items-center rounded-lg border border-white/[0.08] bg-[#0F0F16] p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                aria-pressed={!onlyActive}
+                onClick={() => setOnlyActive(false)}
+                className={cn(
+                  'rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                  !onlyActive
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-[#8A8A96] hover:text-white'
+                )}
+              >
+                {tx('全部', 'All')}{' '}
+                <span className="font-mono-num opacity-75">({jobs.length})</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={onlyActive}
+                onClick={() => setOnlyActive(true)}
+                className={cn(
+                  'rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer',
+                  onlyActive
+                    ? 'bg-white/[0.12] text-white'
+                    : 'text-[#8A8A96] hover:text-white'
+                )}
+              >
+                {tx('仅进行中', 'Active Only')}{' '}
+                <span className="font-mono-num opacity-75">({activeCount})</span>
+              </button>
+            </div>
+            <span className="font-mono-num text-[10px] text-[#6E6E7C]">
+              {tx(`${finishedCount} 条已结束`, `${finishedCount} finished`)}
+            </span>
+          </div>
+        )}
+
         {/* Job List */}
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {jobs.length === 0 ? (
@@ -88,19 +177,24 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
               </div>
               <p className="mt-1 text-[11px] text-[#6E6E7C]">
                 {tx(
-                  '在 16:9 光轨舞台底部的悬浮 Dock 中点击「10秒高潮极速预览」或「导出 1080p60」即可发起后台渲染。',
-                  'Click "10s Chorus Preview" or "Export 1080p60" in the bottom Stage Dock to start a background render.'
+                  '在 16:9 光轨舞台底部的悬浮 Dock 中点击「导出视频」，选择 10 秒预览或 1080p/4K 全曲即可发起后台渲染。',
+                  'Click "Export" in the bottom Stage Dock to choose a 10s preview or full 1080p/4K background render.'
                 )}
               </p>
             </div>
+          ) : visibleJobs.length === 0 ? (
+            <div className="flex h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-white/[0.09] bg-[#07070B] p-6 text-center">
+              <div className="text-xs font-medium text-[#B8B8C4]">
+                {tx('当前没有进行中的渲染任务', 'No active render jobs right now')}
+              </div>
+              <SpecularButton variant="obsidian" size="sm" onClick={() => setOnlyActive(false)}>
+                {tx('查看全部记录', 'Show All Jobs')}
+              </SpecularButton>
+            </div>
           ) : (
-            jobs.map((job) => {
+            visibleJobs.map((job) => {
               const st = STATUS_STYLE[job.status];
-              const active =
-                job.status === 'queued' ||
-                job.status === 'bundling' ||
-                job.status === 'rendering' ||
-                job.status === 'muxing';
+              const active = isActiveJob(job);
               const videoUrl = job.outputUrl || `/api/renders/${encodeURIComponent(job.id)}/file`;
               const showingPreview = previewJobId === job.id;
 
@@ -115,10 +209,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                         {job.projectName}
                       </div>
                       <div className="mt-0.5 flex items-center gap-2 text-[10px] font-mono-num text-[#8A8A96]">
-                        <span>{job.projectId === DMC_PROJECT_ID && job.mode === 'chorus_preview_10s'
-                          ? tx('10 秒双踩预览', '10s Double Kick Preview')
-                          : job.projectId === RYU_PROJECT_ID && job.mode === 'chorus_preview_10s'
-                          ? tx('10 秒主旋律预览', '10s Main Theme Preview') : MODE_LABELS[job.mode][locale]}</span>
+                        <span>{formatModeLabel(job)}</span>
                         <span>·</span>
                         <span>
                           {job.width}×{job.height}@{job.fps}
@@ -126,7 +217,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                       </div>
                     </div>
 
-                    <div className={cn('inline-flex items-center gap-1 text-[11px] font-medium', st.color)}>
+                    <div className={cn('inline-flex items-center gap-1 text-[11px] font-medium shrink-0', st.color)}>
                       {active && <Loader2 className="h-3 w-3 animate-spin" />}
                       {job.status === 'completed' && <CheckCircle2 className="h-3.5 w-3.5" />}
                       {job.status === 'failed' && <XCircle className="h-3.5 w-3.5" />}
@@ -173,7 +264,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                   )}
 
                   {/* Actions */}
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center justify-between gap-2 pt-1">
                     {active ? (
                       <SpecularButton
                         variant="ghost"
@@ -205,8 +296,26 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
                           <Download className="h-3.5 w-3.5" /> {tx('下载 MP4', 'Download MP4')}
                         </a>
                       </div>
+                    ) : job.status === 'failed' ? (
+                      <>
+                        {onRetryJob && (
+                          <SpecularButton
+                            variant="obsidian"
+                            size="sm"
+                            icon={<RotateCcw className="h-3 w-3" />}
+                            onClick={() => onRetryJob(job)}
+                          >
+                            {tx('重试', 'Retry')}
+                          </SpecularButton>
+                        )}
+                        <span className="truncate font-mono-num text-[10px] text-[#5C5C6A]">
+                          ID: {job.id}
+                        </span>
+                      </>
                     ) : (
-                      <span className="font-mono-num text-[10px] text-[#5C5C6A]">ID: {job.id}</span>
+                      <span className="truncate font-mono-num text-[10px] text-[#5C5C6A]">
+                        ID: {job.id}
+                      </span>
                     )}
                   </div>
 

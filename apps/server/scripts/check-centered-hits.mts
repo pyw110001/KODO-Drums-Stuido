@@ -2,10 +2,15 @@
 import assert from 'node:assert/strict';
 import {
   CHAMPLOO, DMC, KONOHA, ZOE2, LION, SUMMER_GYM, DRUM_PIECES, PRESET_THEMES,
-  createKonohaScore, createLangressiaScore, createLionScore, createZoe2Score,
+  computeTimedHits, createKonohaScore, createLangressiaScore, createLionScore,
+  createSlamDunkFullScore, createZoe2Score,
   getNoteScrollRate, getPlaybackRhythmTheme, getResolvedRhythmTheme, getResolvedScene3D,
-  getThemeById, resolveScene3DId, type RhythmThemeConfig,
+  getThemeById, resolveScene3DId, type RhythmThemeConfig, type TimedDrumHit,
 } from '@kodo/shared';
+import {
+  allocateChibiStackRows, computeChibiHeadCenterY,
+  getChibiHeadHeightFraction, getChibiMinGapBeats, getChibiRowLift, getChibiRowPitch,
+} from '../../../packages/remotion-engine/src/rhythm/ChibiHihatLayer.js';
 import {
   RHYTHM_VISIBLE_AHEAD_BEATS, evaluateLanePoint, getBeatSpacing, getNoteState, offsetOnBeat,
   sampleRibbonCurve, sampleTrailPoints,
@@ -150,4 +155,130 @@ for (const preset of PRESET_THEMES) {
   assert(ribbon[0].alphaFade < 1e-6 && ribbon[48].alphaFade > .99 && ribbon[96].alphaFade < 1e-6);
   console.log(scene.sceneId, 'OK');
 }
+
+// Chibi Hi-Hat layout regressions:
+// 1. Lion HD-2D chibi heads follow the curved 5-line staff across u in [-4.5, 4.5] and clear top line slot 8.
+{
+  const lionPreset = getThemeById(LION);
+  const langScore = createLangressiaScore();
+  const lionField: RhythmThemeConfig = {
+    ...getPlaybackRhythmTheme(lionPreset, 'lion_charge', langScore),
+    lionField: true,
+  };
+  const tan20 = Math.tan(20 * Math.PI / 180);
+  const projectionY = 1 / tan20;
+  const headHeightFraction = getChibiHeadHeightFraction(lionField);
+  const heightPerDepth = (2 * headHeightFraction) / projectionY;
+  const rowPitch = getChibiRowPitch(lionField);
+  const rowLift = getChibiRowLift(lionField, 'lion');
+  const headHalfPx = headHeightFraction * 1080 * 0.5;
+  const toPxY = (y: number, z: number) => (1 - y / (-z * tan20)) * 540;
+
+  const sampleLionPx = (u: number, stack: number) => {
+    const deltaBeat = u / (lionField.noteScrollRate ?? 1);
+    const staffTop = evaluateLanePoint(deltaBeat, 8, lionField, 0).position;
+    const lane = evaluateLanePoint(deltaBeat, 9.95, lionField, 0);
+    const anchor = offsetOnBeat(lane.position, lane.normal, 0.028, lane.position.clone(), 0.032);
+    const rowHeight = -anchor.z * heightPerDepth;
+    const headY = computeChibiHeadCenterY(anchor.y, stack, rowHeight, rowPitch, rowLift);
+    return {
+      staff8Px: toPxY(staffTop.y, staffTop.z),
+      headCenterPx: toPxY(headY, anchor.z),
+    };
+  };
+
+  const center = sampleLionPx(0, 0);
+  const edge = sampleLionPx(4.5, 0);
+  const expectedArcPx = center.staff8Px - edge.staff8Px;
+  assert(expectedArcPx > 25 && expectedArcPx < 31, `Unexpected Lion staff arc ${expectedArcPx.toFixed(2)}px`);
+
+  for (let u = -4.5; u <= 4.5 + 1e-9; u += 0.25) {
+    const pt = sampleLionPx(u, 0);
+    const ptRow1 = sampleLionPx(u, 1);
+    const staffRise = center.staff8Px - pt.staff8Px;
+    const headRise = center.headCenterPx - pt.headCenterPx;
+    assert(
+      Math.abs(headRise - staffRise) <= 2.0,
+      `Lion chibi diverged from staff curve at u=${u}: headRise=${headRise.toFixed(2)}px vs staffRise=${staffRise.toFixed(2)}px`
+    );
+    const chinPx = pt.headCenterPx + headHalfPx;
+    assert(
+      chinPx < pt.staff8Px,
+      `Lion chibi row 0 dipped into staff line 8 at u=${u}: chin=${chinPx.toFixed(2)}px >= staff8=${pt.staff8Px.toFixed(2)}px`
+    );
+    const row1TopPx = ptRow1.headCenterPx - headHalfPx;
+    assert(
+      row1TopPx >= 748,
+      `Lion chibi row 1 crossed battlefield divider at u=${u}: row1Top=${row1TopPx.toFixed(2)}px < 748px`
+    );
+  }
+}
+
+// 2. Chibi vertical stacking never exceeds 2 visual rows (stack <= 1.0) and separates simultaneous hits.
+{
+  const projectionY = 1 / Math.tan(20 * Math.PI / 180);
+  const projectionYWide = 1 / Math.tan(25 * Math.PI / 180);
+  const scores = [
+    [ZOE2, createZoe2Score()],
+    [LION, createLangressiaScore()],
+    [SUMMER_GYM, createSlamDunkFullScore()],
+  ] as const;
+
+  for (const [themeId, score] of scores) {
+    const preset = getThemeById(themeId);
+    const sceneId = resolveScene3DId(preset);
+    const playback = getPlaybackRhythmTheme(preset, sceneId, score);
+    const rate = playback.noteScrollRate ?? 1;
+    const timed = computeTimedHits(score);
+
+    for (const py of [projectionY, projectionYWide]) {
+      const allocated = allocateChibiStackRows(timed, getChibiMinGapBeats(rate, py), rate < 1);
+      assert(allocated.length > 0, `${themeId} produced no chibi hits`);
+      for (let i = 0; i < allocated.length; i++) {
+        const cur = allocated[i];
+        assert(
+          Math.abs(cur.stack) <= 1.0,
+          `${themeId} exceeded max chibi stack 1.0 at ${cur.hit.id} (stack=${cur.stack})`
+        );
+        for (
+          let j = i + 1;
+          j < allocated.length && Math.abs(allocated[j].hit.globalBeat - cur.hit.globalBeat) < 1e-6;
+          j++
+        ) {
+          const other = allocated[j];
+          if ((cur.hit.piece === 'hihat_pedal') === (other.hit.piece === 'hihat_pedal')) {
+            assert(
+              Math.abs(cur.stack - other.stack) >= 0.99,
+              `${themeId} simultaneous hits collided at beat ${cur.hit.globalBeat}: ${cur.stack} vs ${other.stack}`
+            );
+          }
+        }
+      }
+    }
+  }
+
+  // Verify compact-mode simultaneous chord right after an 8th note still gets full 1.0 separation.
+  const makeHit = (id: string, beat: number, piece: TimedDrumHit['piece']): TimedDrumHit => ({
+    id,
+    measure: 1,
+    beat: beat + 1,
+    globalBeat: beat,
+    timeSec: beat * 0.46,
+    piece,
+    velocity: 0.85,
+  });
+  const chordFixture = allocateChibiStackRows(
+    [
+      makeHit('h0', 0, 'hihat_closed'),
+      makeHit('h1', 0.5, 'hihat_closed'),
+      makeHit('c1', 1.0, 'crash_1'),
+      makeHit('h2', 1.0, 'hihat_open'),
+    ],
+    getChibiMinGapBeats(0.8, projectionY),
+    true
+  );
+  assert(Math.max(...chordFixture.map(c => Math.abs(c.stack))) <= 1.0);
+  assert(Math.abs(chordFixture[2].stack - chordFixture[3].stack) >= 0.99);
+}
+
 console.log(`Centered hits: ${PRESET_THEMES.length} presets, ${slots.size} staff positions, ${views.length} projections, 2D fallback.`);

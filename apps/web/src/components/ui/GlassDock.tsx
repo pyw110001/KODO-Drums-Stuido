@@ -5,6 +5,10 @@ import { cn } from '../../lib/cn';
 
 gsap.registerPlugin(useGSAP);
 
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 interface GlassDockProps {
   children: React.ReactNode;
   className?: string;
@@ -19,7 +23,7 @@ export const GlassDock: React.FC<GlassDockProps> = ({ children, className }) => 
 
   useGSAP(
     () => {
-      if (!dockRef.current) return;
+      if (!dockRef.current || prefersReducedMotion()) return;
       gsap.fromTo(
         dockRef.current,
         { y: 14, opacity: 0 },

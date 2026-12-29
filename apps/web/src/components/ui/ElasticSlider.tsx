@@ -5,6 +5,10 @@ import { cn } from '../../lib/cn';
 
 gsap.registerPlugin(useGSAP);
 
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 interface ElasticSliderProps {
   label?: string;
   value: number;
@@ -57,6 +61,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
   };
 
   const animatePress = contextSafe(() => {
+    if (prefersReducedMotion()) return;
     if (thumbRef.current) {
       gsap.to(thumbRef.current, {
         scale: 1.32,
@@ -74,6 +79,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
   });
 
   const animateRelease = contextSafe(() => {
+    if (prefersReducedMotion()) return;
     if (thumbRef.current) {
       gsap.to(thumbRef.current, {
         scale: 1,
@@ -91,7 +97,7 @@ export const ElasticSlider: React.FC<ElasticSliderProps> = ({
   });
 
   const animateBoundaryStretch = contextSafe((dir: -1 | 1) => {
-    if (!trackRef.current) return;
+    if (!trackRef.current || prefersReducedMotion()) return;
     gsap.fromTo(
       trackRef.current,
       { scaleX: 1.035, transformOrigin: dir > 0 ? 'left center' : 'right center' },

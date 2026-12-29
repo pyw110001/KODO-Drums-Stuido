@@ -23,6 +23,7 @@ import {
 import { kodoApi, type ServerHealth } from './lib/api';
 import { hexToRgbString } from './lib/cn';
 import { useI18n } from './lib/i18n';
+import { themeName } from './lib/scenePoster';
 import { createWriteQueue } from './lib/writeQueue';
 import { LineSidebar, type LineSidebarItem } from './components/ui/LineSidebar';
 import { PillNav, type PillNavOption } from './components/ui/PillNav';
@@ -36,6 +37,9 @@ const ImportWizardView = lazy(() => import('./views/ImportWizardView').then(m =>
 const RenderQueueDrawer = lazy(() => import('./views/RenderQueueDrawer').then(m => ({ default: m.RenderQueueDrawer })));
 const AISettingsModal = lazy(() => import('./views/AISettingsModal').then(m => ({ default: m.AISettingsModal })));
 type StudioView = 'hub' | 'import' | 'editor' | 'studio';
+
+const OBSIDIAN_BTN_CLASS =
+  'inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-white/[0.12] bg-[#13131A] px-4 text-xs font-medium text-[#F4F4F6] transition-colors hover:border-white/[0.24] hover:bg-[#1B1B24] cursor-pointer';
 
 // Keep the library and unsaved drafts mounted if an optional chunk fails to load.
 class ViewBoundary extends React.Component<React.PropsWithChildren<{ fallback: React.ReactNode }>> {
@@ -301,6 +305,31 @@ export const App: React.FC = () => {
     }).catch(offline);
   };
 
+  const handleChangeProjectTheme = async (projectId: string, themeId: string) => {
+    const current = projects.find((p) => p.id === projectId);
+    if (!current || current.sourceType === 'demo') return;
+    const nextTheme = themes.find((t) => t.id === themeId);
+    await serialize(async () => {
+      let full: ProjectRecord;
+      if ('hitCount' in current) {
+        const ac = new AbortController();
+        full = await kodoApi.getProject(projectId, ac.signal);
+      } else {
+        full = current;
+      }
+      const updated: ProjectRecord = {
+        ...full,
+        themeId,
+        thumbnailAccent: nextTheme?.palette.accentPrimary ?? full.thumbnailAccent,
+        updatedAt: new Date().toISOString(),
+      };
+      handleUpdateProject(updated);
+      await saveProject(updated);
+      const label = nextTheme ? themeName(nextTheme, locale) : themeId;
+      showToast(tx(`已更换场景为「${label}」`, `Scene updated to "${label}"`));
+    }).catch(offline);
+  };
+
   const handleDeleteProject = async (id: string) => {
     try {
       await serialize(() => kodoApi.deleteProject(id));
@@ -362,6 +391,29 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleRetryRender = async (job: RenderJobRecord) => {
+    await serialize(async () => {
+      const retried = await kodoApi.enqueueRender({
+        projectId: job.projectId,
+        projectName: job.projectName,
+        themeId: job.themeId,
+        mode: job.mode,
+        startSec: job.startSec,
+        durationSec: job.durationSec,
+      });
+      setRenders((prev) =>
+        prev.some((j) => j.id === retried.id) ? prev : [retried, ...prev].slice(0, 100)
+      );
+      showToast(
+        tx(`已重新提交渲染 · ${job.projectName}`, `Retried render · ${job.projectName}`)
+      );
+    }).catch(() =>
+      showToast(
+        tx('重试渲染失败，请检查服务连接', 'Retry render failed. Check the server connection.')
+      )
+    );
+  };
+
   const handleCancelRender = async (id: string) => {
     try {
       await kodoApi.cancelRender(id);
@@ -413,7 +465,7 @@ export const App: React.FC = () => {
   const unavailable = (panel: boolean) => (
     <div role="alert" className={`grid place-content-center justify-items-center gap-4 bg-[#09090D] p-6 text-center text-sm ${panel ? 'fixed inset-0 z-50' : 'h-full'}`}>
       <span>{tx('页面未能载入。请先保存其他更改，再刷新页面。', 'This view could not load. Save other changes before refreshing.')}</span>
-      <button className="hub-btn" type="button" onClick={() => {
+      <button className={OBSIDIAN_BTN_CLASS} type="button" onClick={() => {
         if (panel) {
           setSettingsOpen(false);
           setRenderDrawerOpen(false);
@@ -429,7 +481,7 @@ export const App: React.FC = () => {
       {failed ? (
         <>
           <span>{tx('载入失败，请检查连接', 'Could not load. Check the connection.')}</span>
-          <button type="button" className="hub-btn" onClick={() => {
+          <button type="button" className={OBSIDIAN_BTN_CLASS} onClick={() => {
             if (!selected) window.location.reload();
             else setRetry(n => n + 1);
           }}>{tx('重新加载', 'Retry')}</button>
@@ -445,10 +497,10 @@ export const App: React.FC = () => {
 
   return (
     <div data-view={view} className="obsidian-backdrop flex h-dvh w-full overflow-hidden text-[#F4F4F6]">
-      {/* Left Ultra-Minimal Line Sidebar */}
+      {/* Mobile Compact Bottom Navigation Bar (hidden on desktop >= 768px to avoid duplicate nav) */}
       <LineSidebar
         inert={panelOpen}
-        className="app-rail"
+        className="app-rail md:hidden"
         items={sidebarItems}
         activeId={view}
         onSelect={(id) => setView(id as StudioView)}
@@ -476,10 +528,23 @@ export const App: React.FC = () => {
       <div inert={panelOpen} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Minimal Header Bar */}
         <header className="app-topbar flex h-14 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#08080C]/85 px-6 backdrop-blur-md">
-          <div className="app-crumb flex items-center gap-3 min-w-0">
-            <span className="font-display text-sm font-bold tracking-[0.14em] text-white">
-              KODO
-            </span>
+          <div className="app-crumb flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setView('hub')}
+              title="KODO STUDIO · 鼓动工坊"
+              className="group inline-flex shrink-0 items-center gap-2 rounded-lg py-1 text-left transition-opacity hover:opacity-90 cursor-pointer"
+            >
+              <span
+                className="flex h-6 w-6 items-center justify-center rounded-md border border-white/[0.12] bg-[#101018]"
+                style={{ boxShadow: '0 0 14px -5px rgba(var(--accent-rgb), 0.75)' }}
+              >
+                <Sparkles className="h-3.5 w-3.5 transition-transform duration-300 group-hover:rotate-12" style={{ color: 'var(--accent)' }} />
+              </span>
+              <span className="font-display text-sm font-bold tracking-[0.14em] text-white">
+                KODO
+              </span>
+            </button>
             <span className="text-white/15">/</span>
             <span className="truncate text-xs text-[#B8B8C4]">
               {selected ? (locale === 'en' ? selected.name : `《${selected.name}》`) : tx('正在加载', 'Loading')}
@@ -533,6 +598,8 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
+              title={tx('AI 模型与节点配置', 'AI & Worker Settings')}
+              aria-label={tx('AI 模型与节点配置', 'AI & Worker Settings')}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[10px] font-mono-num text-[#9A9AA8] transition-colors hover:border-white/[0.18] hover:text-white cursor-pointer"
             >
               <span
@@ -540,19 +607,33 @@ export const App: React.FC = () => {
                   standalone ? 'bg-amber-400' : health.ok ? 'bg-emerald-400' : 'bg-white/40'
                 }`}
               />
-              {standalone ? 'STANDALONE DEMO' : health.ok ? 'SERVER ONLINE' : health.offline ? 'SERVER OFFLINE' : 'CONNECTING'}
+              <KeyRound className="h-3 w-3 opacity-80" />
+              <span className="hidden lg:inline">
+                {standalone ? 'STANDALONE DEMO' : health.ok ? 'SERVER ONLINE' : health.offline ? 'SERVER OFFLINE' : 'CONNECTING'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setRenderDrawerOpen(true)}
+              aria-label={tx('打开后台渲染队列', 'Open render queue')}
               className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.09] bg-[#101016] px-3 py-1 text-[11px] font-mono-num text-[#E4E4EE] transition-colors hover:border-white/[0.22] cursor-pointer"
             >
               <Clapperboard className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
               <span>{tx('队列', 'Queue')}</span>
-              {renders.length > 0 && (
-                <span className="rounded-full bg-white/[0.1] px-1.5 text-[10px]">
-                  {renders.length}
+              {activeRenderCount > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full border px-1.5 text-[10px] font-semibold text-white"
+                  style={{
+                    background: 'rgba(var(--accent-rgb), 0.24)',
+                    borderColor: 'rgba(var(--accent-rgb), 0.55)',
+                  }}
+                >
+                  <span
+                    className="h-1.5 w-1.5 rounded-full animate-kodo-pulse"
+                    style={{ background: 'var(--accent)' }}
+                  />
+                  {activeRenderCount}
                 </span>
               )}
             </button>
@@ -574,6 +655,7 @@ export const App: React.FC = () => {
                   onOpenProject={handleOpenProject}
                   onCreateNew={() => setView('import')}
                   onDeleteProject={handleDeleteProject}
+                  onChangeProjectTheme={handleChangeProjectTheme}
                 />
               )}
 
@@ -618,6 +700,7 @@ export const App: React.FC = () => {
               onClose={() => setRenderDrawerOpen(false)}
               jobs={renders}
               onCancelJob={handleCancelRender}
+              onRetryJob={handleRetryRender}
             />
           )}
           {settingsOpen && (
@@ -643,7 +726,7 @@ export const App: React.FC = () => {
         </button>
       )}
       {toast && (
-        <div role="status" className="pointer-events-none fixed bottom-14 right-3 z-50 flex max-w-[calc(100%-24px)] items-center gap-2.5 rounded-xl border border-white/[0.14] bg-[#101018]/95 px-4 py-2.5 text-xs text-[#F4F4F6] shadow-2xl backdrop-blur-xl sm:bottom-6 sm:right-6">
+        <div role="status" className="pointer-events-none fixed bottom-14 right-3 z-50 flex max-w-[calc(100%-24px)] items-center gap-2.5 rounded-xl border border-white/[0.14] bg-[#101018]/95 px-4 py-2.5 text-xs text-[#F4F4F6] shadow-2xl backdrop-blur-xl md:bottom-6 md:right-6">
           <span
             className="h-2 w-2 rounded-full"
             style={{ background: 'var(--accent)', boxShadow: '0 0 10px var(--accent)' }}

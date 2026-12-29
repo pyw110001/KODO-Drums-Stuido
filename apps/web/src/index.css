@@ -25,6 +25,13 @@
   border-color: var(--border-hairline);
 }
 
+@layer base {
+  :focus-visible {
+    outline: 2px solid rgba(var(--accent-rgb), 0.85);
+    outline-offset: 2px;
+  }
+}
+
 html,
 body,
 #root {
@@ -141,4 +148,16 @@ body,
 
 .animate-kodo-pulse {
   animation: kodo-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .specular-sheen::after {
+    animation: none !important;
+    transition: none !important;
+    opacity: 0 !important;
+  }
+
+  .animate-kodo-pulse {
+    animation: none !important;
+  }
 }

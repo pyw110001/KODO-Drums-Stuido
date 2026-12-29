@@ -7,5 +7,4 @@ export * from './SpecularButton';
 export * from './ElasticSlider';
 export * from './RollingCounter';
 export * from './GlassDock';
-export * from './ScrambleStatus';
 export * from './Stepper';

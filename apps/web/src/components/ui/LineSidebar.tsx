@@ -69,12 +69,13 @@ export const LineSidebar: React.FC<LineSidebarProps> = ({
                 }}
                 type="button"
                 aria-current={active ? 'page' : undefined}
+                aria-label={item.label}
                 onClick={() => onSelect(item.id)}
                 title={item.label}
                 className={cn(
                   'group relative flex h-11 w-11 items-center justify-center rounded-xl transition-colors duration-200 cursor-pointer',
                   active
-                    ? 'bg-white/[0.07] text-[#F4F4F6]'
+                    ? 'bg-white/[0.1] text-[#F4F4F6] ring-1 ring-white/[0.12]'
                     : 'text-[#8A8A96] hover:bg-white/[0.04] hover:text-[#F4F4F6]'
                 )}
               >
@@ -108,6 +109,7 @@ export const LineSidebar: React.FC<LineSidebarProps> = ({
             <button
               key={item.id}
               type="button"
+              aria-label={item.label}
               onClick={() => onFooterSelect?.(item.id)}
               title={item.label}
               className="group relative flex h-10 w-10 items-center justify-center rounded-xl text-[#8A8A96] transition-colors duration-200 hover:bg-white/[0.05] hover:text-[#F4F4F6] cursor-pointer"

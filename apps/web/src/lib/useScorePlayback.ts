@@ -170,6 +170,22 @@ export function useScorePlayback(score: DrumScoreJSON) {
     else showTime(sec);
   }, [play, showTime]);
 
+  const getCurrentTimeSec = useCallback(() => {
+    const media = audioElRef.current;
+    if (
+      frame.current !== null &&
+      media &&
+      !media.paused &&
+      !media.ended &&
+      !media.error &&
+      !media.seeking &&
+      media.readyState >= 2
+    ) {
+      return media.currentTime;
+    }
+    return position.current;
+  }, []);
+
   const togglePlay = () => {
     if (isPlaying) {
       resume.current = position.current;
@@ -185,5 +201,6 @@ export function useScorePlayback(score: DrumScoreJSON) {
     audioElRef, timeLabelRef, playheadRef, isPlaying, togglePlay, stop,
     selectedMeasure, seekMeasure, loopMeasure, setLoopMeasure,
     playheadMeasure, playheadStep, totalDurationSec: prepared.duration, clock: prepared.clock,
+    getCurrentTimeSec,
   };
 }
