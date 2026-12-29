@@ -8,6 +8,7 @@ import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
   evaluateLanePoint,
+  getBeatSpacing,
   offsetOnBeat,
   getNoteState,
 } from './RhythmPathMapping.js';
@@ -260,6 +261,22 @@ export function allocateChibiStackRows(
   }
   const upperRows: number[] = [];
   const pedalRows: number[] = [];
+  // A half step works for a steady eighth-note run. Right before a fill, leave
+  // the other full row free for the next close hit. A pedal never reserves space
+  // above the staff. Look ahead once for the entire score, not on every frame.
+  const nextOnLane = new Float64Array(hits.length);
+  let nextUpper = Infinity;
+  let nextPedal = Infinity;
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const hit = hits[i];
+    if (hit.piece === 'hihat_pedal') {
+      nextOnLane[i] = nextPedal;
+      nextPedal = hit.globalBeat;
+    } else {
+      nextOnLane[i] = nextUpper;
+      nextUpper = hit.globalBeat;
+    }
+  }
   for (let i = 0; i < hits.length;) {
     // A simultaneous crash pair shares one horizontal anchor. The pedal
     // already has a separate lane below the staff, so stack it independently.
@@ -289,7 +306,7 @@ export function allocateChibiStackRows(
         hit.globalBeat,
         minGapBeats,
         compact,
-        compact && sameLaneCount === 1
+        compact && sameLaneCount === 1 && nextOnLane[j] - hit.globalBeat >= minGapBeats * .82
       );
       result.push({
         hit,
@@ -920,7 +937,8 @@ export class ChibiHihatLayer {
     // the whole song so a seek or a new note entering the view cannot move a row.
     const scrollRate = theme.noteScrollRate ?? 1;
     const rowPitch = getChibiRowPitch(theme);
-    this.cacheCymbals(timedHits, getChibiMinGapBeats(scrollRate, projectionY), scrollRate < 1);
+    const spacing = getBeatSpacing(theme);
+    this.cacheCymbals(timedHits, getChibiMinGapBeats(spacing, projectionY), spacing < 1);
 
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const cockpit = atlasId === 'zoe2';

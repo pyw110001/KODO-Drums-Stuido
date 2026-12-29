@@ -1,9 +1,10 @@
 import {
   DMC, isDevilsThemePrompt, CHAMPLOO, isChamplooThemePrompt,
   KONOHA, isKonohaThemePrompt, ZOE2, isZoe2ThemePrompt, LION, isLionThemePrompt,
-  getThemeById, isRyuThemePrompt,
+  getThemeById, isRyuThemePrompt, selectProjectScene,
   PRESET_THEMES, RYU_SHRINE, SUMMER_COAST,
   type AIProviderConfig, type DrumScoreJSON, type ProjectListItem, type ProjectRecord,
+  type ScoreVersionInfo, type TrashedProjectInfo,
   type RenderJobMode, type RenderJobRecord, type ThemePackageJSON,
 } from '@kodo/shared/catalog';
 
@@ -45,6 +46,7 @@ async function offlineProjects(): Promise<ProjectRecord[]> {
 const localState = {
   standalone: false,
   projects: [] as ProjectRecord[],
+  trash: [] as { project: ProjectRecord; deletedAt: string }[],
   themes: PRESET_THEMES.map((t) => structuredClone(t)) as ThemePackageJSON[],
   renders: [] as RenderJobRecord[],
   aiConfig: { ...DEFAULT_AI_CONFIG } as AIProviderConfig,
@@ -180,7 +182,7 @@ export const kodoApi = {
         '/api/projects?view=summary'
       );
       const list = Array.isArray(data) ? data : data.projects;
-      if (list.length) {
+      if (Array.isArray(list)) {
         localState.standalone = false;
         return { projects: list, offline: false };
       }
@@ -298,12 +300,57 @@ export const kodoApi = {
     }
   },
 
+  async changeProjectScene(id: string, themeId: string): Promise<ProjectRecord> {
+    if (localState.standalone) {
+      const project = localState.projects.find(p => p.id === id);
+      const theme = localState.themes.find(t => t.id === themeId);
+      if (!project || !theme) throw new Error('Unknown project or scene');
+      const updated = { ...project, ...selectProjectScene(project, theme) };
+      localState.projects = localState.projects.map(p => p.id === id ? updated : p);
+      return updated;
+    }
+    return requestJson('/api/projects/' + encodeURIComponent(id) + '/scene', {
+      method: 'PUT', body: JSON.stringify({ themeId }),
+    });
+  },
+
   async deleteProject(id: string): Promise<void> {
     if (localState.standalone) {
+      const project = localState.projects.find(p => p.id === id);
+      if (!project) throw new Error('Unknown project');
+      localState.trash.unshift({ project, deletedAt: new Date().toISOString() });
       localState.projects = localState.projects.filter(p => p.id !== id);
       return;
     }
     await requestJson(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  },
+
+  async listTrash(signal?: AbortSignal): Promise<TrashedProjectInfo[]> {
+    if (localState.standalone) return localState.trash.map(({ project, deletedAt }) => ({
+      id: project.id, name: project.name, themeId: project.themeId,
+      totalMeasures: project.score.meta.totalMeasures, deletedAt,
+    }));
+    return requestJson('/api/trash/projects', { signal });
+  },
+
+  async restoreProject(id: string): Promise<ProjectRecord> {
+    if (localState.standalone) {
+      const entry = localState.trash.find(item => item.project.id === id);
+      if (!entry || localState.projects.some(p => p.id === id)) throw new Error('Cannot restore project');
+      localState.trash = localState.trash.filter(item => item !== entry);
+      localState.projects = [entry.project, ...localState.projects];
+      return entry.project;
+    }
+    return requestJson('/api/projects/' + encodeURIComponent(id) + '/restore', { method: 'POST' });
+  },
+
+  async listScoreVersions(id: string, signal?: AbortSignal): Promise<ScoreVersionInfo[]> {
+    if (localState.standalone) return [];
+    return requestJson('/api/projects/' + encodeURIComponent(id) + '/versions', { signal });
+  },
+
+  async getScoreVersion(id: string, versionId: string, signal?: AbortSignal): Promise<DrumScoreJSON> {
+    return requestJson('/api/projects/' + encodeURIComponent(id) + '/versions/' + encodeURIComponent(versionId), { signal });
   },
 
   async listThemes(): Promise<{ themes: ThemePackageJSON[]; offline: boolean }> {

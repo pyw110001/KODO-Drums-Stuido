@@ -101,6 +101,8 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
         ref={cardRef}
         type="button"
         onClick={() => onSelect?.(theme)}
+        aria-pressed={active}
+        data-theme-id={theme.id}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         className={cn(

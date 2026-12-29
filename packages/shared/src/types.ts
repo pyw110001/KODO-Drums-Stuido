@@ -191,7 +191,7 @@ export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_konoha' |
 export interface RhythmThemeConfig {
   /** Actual exercise length for periodic staff shading. Absent on recorded songs. */
   loopDurationSec?: number;
-  /** Shorten cymbal accents in fast passages without scaling individual heads. */
+  /** Extra room in dense passages (on unless false) and shorter accents when true. */
   adaptiveSpacing?: boolean;
   /** Scale the distance between beats along the ribbon without changing the clock. */
   beatSpacing?: number;
@@ -392,6 +392,8 @@ export interface ProjectRecord {
   name: string;
   animeOrGame: string;
   themeId: string;
+  /** Present only after an explicit change in the scene picker. */
+  originalThemeId?: string;
   score: DrumScoreJSON;
   createdAt: string;
   updatedAt: string;
@@ -403,9 +405,28 @@ export interface ProjectRecord {
 export interface ProjectSummary extends Omit<ProjectRecord, 'score'> {
   score: Pick<DrumScoreJSON, 'meta' | 'sections'>;
   hitCount: number;
+  durationSec: number;
+  hasOriginalAudio: boolean;
 }
 
 export type ProjectListItem = ProjectSummary | ProjectRecord;
+
+export interface ScoreVersionInfo {
+  id: string;
+  savedAt: string;
+  title: string;
+  bpm: number;
+  totalMeasures: number;
+  hitCount: number;
+}
+
+export interface TrashedProjectInfo {
+  id: string;
+  name: string;
+  themeId: string;
+  deletedAt: string;
+  totalMeasures: number;
+}
 
 export type RenderJobMode = 'chorus_preview_10s' | 'full_1080p60' | 'full_4k60';
 export type RenderJobStatus = 'queued' | 'bundling' | 'rendering' | 'muxing' | 'completed' | 'failed' | 'cancelled';
@@ -449,6 +470,8 @@ export interface AIProviderConfig {
 }
 
 export interface DrumCompositionProps {
+  /** An explicit scene selection changes the stage subtitle only. */
+  showSceneName?: boolean;
   /** Physical WebGL samples per logical layout pixel. */
   renderScale?: 1 | 2;
   score: DrumScoreJSON;

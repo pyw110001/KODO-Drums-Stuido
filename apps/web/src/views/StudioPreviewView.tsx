@@ -8,6 +8,7 @@ import {
   DEFAULT_HEIGHT,
   DEFAULT_WIDTH,
   DrumVideoComposition,
+  StageSurface,
 } from '@kodo/remotion-engine';
 import {
   applyRhythmPreset,
@@ -28,6 +29,7 @@ import {
   getResolvedScene3D,
   getScoreDurationSec,
   resolveScene3DId,
+  stageTitle,
   type AnimeStyleConfig,
   type Camera3DPreset,
   type HiHatVisualStyle,
@@ -60,6 +62,11 @@ import {
   PanelRightOpen,
   Pause,
   Play,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   Sliders,
   Sparkles,
   Sun,
@@ -70,7 +77,10 @@ import {
 } from 'lucide-react';
 import { useAssetUpload } from '../lib/useAssetUpload';
 import { useActiveStrip } from '../lib/useActiveStrip';
-import { themeName } from '../lib/scenePoster';
+import { scenePoster, themeName } from '../lib/scenePoster';
+import { useStagePlayback, useTheaterIdle } from '../lib/useStagePlayback';
+import type { PlaybackMode } from '../lib/playbackOrder';
+import './stagePlayback.css';
 import { AnimeStylePanel } from '../components/AnimeStylePanel';
 import {
   BorderGlow,
@@ -82,10 +92,13 @@ import {
 } from '../components/ui';
 import { cn } from '../lib/cn';
 import { useI18n } from '../lib/i18n';
+import { formatDuration } from '../lib/useLibrary';
 
 gsap.registerPlugin(Flip, useGSAP);
 
 interface StudioPreviewViewProps {
+  onPlaybackStart: (id: string) => void;
+  onShowAll?: () => void;
   project: ProjectRecord;
   projects?: ProjectListItem[];
   activeTheme: ThemePackageJSON;
@@ -281,14 +294,9 @@ const DEFAULT_HIHAT_BY_SCENE: Record<Scene3DId, HiHatVisualStyle> = {
   ryu_shrine: 'chibi_ryu',
 };
 
-function formatDuration(sec: number): string {
-  const total = Math.max(0, Math.round(sec));
-  const mins = Math.floor(total / 60);
-  const rem = total % 60;
-  return `${mins}:${String(rem).padStart(2, '0')}`;
-}
-
 export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
+  onPlaybackStart,
+  onShowAll,
   project,
   projects,
   activeTheme,
@@ -306,10 +314,24 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
   const [theaterMode, setTheaterMode] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(() => window.innerWidth >= 1080);
+  useEffect(() => {
+    const narrow = window.matchMedia('(max-width: 1023px)');
+    const closeOverlay = () => { if (narrow.matches) setInspectorOpen(false); };
+    narrow.addEventListener('change', closeOverlay);
+    return () => narrow.removeEventListener('change', closeOverlay);
+  }, []);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('scene');
   const [crossIpOpen, setCrossIpOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [playing, setPlaying] = useState(false);
+  const transport = useStagePlayback({
+    playerRef, projects, projectId: project.id, pendingId: pendingProjectId,
+    usesWebGL: activeTheme.scene3d?.enabled !== false,
+    switchTo: onSwitchProject, recordPlay: onPlaybackStart,
+  });
+  const { playing, ready, multiple } = transport;
+  const idle = useTheaterIdle(theaterMode && playing && !exportMenuOpen && ready);
+  const PlaybackIcon = transport.mode === 'single' ? Repeat1 : transport.mode === 'sequence' ? Repeat : Shuffle;
+  const poster = scenePoster(activeTheme);
   const [qualityMode, setQualityMode] = useState<'preview' | 'production'>('preview');
   const [activeSectionId, setActiveSectionId] = useState<string>(
     project.score.sections[0]?.id ?? ''
@@ -338,16 +360,17 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     () => ({
       score: project.score,
       theme: activeTheme,
+      showSceneName: !!project.originalThemeId,
       qualityMode,
       clipStartSec: 0,
     }),
-    [project.score, activeTheme, qualityMode]
+    [project.score, project.originalThemeId, activeTheme, qualityMode]
   );
 
   // GSAP Flip Theater Mode Toggle
   const toggleTheaterMode = contextSafe(() => {
     const el = stageShellRef.current;
-    if (!el) {
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setTheaterMode((v) => !v);
       return;
     }
@@ -363,10 +386,10 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     });
   });
 
-  const handleTogglePlay = () => {
+  const handleTogglePlay = (event: React.MouseEvent<HTMLButtonElement>) => {
     const player = playerRef.current;
     if (player?.isPlaying()) player.pause();
-    else player?.play();
+    else if (ready) player?.play(event);
   };
 
   const patchTheme = (updater: (t: ThemePackageJSON) => ThemePackageJSON) => {
@@ -514,7 +537,6 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     const player = playerRef.current;
     if (!player) return;
     let lastSection: string | undefined;
-    const syncPlaying = () => setPlaying(player.isPlaying());
     const syncSection = (frame: number) => {
       let id = sections[0]?.id ?? '';
       for (const section of sections) {
@@ -527,16 +549,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
       }
     };
     const onFrame = ({ detail }: { detail: { frame: number } }) => syncSection(detail.frame);
-    syncPlaying();
     syncSection(player.getCurrentFrame());
-    player.addEventListener('play', syncPlaying);
-    player.addEventListener('pause', syncPlaying);
-    player.addEventListener('ended', syncPlaying);
     player.addEventListener('frameupdate', onFrame);
     return () => {
-      player.removeEventListener('play', syncPlaying);
-      player.removeEventListener('pause', syncPlaying);
-      player.removeEventListener('ended', syncPlaying);
       player.removeEventListener('frameupdate', onFrame);
     };
   }, [project.id, sections]);
@@ -679,13 +694,17 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
     <div ref={scopeRef} className="relative flex h-full w-full overflow-hidden bg-[#060608]">
       {/* Center 16:9 Stage Column */}
       <div
+        data-stage-project={project.id}
+        data-stage-ready={ready}
+        data-playing={playing}
+        data-idle={idle}
         className={cn(
           'flex min-w-0 flex-1 flex-col items-center justify-between gap-3 overflow-auto',
-          theaterMode ? 'fixed inset-0 z-40 bg-[#040406] p-3 sm:p-5' : 'relative p-3 sm:px-5'
+          theaterMode ? 'stage-theater fixed inset-0 z-40 bg-[#040406]' : 'relative p-3 sm:px-5'
         )}
       >
         {/* Top Minimalist Stage HUD */}
-        <div className="flex w-full shrink-0 max-w-[1280px] flex-wrap items-center justify-between gap-2 whitespace-nowrap">
+        <div className="stage-hud flex w-full shrink-0 max-w-[1280px] items-center justify-between gap-2 whitespace-nowrap">
           <div className="flex min-w-0 sm:min-w-[165px] flex-1 items-center gap-2">
             <span
               className="h-2 w-2 shrink-0 rounded-full"
@@ -701,25 +720,26 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     aria-label={tx('切换演奏工程', 'Stage project')}
                     value={pendingProjectId ?? project.id}
                     aria-busy={Boolean(pendingProjectId)}
-                    onChange={(event) => {
-                      const found = projects.find((item) => item.id === event.target.value);
-                      if (found) {
-                        playerRef.current?.pause();
-                        onSwitchProject(found);
-                      }
-                    }}
+                    disabled={Boolean(pendingProjectId)}
+                    onChange={event => transport.choose(event.target.value)}
                     className="h-8 min-w-0 max-w-full sm:max-w-[300px] cursor-pointer truncate rounded-lg border border-white/10 bg-[#111116] px-2 text-xs text-white transition-colors hover:border-white/25"
                   >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} · {p.score.meta.totalMeasures} {tx('小节', 'bars')}
+                        {stageTitle(p, p.id === project.id ? themeName(activeTheme, locale) : undefined)} · {p.score.meta.totalMeasures} {tx('小节', 'bars')}
                       </option>
                     ))}
                   </select>
                 ) : (
                   <span className="truncate font-display text-sm font-bold text-white">
-                    {locale === 'en' ? project.name : `《${project.name}》`}
+                    {stageTitle(project, themeName(activeTheme, locale))}
                   </span>
+                )}
+                {onShowAll && (
+                  <button type="button" className="stage-unfilter" onClick={onShowAll}
+                    aria-label={tx('切回全部曲目', 'Play from all tracks')} title={tx('切回全部曲目', 'Play from all tracks')}>
+                    <span className="hidden sm:inline">{tx('已筛选', 'Filtered')}</span>{projects?.length}<X aria-hidden="true" />
+                  </button>
                 )}
                 <span
                   className={cn(
@@ -735,7 +755,19 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap shrink-0 items-center gap-2">
+          <div className="stage-tools flex shrink-0 items-center gap-2">
+            {multiple && (
+              <label className="stage-mode">
+                <PlaybackIcon aria-hidden="true" />
+                <select aria-label={tx('播放模式', 'Playback mode')} value={transport.mode}
+                  onChange={e => transport.chooseMode(e.target.value as PlaybackMode)}>
+                  <option value="single">{tx('单曲循环', 'Repeat one')}</option>
+                  <option value="sequence">{tx('连续播放', 'Continuous')}</option>
+                  <option value="shuffle">{tx('随机播放', 'Shuffle')}</option>
+                </select>
+                <ChevronDown aria-hidden="true" />
+              </label>
+            )}
             {/* Single unified Environment Preview / Battle HUD switch */}
             <button
               type="button"
@@ -776,6 +808,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             <button
               type="button"
               onClick={toggleTheaterMode}
+              aria-label={theaterMode ? tx('退出影院', 'Exit Theater') : tx('影院模式', 'Theater')}
               title={
                 theaterMode
                   ? tx('退出影院模式 (F / Esc)', 'Exit Theater Mode (F / Esc)')
@@ -812,18 +845,18 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
           ref={stageShellRef}
           className={cn(
             'relative z-0 flex min-h-[160px] w-full flex-1 items-center justify-center [container-type:size]',
-            theaterMode ? 'max-w-[1520px]' : 'max-w-[1160px]'
+            theaterMode ? 'stage-screen' : 'max-w-[1160px]'
           )}
         >
           <BorderGlow
-            active
+            active={!theaterMode}
             glowColor={activeTheme.palette.accentPrimary}
             roundedClass="rounded-2xl"
             className="w-full max-w-[177.777cqh] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.95)]"
           >
-            <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
+            <div className="stage-player relative aspect-video w-full overflow-hidden rounded-2xl bg-black">
+              <StageSurface.Provider value={transport.surface}>
               <Player
-                key={project.id}
                 ref={playerRef}
                 component={DrumVideoComposition}
                 inputProps={inputProps}
@@ -833,27 +866,40 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 compositionHeight={DEFAULT_HEIGHT}
                 style={{ width: '100%', height: '100%' }}
                 controls
-                loop
+                loop={transport.loop}
+                moveToBeginningWhenEnded={false}
+                hideControlsWhenPointerDoesntMove={1800}
                 spaceKeyToPlayOrPause
               />
+              </StageSurface.Provider>
+              <div className="stage-transition" data-visible={!ready} aria-hidden={ready} role="status">
+                {poster && <img src={poster} alt="" />}
+                <span>{pendingProjectId ? tx('正在切换曲目…', 'Switching tracks…') : project.score.meta.title || project.name}</span>
+              </div>
             </div>
           </BorderGlow>
         </div>
 
         {/* Floating GlassDock Transport & Unified Export Popover */}
-        <div className="relative z-30 flex w-full shrink-0 justify-center">
+        <div className="stage-dock relative z-30 flex w-full shrink-0 justify-center">
           <GlassDock className="relative z-30 w-full max-w-[1160px] max-sm:gap-1 max-sm:px-1.5 max-sm:[&>button]:px-1.5 max-sm:[&>button]:text-[11px]">
-            <GlassDockItem accent onClick={handleTogglePlay} aria-pressed={playing}>
+            {multiple && <GlassDockItem className="stage-skip" disabled={!!pendingProjectId}
+              aria-label={tx('上一首', 'Previous track')} title={tx('上一首', 'Previous track')}
+              onClick={() => transport.step(-1)}><SkipBack className="size-4" /></GlassDockItem>}
+            <GlassDockItem accent disabled={!ready && !playing} onClick={handleTogglePlay} aria-pressed={playing}>
               {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
               <span>{playing ? tx('暂停', 'Pause') : tx('播放', 'Play')}</span>
             </GlassDockItem>
+            {multiple && <GlassDockItem className="stage-skip" disabled={!!pendingProjectId}
+              aria-label={tx('下一首', 'Next track')} title={tx('下一首', 'Next track')}
+              onClick={() => transport.step(1)}><SkipForward className="size-4" /></GlassDockItem>}
 
             <div className="hidden sm:block h-5 w-[1px] bg-white/[0.1]" />
 
             {/* Section quick jumps (horizontally scrollable for full 13-section songs) */}
             <div
               ref={sectionRail}
-              className="flex min-w-[100px] max-sm:basis-[65%] flex-1 items-center gap-1 overflow-x-auto pb-0.5"
+              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5"
             >
               {sections.map((sec) => (
                 <GlassDockItem
@@ -874,6 +920,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             <div ref={exportPopoverRef} className="relative shrink-0">
               <GlassDockItem
                 disabled={Boolean(pendingProjectId)}
+                aria-label={tx('导出视频', 'Export')}
                 aria-haspopup="menu"
                 aria-expanded={exportMenuOpen}
                 onClick={() => setExportMenuOpen((prev) => !prev)}
@@ -886,7 +933,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                 )}
               >
                 <Download className="h-3.5 w-3.5" style={{ color: 'var(--accent)' }} />
-                <span>{tx('导出视频', 'Export')}</span>
+                <span className="hidden sm:inline">{tx('导出视频', 'Export')}</span>
                 <ChevronUp
                   className={cn(
                     'h-3.5 w-3.5 text-[#A4A4B4] transition-transform duration-200',

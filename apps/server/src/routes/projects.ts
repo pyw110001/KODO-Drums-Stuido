@@ -40,6 +40,9 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
       return reply.code(400).send({ error: 'Invalid project payload', details: parsed.error.flatten() });
     }
     const body = parsed.data;
+    if (body.id && store.hasProjectId(body.id)) {
+      return reply.code(409).send({ error: 'Project ID in use or in trash' });
+    }
     const themeId = body.themeId || SUMMER_GYM;
     const theme = store.getTheme(themeId) ?? getThemeById(themeId);
 
@@ -81,6 +84,35 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.code(404).send({ error: 'Project not found' });
       }
       return updated;
+    }
+  );
+
+  app.put<{ Params: { id: string } }>('/api/projects/:id/scene', async (request, reply) => {
+    const parsed = z.object({ themeId: z.string().min(1) }).strict().safeParse(request.body);
+    if (!parsed.success) return reply.code(400).send({ error: 'Invalid scene selection' });
+    const result = store.changeProjectScene(request.params.id, parsed.data.themeId);
+    if (result === undefined) return reply.code(404).send({ error: 'Project not found' });
+    if (result === null) return reply.code(400).send({ error: 'Unknown scene' });
+    return result;
+  });
+
+  app.get('/api/trash/projects', async () => store.listTrash());
+
+  app.post<{ Params: { id: string } }>('/api/projects/:id/restore', async (request, reply) => {
+    const restored = store.restoreProject(request.params.id);
+    if (restored === undefined) return reply.code(404).send({ error: 'Project not in trash' });
+    if (restored === null) return reply.code(409).send({ error: 'Project ID already in use' });
+    return restored;
+  });
+
+  app.get<{ Params: { id: string } }>('/api/projects/:id/versions', async (request, reply) => {
+    return store.listScoreVersions(request.params.id) ?? reply.code(404).send({ error: 'Project not found' });
+  });
+
+  app.get<{ Params: { id: string; versionId: string } }>(
+    '/api/projects/:id/versions/:versionId', async (request, reply) => {
+      const { id, versionId } = request.params;
+      return store.getScoreVersion(id, versionId) ?? reply.code(404).send({ error: 'Score version not found' });
     }
   );
 

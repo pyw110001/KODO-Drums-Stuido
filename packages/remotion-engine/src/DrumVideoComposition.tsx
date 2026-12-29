@@ -21,6 +21,7 @@ import { clamp } from './utils/deterministic';
 export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
   score,
   theme,
+  showSceneName,
   qualityMode = 'production',
   clipStartSec = 0,
   animeStyleOverride,
@@ -121,6 +122,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
       {!isEnvPreview && !usesLionField(scene3d, score) && (
         <AnimeHud
           score={score}
+          sceneTitle={showSceneName ? theme.name : undefined}
           theme={theme}
           timeSec={songTimeSec}
           currentBeat={currentBeat}

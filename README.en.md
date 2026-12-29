@@ -47,7 +47,7 @@ Both scenes use hand-painted summer materials. Choose section-based shots, conti
 - **Frame-Deterministic Offline Rendering**: Driven purely by `useCurrentFrame()` and seeded hashes—standalone random-seek frames match sequential video frames pixel-for-pixel (`SSIM = 1.000000`).
 - **Built-in Piecewise `WarpMarker` Full-Song Drum Charts** (no copyrighted audio committed):
   - *Kirameku Toki ni Torawarete* (`捕捉闪耀的瞬间`) full 138-measure / **1,961-hit** / 13-section chart (`128 BPM`, 18 transient-locked `WarpMarker`s, `5.84 ms` median error).
-  - *Kimi ga Suki da to Sakebitai* (`好想大声说爱你`) full 133-measure / 1,347-hit chart (`7.2 ms` std residual) plus a 32-measure demo.
+  - *Kimi ga Suki da to Sakebitai* (`好想大声说爱你`) full 133-measure / 1,347-hit chart (`7.2 ms` std residual).
 - **GPU Acceleration & Lossless Audio Muxing**: Renders `1080p60` / `4K60` H.264 via `--gl=angle` and muxes user-provided audio or synthesized drum WAV tracks via FFmpeg.
 
 ### 5. Dark-Obsidian Bilingual Web Studio (中 / EN) & Local Python Worker
@@ -55,6 +55,20 @@ Both scenes use hand-painted summer materials. Choose section-based shots, conti
 - **Python Audio Worker (`workers/audio-py`, Optional)**: Local Demucs v4 + Librosa 5-piece drum transcription and PDF/PNG sheet watermark preprocessing.
 
 ---
+
+### Library and playback
+
+- Select a song to loop up to eight seconds of the actual stage without loading its audio. Use the pause button on the cover. Reduced motion and data saver default to a still until you press play.
+- **Scene** saves the selected pairing for that project. The stage and new render jobs use the saved choice. **Reset scene** restores the original pairing without changing the recording, hits or warp markers.
+- Filter by series, search by song, artist or scene, and click a heart to save a favorite. Only stage playback updates Recent. Favorites, recents and playback mode live in the current browser.
+- Choose Repeat one (default), Continuous or Shuffle. Playing a filtered result keeps that list in order until you clear **Filtered** with **×**. Each shuffle pass visits the playlist once. Previous retraces recent choices. Press **F** for theater mode. The controls fade after 2.6 seconds of idle playback. Move the pointer, tap or press a key to reveal them. Press **Esc** to exit.
+- Dense passages get extra space between notes and look-ahead positioning of cymbal portraits. Chords stay aligned, with unchanged speed at contact. Preview and export share the same layout.
+
+### Recovery
+
+- The score editor writes a draft to IndexedDB after a 0.5-second pause or about every 4 seconds during continuous editing. Once “Draft saved” appears, reopen the editor in the same browser at the same address to recover or discard changes. Clearing site data removes drafts. Temporary audio links only work during the current session.
+- Use **Save Score** or **Ctrl / Cmd + S** to commit a score. Export also saves the project first. The server keeps ten previous score versions per project and skips identical saves. **Versions** loads an earlier score for review and undo before committing it. Restoring a score leaves the selected scene intact.
+- **Trash** restores the project, score history, scene and audio link. Back up both `data/db.json` and `data/assets/`. In standalone preview, the scene selection and trash last only for the current page session.
 
 ### Note speed for the two faster songs
 
@@ -112,6 +126,8 @@ pnpm install
 # 3. Typecheck, run runtime checks and build the workspace
 pnpm -r typecheck
 pnpm check:runtime
+pnpm check:scenes
+pnpm check:center
 pnpm build
 
 # 4. Render via Remotion CLI (1080p60 with GPU ANGLE)
@@ -124,7 +140,7 @@ pnpm --filter @kodo/remotion-engine exec remotion render src/index.ts KamakuraCr
   --gl=angle --codec=h264 --crf=18 --pixel-format=yuv420p --concurrency=4
 ```
 
-The hub fetches `GET /api/projects?view=summary`. Opening the stage or editor loads the full score once per page session. Switching songs keeps pending edits in memory. Playback, measure seeks and loops use the same warp markers as the stage.
+The hub fetches `GET /api/projects?view=summary`. Only the selected animated preview, stage or editor needs the full score. Playback, measure seeks and loops use the same warp markers as the stage.
 
 Queue clients can subscribe to individual job updates at `/api/renders/stream?updates=delta`. Connections, reconnections and removals receive the full queue. Both endpoints still return full data without query parameters. The `pnpm check:runtime` command uses a temporary database to check both API formats, save ordering, timing and sustained notes.
 

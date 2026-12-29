@@ -1,13 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   AudioLines,
   Clapperboard,
+  ChevronDown,
+  Clock3,
   FileMusic,
+  Heart,
   Layers,
   ListMusic,
+  Pause,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -15,23 +20,32 @@ import {
 import {
   DMC_PROJECT_ID,
   KIRAMEKU_TOKI_PROJECT_ID,
-  LION_PROJECT_ID,
+  getScoreDurationSec,
   projectSceneId,
   type ProjectListItem,
+  type ProjectRecord,
   type ThemePackageJSON,
 } from '@kodo/shared/catalog';
 import { HoloThemeCard, SpecularButton } from '../components/ui';
+import { allowMotion, HubPreview } from '../components/HubPreview';
+import { ProjectTrash } from '../components/ProjectRecovery';
 import { sceneLabels, scenePoster, themeName } from '../lib/scenePoster';
 import { useI18n } from '../lib/i18n';
+import { formatDuration, type useLibrary } from '../lib/useLibrary';
 import './projectsHub.css';
 
 interface ProjectsHubViewProps {
+  library: ReturnType<typeof useLibrary>;
+  standalone: boolean;
+  isEdited: (id: string) => boolean;
+  onRestore: (id: string) => Promise<void>;
   projects: ProjectListItem[];
   activeProjectId: string;
   themes: ThemePackageJSON[];
   activeTheme: ThemePackageJSON;
   onSelectProject: (id: string) => void;
-  onOpenProject: (project: ProjectListItem, targetView?: 'editor' | 'studio') => void;
+  onPreviewLoaded: (record: ProjectRecord) => void;
+  onOpenProject: (project: ProjectListItem, targetView: 'editor' | 'studio', queue?: string[]) => void;
   onCreateNew: () => void;
   onDeleteProject: (id: string) => void;
   onChangeProjectTheme?: (projectId: string, themeId: string) => void;
@@ -51,16 +65,11 @@ function songTitle(project: ProjectListItem) {
 function audioSourceBadge(
   project: ProjectListItem,
   tx: (zh: string, en: string) => string
-): { label: string; tone: 'audio' | 'synth' | 'imported' } | null {
-  if ('audio' in project.score) {
-    return project.score.audio.originalAudioUrl
-      ? { label: tx('原曲音频', 'Original Audio'), tone: 'audio' }
-      : { label: tx('合成鼓', 'Synth'), tone: 'synth' };
-  }
-  if (project.sourceType !== 'demo') {
-    return { label: tx('导入', 'Imported'), tone: 'imported' };
-  }
-  return null;
+): { label: string; tone: 'audio' | 'synth' } {
+  const original = 'hitCount' in project ? project.hasOriginalAudio : project.score.audio.originalAudioUrl;
+  return original
+    ? { label: tx('原曲音频', 'Original Audio'), tone: 'audio' }
+    : { label: tx('合成鼓', 'Synth'), tone: 'synth' };
 }
 
 function SceneImage({ theme }: { theme: ThemePackageJSON }) {
@@ -71,38 +80,69 @@ function SceneImage({ theme }: { theme: ThemePackageJSON }) {
 }
 
 export function ProjectsHubView({
+  library,
+  standalone,
+  isEdited,
+  onRestore,
   projects,
   activeProjectId,
   themes,
   activeTheme,
   onSelectProject,
+  onPreviewLoaded,
   onOpenProject,
   onCreateNew,
   onDeleteProject,
   onChangeProjectTheme,
 }: ProjectsHubViewProps) {
   const { locale, tx } = useI18n();
-  const [searchQuery, setSearchQuery] = useState('');
+  const { query: searchQuery, setQuery: setSearchQuery, favorites, recent, tab, category } = library;
   const [deleteTarget, setDeleteTarget] = useState<ProjectListItem | null>(null);
   const [scenePickerOpen, setScenePickerOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [motion, setMotion] = useState(allowMotion);
+  const [failedPreview, setFailedPreview] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const selectedRow = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeProjectId, tab, category]);
 
   const project = projects.find(p => p.id === activeProjectId) ?? projects[0];
   const byId = useMemo(() => new Map(themes.map(theme => [theme.id, theme])), [themes]);
   const [series, location] = sceneLabels(activeTheme, locale);
   const poster = scenePoster(activeTheme);
+  const previewKey = [project.id, activeTheme.id, poster, attempt].join('|');
+  const failed = failedPreview === previewKey;
+  const previewLabel = failed ? tx('重试动态预览', 'Retry preview') : motion
+    ? tx('暂停动态预览', 'Pause preview') : tx('播放动态预览', 'Play preview');
   const { meta, sections } = project.score;
   const hitCount = 'hitCount' in project ? project.hitCount : project.score.hits.length;
   const isUserProject = project.sourceType !== 'demo';
-  const canDelete = isUserProject && project.id !== 'slam-dunk-demo';
   const previewBadge = audioSourceBadge(project, tx);
   const bars = tx('小节', 'bars');
   const stage = tx('进入舞台', 'Open stage');
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
+  const tabs = [
+    ['all', tx('全部', 'All'), null],
+    ['favorites', tx('收藏', 'Favorites'), Heart],
+    ['recent', tx('最近播放', 'Recent'), Clock3],
+  ] as const;
+  // Both Slam Dunk stages belong to a single IP, even when the language changes.
+  const categories = useMemo(() => new Map(themes.map(t => [
+    sceneLabels(t, 'zh')[0], sceneLabels(t, locale)[0],
+  ])), [themes, locale]);
+  const filtered = !!trimmedQuery || !!category || tab !== 'all';
   const filteredProjects = useMemo(() => {
-    if (!trimmedQuery) return projects;
-    return projects.filter((song) => {
+    if (!filtered) return projects;
+    const order = new Map(recent.map((id, i) => [id, i]));
+    const matches = projects.filter((song) => {
+      if (tab === 'favorites' && !favorites.includes(song.id)) return false;
+      if (tab === 'recent' && !order.has(song.id)) return false;
       const scene = byId.get(projectSceneId(song)) ?? themes[0] ?? activeTheme;
+      if (category && sceneLabels(scene, 'zh')[0] !== category) return false;
+      if (!trimmedQuery) return true;
       const [source, place] = sceneLabels(scene, locale);
       const haystack = [
         song.name,
@@ -113,6 +153,7 @@ export function ProjectsHubView({
         place,
         scene.name,
         scene.sourceIp,
+        ...sceneLabels(scene, locale === 'zh' ? 'en' : 'zh'),
         themeName(scene, locale),
       ]
         .filter(Boolean)
@@ -120,7 +161,14 @@ export function ProjectsHubView({
         .toLowerCase();
       return haystack.includes(trimmedQuery);
     });
-  }, [projects, trimmedQuery, byId, themes, activeTheme, locale]);
+    return tab === 'recent' ? matches.sort((a, b) => order.get(a.id)! - order.get(b.id)!) : matches;
+  }, [filtered, projects, trimmedQuery, byId, themes, activeTheme, locale, favorites, recent, tab, category]);
+
+  function openStage(song: ProjectListItem) {
+    const queue = filtered && filteredProjects.some(p => p.id === song.id)
+      ? filteredProjects.map(p => p.id) : undefined;
+    onOpenProject(song, 'studio', queue);
+  }
 
   useEffect(() => {
     if (!deleteTarget && !scenePickerOpen) return;
@@ -143,9 +191,12 @@ export function ProjectsHubView({
           {tx('工程大厅', 'Projects')}
           <span>{tx(`${projects.length} 首曲目`, `${projects.length} tracks`)}</span>
         </h1>
-        <button type="button" className="hub-btn hub-import" onClick={onCreateNew}>
-          <Plus />{tx('导入鼓谱 / 音频', 'Import score / audio')}
-        </button>
+        <div className="hub-actions">
+          <ProjectTrash standalone={standalone} onRestore={onRestore} onOpenChange={setTrashOpen} />
+          <button type="button" className="hub-btn hub-import" onClick={onCreateNew}>
+            <Plus />{tx('导入鼓谱 / 音频', 'Import score / audio')}
+          </button>
+        </div>
       </div>
 
       <div className="hub-body">
@@ -153,13 +204,31 @@ export function ProjectsHubView({
           <div className="hub-art">
             {poster && <div className="hub-ambient" style={{ backgroundImage: 'url(' + poster + ')' }} />}
             <SceneImage theme={activeTheme} />
+            <HubPreview
+              key={previewKey}
+              project={project}
+              theme={activeTheme}
+              playing={motion && !scenePickerOpen && !deleteTarget && !trashOpen}
+              onLoaded={onPreviewLoaded}
+              onError={() => setFailedPreview(previewKey)}
+            />
             <div className="hub-overlay">
               <div className="hub-art-top">
                 <span className="hub-scene-tag" title={themeName(activeTheme, locale)}>
-                  <Clapperboard />{series}<span> / </span>{location}
+                  <Clapperboard /><span>{series}<i> / </i>{location}</span>
                 </span>
                 <div className="hub-art-actions">
-                  {isUserProject && onChangeProjectTheme && (
+                  <button
+                    type="button" className="hub-scene-btn hub-motion-toggle"
+                    title={previewLabel} aria-label={previewLabel} aria-pressed={motion && !failed}
+                    onClick={() => {
+                      if (failed) { setAttempt(n => n + 1); setMotion(true); }
+                      else setMotion(v => !v);
+                    }}
+                  >
+                    {failed ? <RefreshCw /> : motion ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
+                  </button>
+                  {onChangeProjectTheme && (
                     <button
                       type="button"
                       className="hub-scene-btn"
@@ -170,7 +239,7 @@ export function ProjectsHubView({
                       <span>{tx('更换场景', 'Scene')}</span>
                     </button>
                   )}
-                  {canDelete && (
+                  {isUserProject && (
                     <button
                       type="button"
                       title={tx('删除工程', 'Delete project')}
@@ -186,7 +255,7 @@ export function ProjectsHubView({
               <div className="hub-caption">
                 <h2 title={project.name}>{project.id === KIRAMEKU_TOKI_PROJECT_ID ? songTitle(project) : meta.title || project.name}</h2>
                 <p>
-                  {meta.artist || project.animeOrGame}
+                  {meta.artist || (project.originalThemeId ? series : project.animeOrGame)}
                   <span>{sections.length} {tx('乐段', 'sections')}</span>
                   <span>{hitCount} {tx('鼓点', 'hits')}</span>
                 </p>
@@ -216,7 +285,7 @@ export function ProjectsHubView({
               <button type="button" className="hub-btn" onClick={() => onOpenProject(project, 'editor')}>
                 <FileMusic />{tx('编辑鼓谱', 'Edit score')}
               </button>
-              <button type="button" className="hub-btn hub-primary" onClick={() => onOpenProject(project, 'studio')}>
+              <button type="button" className="hub-btn hub-primary" onClick={() => openStage(project)}>
                 <Play fill="currentColor" />{stage}
               </button>
             </div>
@@ -229,7 +298,7 @@ export function ProjectsHubView({
               <ListMusic />
               {tx('歌曲与场景', 'Songs & scenes')}
               <small>
-                {trimmedQuery ? `${filteredProjects.length}/${projects.length}` : projects.length}
+                {filtered ? `${filteredProjects.length}/${projects.length}` : projects.length}
               </small>
             </h2>
             <div className="hub-search">
@@ -254,32 +323,56 @@ export function ProjectsHubView({
             </div>
           </div>
 
+          <div className="hub-filters">
+            <div role="group" aria-label={tx('曲库筛选', 'Filter library')}>
+              {tabs.map(([id, label, Icon]) => (
+                <button type="button" key={id} aria-pressed={tab === id} onClick={() => library.setTab(id)}>
+                  {Icon && <Icon aria-hidden="true" />}{label}
+                </button>
+              ))}
+            </div>
+            <label className="hub-category" data-active={!!category}>
+              <select aria-label={tx('按作品筛选', 'Filter by series')} value={category}
+                onChange={event => library.setCategory(event.target.value)}>
+                <option value="">{tx('全部作品', 'All series')}</option>
+                {Array.from(categories, ([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </label>
+          </div>
           {filteredProjects.length === 0 ? (
             <div className="hub-empty">
               <Search />
-              <p>{tx('未找到匹配的曲目或场景', 'No matching tracks or scenes')}</p>
-              <button type="button" className="hub-btn" onClick={() => setSearchQuery('')}>
-                {tx('清空搜索条件', 'Clear search')}
+              <p>{!trimmedQuery && !category && tab === 'favorites' ? tx('点击歌曲旁的爱心添加收藏', 'Tap a heart to add a favorite')
+                : !trimmedQuery && !category && tab === 'recent' ? tx('在舞台播放的歌曲会出现在这里', 'Tracks played on stage will appear here')
+                : tx('未找到匹配的曲目或场景', 'No matching tracks or scenes')}</p>
+              <button type="button" className="hub-btn" onClick={() => {
+                setSearchQuery('');
+                library.setCategory('');
+                library.setTab('all');
+              }}>
+                {tx('显示全部曲目', 'Show all tracks')}
               </button>
             </div>
           ) : (
-            <ol className="hub-tracks">
+            <ol className="hub-tracks" key={tab + '|' + category}>
               {filteredProjects.map((song, index) => {
                 const selected = song.id === activeProjectId;
                 const scene = byId.get(projectSceneId(song)) ?? themes[0] ?? activeTheme;
                 const [source, place] = sceneLabels(scene, locale);
                 const { bpm, totalMeasures, title } = song.score.meta;
-                const demo = song.id === 'slam-dunk-demo' || song.id === LION_PROJECT_ID;
-                const badge = audioSourceBadge(song, tx);
+                const favorite = favorites.includes(song.id);
+                const action = favorite ? tx('取消收藏', 'Remove favorite') : tx('收藏歌曲', 'Favorite');
+                const duration = formatDuration('hitCount' in song ? song.durationSec : getScoreDurationSec(song.score));
                 return (
-                  <li key={song.id} data-selected={selected}>
+                  <li key={song.id} data-selected={selected} ref={selected ? selectedRow : undefined}>
                     <button
                       type="button"
                       className="hub-select"
                       aria-pressed={selected}
                       title={title + ' · ' + themeName(scene, locale)}
                       onClick={() => onSelectProject(song.id)}
-                      onDoubleClick={() => onOpenProject(song, 'studio')}
+                      onDoubleClick={() => openStage(song)}
                     >
                       <span className="hub-number" aria-hidden="true">
                         {selected ? <AudioLines /> : String(index + 1).padStart(2, '0')}
@@ -287,16 +380,13 @@ export function ProjectsHubView({
                       <span className="hub-cover"><SceneImage theme={scene} /></span>
                       <span className="hub-song">
                         <strong>
+                          {isEdited(song.id) && <span className="draft-dot" role="img"
+                            title={tx('有未提交的编辑', 'Uncommitted edits')} aria-label={tx('已编辑', 'Edited')} />}
                           {songTitle(song)}
-                          {demo && <em>{tx('示例', 'Demo')}</em>}
                         </strong>
                         <span>
-                          {displayBpm(bpm)} BPM <i>·</i> {totalMeasures} {bars}
-                          {badge && (
-                            <em className="hub-source-badge" data-tone={badge.tone}>
-                              {badge.label}
-                            </em>
-                          )}
+                          <time>{duration}</time><i>·</i>{displayBpm(bpm)} BPM
+                          <span className="hub-bars"><i>·</i>{totalMeasures} {bars}</span>
                         </span>
                       </span>
                       <span className="hub-scene">
@@ -304,11 +394,18 @@ export function ProjectsHubView({
                       </span>
                     </button>
                     <button
+                      type="button" className="hub-heart" aria-pressed={favorite}
+                      title={action} aria-label={action + ' · ' + title}
+                      onClick={() => library.toggleFavorite(song.id)}
+                    >
+                      <Heart fill={favorite ? 'currentColor' : 'none'} />
+                    </button>
+                    <button
                       type="button"
                       className="hub-play"
                       title={stage + ' · ' + title}
-                      aria-label={stage + ' · ' + title + (demo ? tx(' 示例', ' Demo') : '')}
-                      onClick={() => onOpenProject(song, 'studio')}
+                      aria-label={stage + ' · ' + title}
+                      onClick={() => openStage(song)}
                     >
                       <Play fill="currentColor" />
                     </button>
@@ -340,13 +437,12 @@ export function ProjectsHubView({
               </span>
               <div className="min-w-0">
                 <h3 id="hub-delete-title" className="text-sm font-semibold text-white">
-                  {tx('确认删除工程？', 'Delete this project?')}
+                  {tx('将工程移到回收站？', 'Move project to trash?')}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#9A9AA8]">
-                  {tx(
-                    `将永久移除工程《${deleteTarget.name}》及其本地鼓谱配置，此操作无法撤销。`,
-                    `This will permanently remove "${deleteTarget.name}" and its saved drum score. This action cannot be undone.`
-                  )}
+                  {standalone ? tx('独立预览中，刷新或关闭页面前可从回收站恢复。', 'In standalone preview, restore from trash before reloading or closing this page.')
+                    : tx(`《${deleteTarget.name}》会从曲库中移除，鼓谱、音频关联和场景可以从回收站恢复。`,
+                      `“${deleteTarget.name}” will leave the library. Its saved score, audio link and scene can be restored from Trash.`)}
                 </p>
               </div>
             </div>
@@ -369,15 +465,14 @@ export function ProjectsHubView({
                 className="inline-flex h-8 items-center justify-center gap-1.5 rounded-xl bg-red-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-red-500 cursor-pointer"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {tx('确认删除', 'Delete')}
+                {tx('移到回收站', 'Move to trash')}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Visual 3D Scene Picker Modal for User-Imported Projects */}
-      {scenePickerOpen && isUserProject && onChangeProjectTheme && (
+      {scenePickerOpen && onChangeProjectTheme && (
         <div
           role="dialog"
           aria-modal="true"
@@ -400,13 +495,22 @@ export function ProjectsHubView({
                 <Layers className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
                 <div className="min-w-0">
                   <h3 id="hub-scene-picker-title" className="truncate text-sm font-semibold text-white">
-                    {tx('为工程更换 3D 演奏场景', 'Choose 3D Stage Scene')}
+                    <span className="sm:hidden">{tx('选择场景', 'Scene')}</span>
+                    <span className="hidden sm:inline">{tx('为工程更换 3D 演奏场景', 'Choose 3D Stage Scene')}</span>
                   </h3>
                   <p className="truncate text-[11px] text-[#8A8A96]">
                     {locale === 'en' ? project.name : `《${project.name}》`} · {tx(`共 ${themes.length} 套可选场景`, `${themes.length} available scenes`)}
                   </p>
                 </div>
               </div>
+              {project.originalThemeId && (
+                <button type="button" className="hub-btn shrink-0 ml-auto mr-2" onClick={() => {
+                  onChangeProjectTheme(project.id, project.originalThemeId!);
+                  setScenePickerOpen(false);
+                }}>
+                  {tx('恢复原场景', 'Reset scene')}
+                </button>
+              )}
               <button
                 type="button"
                 autoFocus

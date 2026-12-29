@@ -183,7 +183,6 @@ try {
   const { LocalStore, store } = await import('../src/db/store.js');
   // A new or upgraded library must not add the standalone metronome drill.
   assert.equal(store.getProject(LION_PROJECT_ID), undefined);
-  assert.ok(store.getProject('slam-dunk-demo'));
   const db = path.join(tmp, 'db.json');
   const old: DatabaseSchema = JSON.parse(fs.readFileSync(db, 'utf8'));
   old.themes = old.themes.filter(t => t.id !== LION);

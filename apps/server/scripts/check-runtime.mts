@@ -6,11 +6,12 @@ import path from 'node:path';
 import Fastify, { type FastifyReply } from 'fastify';
 import {
   countPlayedHits, createLionProject, createScoreClock, createSlamDunkFullScore,
-  findFirstHitIndexAtOrAfter, getBeatsPerMeasure, globalBeatToTimeSec, projectSceneId,
+  findFirstHitIndexAtOrAfter, getBeatsPerMeasure, getScoreDurationSec, globalBeatToTimeSec, projectSceneId,
   timeSecToGlobalBeat, type ProjectRecord, type ProjectSummary, type RenderJobRecord,
 } from '@kodo/shared';
 import { createBuiltinDemoProjects } from '../../web/src/lib/builtinProjects.js';
 import { createWriteQueue } from '../../web/src/lib/writeQueue.js';
+import { createPlaybackOrder } from '../../web/src/lib/playbackOrder.js';
 import { beatWindow } from '../../../packages/remotion-engine/src/utils/hitWindow.js';
 import { renderTiming } from '../../../packages/remotion-engine/src/utils/renderTiming.js';
 import { exerciseWindow } from '../../../packages/remotion-engine/src/utils/exerciseWindow.js';
@@ -114,13 +115,38 @@ function eventClient() {
 }
 
 const projects = createBuiltinDemoProjects();
+assert.ok(!projects.some(project => project.id === 'slam-dunk-demo'), 'standalone library restored short demo');
 checkTimelines(projects);
 await checkWriteQueue();
+
+{
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  const order = createPlaybackOrder(ids, () => .38);
+  assert.equal(order.step('a', -1, 'sequence'), 'e');
+  assert.equal(order.step('e', 1, 'sequence'), 'a');
+  const pass = ['a'];
+  for (let i = 1; i < ids.length; i++) pass.push(order.step(pass[i - 1], 1, 'shuffle'));
+  assert.deepEqual(new Set(pass), new Set(ids));
+  const last = pass[pass.length - 1];
+  const previous = order.step(last, -1, 'shuffle');
+  assert.equal(previous, pass[pass.length - 2]);
+  assert.equal(order.step(previous, 1, 'shuffle'), last);
+  for (let round = 0; round < 4; round++) {
+    for (const _ of ids) {
+      const current = pass[pass.length - 1];
+      const next = order.step(current, 1, 'shuffle');
+      assert.notEqual(next, current);
+      pass.push(next);
+    }
+    assert.deepEqual(new Set(pass.slice(-ids.length)), new Set(ids));
+  }
+  assert.equal(createPlaybackOrder(['a']).step('a', 1, 'shuffle'), 'a');
+}
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'kodo-runtime-'));
 process.env.KODO_DATA_DIR = temp;
 const app = Fastify();
 try {
-  const { store } = await import('../src/db/store.js');
+  const { store, LocalStore } = await import('../src/db/store.js');
   const { registerProjectRoutes } = await import('../src/routes/projects.js');
   const { renderQueue } = await import('../src/services/renderQueue.js');
   await registerProjectRoutes(app);
@@ -134,12 +160,16 @@ try {
   assert.equal(summary.statusCode, 200);
   const records = full.json<ProjectRecord[]>();
   const list = summary.json<ProjectSummary[]>();
+  assert.equal((await app.inject('/api/projects/slam-dunk-demo')).statusCode, 404);
+  assert.equal(list.find(p => p.id === 'legacy-gym')?.score.meta.totalMeasures, 133);
   assert.equal(list.length, store.getCounts().projects);
   assert.deepEqual(list.map(p => p.id), records.map(p => p.id));
   assert.ok(summary.rawPayload.length < full.rawPayload.length / 10);
   for (const [idx, item] of list.entries()) {
     const record = records[idx];
     assert.equal(item.hitCount, record.score.hits.length);
+    assert.equal(item.durationSec, getScoreDurationSec(record.score));
+    assert.equal(item.hasOriginalAudio, Boolean(record.score.audio.originalAudioUrl));
     assert.equal(projectSceneId(item), projectSceneId(record));
     assert.deepEqual(item.score, { meta: record.score.meta, sections: record.score.sections });
     const detail = await app.inject('/api/projects/' + encodeURIComponent(item.id));
@@ -165,7 +195,10 @@ try {
       return rename(from, to);
     };
     assert.throws(() => store.updateProject(before.id, { name: 'failed save' }), /locked file/);
+    assert.throws(() => store.updateProject(before.id, { score: { ...before.score, hits: [] } }), /locked file/);
     assert.throws(() => store.deleteProject(before.id), /locked file/);
+    assert.deepEqual(store.listScoreVersions(before.id), []);
+    assert.deepEqual(store.listTrash(), []);
     assert.throws(() => store.upsertTheme({ ...theme, name: 'failed theme' }), /locked file/);
     assert.equal(store.getProject(before.id)?.name, before.name);
     assert.equal(store.getTheme(theme.id)?.name, theme.name);
@@ -205,8 +238,38 @@ try {
   assert.deepEqual(delta.messages[3].jobs, []);
   renderQueue.removeSseClient(legacy.reply);
   renderQueue.removeSseClient(delta.reply);
-  assert.equal((await app.inject({ method: 'DELETE', url: '/api/projects/legacy-gym' })).statusCode, 200);
+  const pathToScore = '/api/projects/legacy-gym';
+  const writeScore = (bpm: number) => app.inject({
+    method: 'PUT', url: pathToScore,
+    payload: { score: { ...before.score, meta: { ...before.score.meta, bpm } } },
+  });
+  for (let bpm = 151; bpm <= 162; bpm++) assert.equal((await writeScore(bpm)).statusCode, 200);
+  assert.equal((await writeScore(162)).statusCode, 200);
+  const versions = (await app.inject(pathToScore + '/versions')).json();
+  assert.equal(versions.length, 10);
+  assert.equal(versions[0].bpm, 161, 'duplicate save should not displace a previous version');
+  assert.equal(versions[9].bpm, 152);
+  assert(!('gzip' in versions[0]) && !('hits' in versions[0]));
+  const revision = '/versions/' + versions[0].id;
+  const old = (await app.inject(pathToScore + revision)).json();
+  assert.equal(old.meta.bpm, 161);
+  assert.deepEqual(old.hits, before.score.hits);
+  assert.equal((await app.inject('/api/projects/' + projects[0].id + revision)).statusCode, 404);
+  const snapshot = store.getProject(before.id);
+  assert.equal((await app.inject({ method: 'DELETE', url: pathToScore })).statusCode, 200);
   assert.equal((await app.inject('/api/projects/legacy-gym')).statusCode, 404);
+  assert.equal((await app.inject(pathToScore + revision)).statusCode, 404);
+  assert.equal((await app.inject('/api/trash/projects')).json()[0].id, before.id);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/projects', payload: { id: before.id } })).statusCode, 409);
+  const reopened = new LocalStore();
+  assert.equal(reopened.getProject(before.id), undefined);
+  assert.equal(reopened.listTrash()[0].id, before.id);
+  const restore = () => app.inject({ method: 'POST', url: pathToScore + '/restore' });
+  assert.deepEqual((await restore()).json(), snapshot);
+  assert.equal((await restore()).statusCode, 404);
+  assert.deepEqual(new LocalStore().listTrash(), []);
+  assert.deepEqual(new LocalStore().getScoreVersion(before.id, versions[0].id), old);
+  console.log('PASS version retention, atomic edits, trash and restoration after restart');
   console.log('PASS library, ordered writes, queue deltas and reconnect', {
     records: records.length, full: full.rawPayload.length, summary: summary.rawPayload.length,
   });

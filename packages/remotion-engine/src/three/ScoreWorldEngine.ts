@@ -12,6 +12,8 @@ import { HD_VALLEY } from './lion/atlas.js';
 import { konohaScoreOpacity } from '../utils/konohaScoreOpacity.js';
 import { exerciseWindow } from '../utils/exerciseWindow.js';
 import { renderTiming } from '../utils/renderTiming.js';
+import { readingDeltaAt, type ReadingTheme } from '../rhythm/readingLayout.js';
+import { getBeatSpacing } from '../rhythm/RhythmPathMapping.js';
 import { RyuPass } from './RyuPass.js';
 import { chibiAtlasForStyle } from '../rhythm/ChibiHihatLayer.js';
 import {
@@ -1129,7 +1131,7 @@ export class ScoreWorldEngine {
     const sceneId = resolveScene3DId(theme);
     if (this.activeSceneId !== sceneId) return;
     const isKamakura = sceneId === 'kamakura_crossing';
-    const rhythmTheme = getPlaybackRhythmTheme(theme, sceneId, score);
+    const rhythmTheme: ReadingTheme = getPlaybackRhythmTheme(theme, sceneId, score);
     rhythmTheme.ballStyle = scene3d.noteStyle;
     if (scene3d.edition) {
       rhythmTheme.arcGain = scene3d.camera3d.arcGlowIntensity ?? 1;
@@ -1322,6 +1324,9 @@ export class ScoreWorldEngine {
     } else {
       this.ensureScoreTimedHits(score);
       if (this.marginBars) rhythmTheme.loopDurationSec = timing.duration;
+      if (!score.audio.metronomeExercise && rhythmTheme.adaptiveSpacing !== false) {
+        rhythmTheme.readingDelta = readingDeltaAt(this.timedHits, currentBeat, getBeatSpacing(rhythmTheme));
+      }
 
       // Keep identity rig anchored strictly to camera for RhythmPathMapping camera-local space
       this.scoreRig.position.set(0, 0, 0);

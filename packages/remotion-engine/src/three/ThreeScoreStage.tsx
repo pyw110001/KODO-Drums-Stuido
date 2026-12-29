@@ -18,6 +18,12 @@ import {
 import { ScoreWorldEngine } from './ScoreWorldEngine.js';
 import { HD_VALLEY } from './lion/atlas.js';
 
+/** Player-only lifecycle signals, never serialized into a render job. */
+export const StageSurface = React.createContext<{
+  resolution?: number;
+  onLoad?: (warning?: string) => void;
+}>({});
+
 interface ThreeScoreStageProps {
   score: DrumScoreJSON;
   theme: ThemePackageJSON;
@@ -65,6 +71,7 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
 }) => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
+  const { resolution = 1, onLoad } = React.useContext(StageSurface);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<ScoreWorldEngine | null>(null);
   const [message, setMessage] = useState('');
@@ -96,13 +103,20 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
         continueRender(handle);
       }
     };
-    const engine = new ScoreWorldEngine(
-      canvas,
-      width,
-      height,
-      qualityMode === 'preview',
-      renderScale
-    );
+    let engine: ScoreWorldEngine;
+    try {
+      engine = new ScoreWorldEngine(
+        canvas, Math.round(width * resolution), Math.round(height * resolution),
+        qualityMode === 'preview', renderScale
+      );
+    } catch (err) {
+      release();
+      if (getRemotionEnvironment().isRendering) throw err;
+      const warning = err instanceof Error ? err.message : String(err);
+      setMessage(warning);
+      onLoad?.(warning);
+      return;
+    }
     setMessage('');
     engine
       .ensureAssetsLoaded(
@@ -120,12 +134,16 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
         if (engine.assetWarning && !getRemotionEnvironment().isRendering)
           setMessage(engine.assetWarning);
         engineRef.current = engine;
+        onLoad?.(engine.assetWarning || undefined);
       })
       .catch((err: unknown) => {
         if (closed) return;
         const error = err instanceof Error ? err : new Error(String(err));
         if (getRemotionEnvironment().isRendering) cancelRender(error);
-        else setMessage('场景加载失败 · ' + error.message);
+        else {
+          setMessage('场景加载失败 · ' + error.message);
+          onLoad?.(error.message);
+        }
       })
       .finally(release);
     return () => {
@@ -137,6 +155,8 @@ export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({
   }, [
     width,
     height,
+    resolution,
+    onLoad,
     qualityMode,
     renderScale,
     arenaUrl,

@@ -1,4 +1,5 @@
 import { beatWindow } from '../utils/hitWindow.js';
+import { readingDeltaAt } from '../rhythm/readingLayout.js';
 import React from 'react';
 import { AbsoluteFill } from 'remotion';
 import {
@@ -201,6 +202,9 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
   qualityMode,
 }) => {
   const { palette, rails } = theme;
+  const layout = score.audio.metronomeExercise || theme.scene3d?.rhythmTheme?.adaptiveSpacing === false
+    ? undefined : readingDeltaAt(timedHits, currentBeat);
+  const columnX = (delta: number) => beatDeltaToX(layout?.(delta) ?? delta, rails);
   const beatsPerMeasure = getBeatsPerMeasure(score);
   const lookAhead = Math.max(2, rails.lookAheadBeats || 8);
   const lookBehind = Math.max(2, rails.lookBehindBeats || 4.5);
@@ -256,7 +260,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
     // Quantize key to 1/64 beat so simultaneous hits share one unified stem
     const colKey = Math.round(hit.globalBeat * 64).toString();
     let col = group.columns.get(colKey);
-    const x = beatDeltaToX(hit.globalBeat - currentBeat, rails);
+    const x = columnX(hit.globalBeat - currentBeat);
     if (!col) {
       col = {
         globalBeat: hit.globalBeat,
@@ -439,7 +443,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
               const measureBeat = (measureNum - 1) * beatsPerMeasure;
               const beatDelta = measureBeat - currentBeat;
               if (beatDelta <= 0.02 || beatDelta > lookAhead + 0.4) return null;
-              const x = beatDeltaToX(beatDelta, rails);
+              const x = columnX(beatDelta);
               const topY = getSlotScreenY(x, 8, timeSec, rails, sectionEnergy, camera.kickEnergy);
               const botY = getSlotScreenY(x, 0, timeSec, rails, sectionEnergy, camera.kickEnergy);
               const alpha = clamp(1 - beatDelta / (lookAhead + 0.5), 0.12, 0.65);
@@ -584,7 +588,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
               const measureBeat = (measureNum - 1) * beatsPerMeasure;
               const beatDelta = measureBeat - currentBeat;
               if (beatDelta > 0.02 || beatDelta < -lookBehind - 0.3) return null;
-              const x = beatDeltaToX(beatDelta, rails);
+              const x = columnX(beatDelta);
               const edgeFade = smoothstep(LEFT_STAFF_EDGE, LEFT_STAFF_EDGE + 70, x);
               const isFinalBar = measureNum === score.meta.totalMeasures + 1;
 
@@ -773,7 +777,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
               const meta = DRUM_PIECE_MAP[hit.piece];
               const motif = theme.pieceMotifs[meta.group];
               const beatDelta = hit.globalBeat - currentBeat;
-              const x = beatDeltaToX(beatDelta, rails);
+              const x = columnX(beatDelta);
               const y = staffSlotToBaseY(meta.staffSlot);
 
               const edgeFade = smoothstep(LEFT_STAFF_EDGE, LEFT_STAFF_EDGE + 68, x);
@@ -911,7 +915,7 @@ export const ScoreLightStaff: React.FC<ScoreLightStaffProps> = ({
               const beatDelta = hit.globalBeat - currentBeat;
               if (beatDelta > lookAhead + 0.5) return null;
 
-              const x = beatDeltaToX(Math.max(0, beatDelta), rails);
+              const x = columnX(Math.max(0, beatDelta));
               const y = getSlotScreenY(
                 x,
                 meta.staffSlot,

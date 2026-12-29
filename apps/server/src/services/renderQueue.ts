@@ -16,6 +16,7 @@ import {
   RYU_AUDIO_FILE,
   getScenePreviewRange,
   getScoreDurationSec,
+  stageTitle,
   type ProjectRecord,
   type DrumCompositionProps,
   type DrumScoreJSON,
@@ -174,7 +175,7 @@ class RenderQueueService {
     const record: RenderJobRecord = {
       id,
       projectId: project.id,
-      projectName: project.name,
+      projectName: stageTitle(project, theme.name),
       themeId,
       mode,
       status: 'queued',
@@ -339,6 +340,7 @@ class RenderQueueService {
       const inputProps: DrumCompositionProps = {
         score: this.resolveScoreForRender(project.score),
         theme,
+        showSceneName: !!project.originalThemeId,
         qualityMode: job.mode === 'chorus_preview_10s' ? 'preview' : 'production',
         clipStartSec: job.startSec,
         renderScale: job.mode === 'full_4k60' ? 2 : 1,

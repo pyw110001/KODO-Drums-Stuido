@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { RhythmThemeConfig } from '@kodo/shared';
+import type { ReadingTheme } from './readingLayout.js';
 
 /**
  * Unified deterministic 3D curve & lane coordinate mapping for the Rhythm Flow engine.
@@ -197,10 +198,12 @@ export function offsetOnBeat(
 export function evaluateLanePoint(
   deltaBeat: number,
   staffSlot: number,
-  theme: RhythmThemeConfig,
+  theme: ReadingTheme,
   timeSec = 0
 ): LanePointSample {
   const curvature = theme.laneCurvature ?? 1.0;
+  // Reparameterize along the same curve, preserving chord alignment and normals.
+  deltaBeat = theme.readingDelta?.(deltaBeat) ?? deltaBeat;
 
   const spacing = getBeatSpacing(theme);
   const cockpit = theme.id === 'ZOE2';

@@ -16,6 +16,7 @@ import {
   sampleRibbonCurve, sampleTrailPoints,
 } from '../../../packages/remotion-engine/src/rhythm/RhythmPathMapping.js';
 import { renderTiming } from '../../../packages/remotion-engine/src/utils/renderTiming.js';
+import { readingDeltaAt } from '../../../packages/remotion-engine/src/rhythm/readingLayout.js';
 import {
   PLAYHEAD_X, STAGE_WIDTH, beatDeltaToX,
 } from '../../../packages/remotion-engine/src/utils/staffGeometry.js';
@@ -75,6 +76,7 @@ for (const [id, score] of [[LION, createLangressiaScore()], [ZOE2, createZoe2Sco
   assert.deepEqual(getPlaybackRhythmTheme(preset, sceneId, score), theme);
   const { hits, clock } = renderTiming(score);
   assert.equal(hits.length, score.hits.length);
+  const at = (beat: number) => ({ ...theme, readingDelta: readingDeltaAt(hits, beat, rate) });
   let total = 0;
   for (const hit of hits) {
     const x = (offset: number, style: RhythmThemeConfig) => {
@@ -86,6 +88,10 @@ for (const [id, score] of [[LION, createLangressiaScore()], [ZOE2, createZoe2Sco
       for (const offset of [-step, 0, step]) assert(Math.abs(x(offset, theme) - x(offset, field)) < 1e-6);
     }
     const speed = (x(-step, theme) - x(step, theme)) / (2 * step);
+    for (const offset of [-step, 0, step]) {
+      const frame = at(clock.toBeat(hit.timeSec + offset));
+      assert.equal(x(offset, frame), x(offset, theme), 'density changed the approach or contact frame');
+    }
     assert(Math.abs(speed / referenceSpeed - 1) < .01, hit.id + ' differs from Konoha');
     assert(x(-step, original) > x(-step, theme) && x(step, theme) < 960);
     total += speed;
@@ -279,6 +285,31 @@ for (const preset of PRESET_THEMES) {
   );
   assert(Math.max(...chordFixture.map(c => Math.abs(c.stack))) <= 1.0);
   assert(Math.abs(chordFixture[2].stack - chordFixture[3].stack) >= 0.99);
+
+  const hats = [0, .5, .75, 1, 1.5].map((beat, i) => makeHit('hat' + i, beat, 'hihat_closed'));
+  const stacked = allocateChibiStackRows(hats, getChibiMinGapBeats(.8, projectionY), true);
+  assert.deepEqual(stacked.slice(0, 4).map(a => a.stack), [0, 1, 0, 1]);
+  const sparse = [0, 1, 2].map((beat, i) => makeHit('s' + i, beat, 'kick'));
+  assert.equal(readingDeltaAt(sparse, .5)(1), 1);
+  const dense = [...hats.slice(0, 2), makeHit('sn', .5, 'snare'), ...hats.slice(2)];
+  for (const spacing of [.6, .8, 1]) {
+    const layout = readingDeltaAt(dense, 0, spacing);
+    const withoutChord = readingDeltaAt(hats, 0, spacing);
+    assert.equal(layout(.5), withoutChord(.5));
+    assert(layout(.75) - layout(.5) > .25, '16th notes need extra space');
+    assert.equal(layout(0), 0);
+    assert.equal(layout(-.05), -.05);
+    let last = Infinity;
+    for (let i = -100; i < 200; i++) {
+      const now = i / 100;
+      const delta = readingDeltaAt(dense, now, spacing);
+      const x = delta(1 - now);
+      assert(x < last && (i === -100 || last - x < .012), 'jump or reversed travel');
+      assert(delta(1.25 - now) > x);
+      last = x;
+    }
+    assert.equal(readingDeltaAt(dense, 0, spacing)(1.5), layout(1.5), 'seeking changed layout');
+  }
 }
 
 console.log(`Centered hits: ${PRESET_THEMES.length} presets, ${slots.size} staff positions, ${views.length} projections, 2D fallback.`);

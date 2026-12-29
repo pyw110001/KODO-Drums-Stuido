@@ -152,11 +152,12 @@ function assets() {
 try {
   const { store, LocalStore } = await import('../src/db/store.js');
   assert.equal(fs.readFileSync(dbPath + '.pre-anime-only.bak', 'utf8'), source);
-  const demo = store.getProject('slam-dunk-demo')!;
-  assert.deepEqual(demo, { ...db.projects.find((p) => p.id === demo.id), themeId: SUMMER_COAST });
+  const demo = db.projects.find(p => p.id === 'slam-dunk-demo')!;
   assert.equal(demo.score.meta.totalMeasures, 32);
   assert.equal(demo.score.hits.length, 414);
-  assert.throws(() => fullProject(store.listProjects(), false, demo.id), /32-measure/);
+  assert.throws(() => fullProject(db.projects, false, demo.id), /32-measure/);
+  assert.equal(store.getProject(demo.id), undefined);
+  assert.equal(new LocalStore().getProject(demo.id), undefined);
   const expectedThemes = PRESET_THEMES.map(t => t.id);
   assert.deepEqual(expectedThemes.slice(0, 9), [SUMMER_GYM, SUMMER_COAST, BERSERK_ECLIPSE, RYU_SHRINE, DMC, CHAMPLOO, KONOHA, LION, ZOE2]);
   assert.deepEqual(store.listThemes().map((t) => t.id), expectedThemes);

@@ -14,6 +14,7 @@ import {
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
   projectSceneId,
+  stageTitle,
   type ProjectListItem,
   type ProjectRecord,
   type RenderJobMode,
@@ -23,6 +24,9 @@ import {
 import { kodoApi, type ServerHealth } from './lib/api';
 import { hexToRgbString } from './lib/cn';
 import { useI18n } from './lib/i18n';
+import { useLibrary } from './lib/useLibrary';
+import { useProjectDrafts, type ScoreDraft } from './lib/projectDrafts';
+import { ProjectTrash } from './components/ProjectRecovery';
 import { themeName } from './lib/scenePoster';
 import { createWriteQueue } from './lib/writeQueue';
 import { LineSidebar, type LineSidebarItem } from './components/ui/LineSidebar';
@@ -55,6 +59,7 @@ export const App: React.FC = () => {
   const [loadFailed, setLoadFailed] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [pendingProjectId, setPendingProjectId] = useState<string>();
+  const [stageSelection, setStageSelection] = useState<string[]>();
   const [activeProjectId, setActiveProjectId] = useState<string>(
     () => new URLSearchParams(window.location.search).get('project') ||
       (window.location.hash === '#stage' ? KIRAMEKU_TOKI_PROJECT_ID : '')
@@ -63,6 +68,9 @@ export const App: React.FC = () => {
   const [renders, setRenders] = useState<RenderJobRecord[]>([]);
   const [health, setHealth] = useState<ServerHealth>({ ok: false });
   const [standalone, setStandalone] = useState(false);
+  const library = useLibrary(standalone);
+  const drafts = useProjectDrafts(standalone);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
 
   const [renderDrawerOpen, setRenderDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -120,6 +128,7 @@ export const App: React.FC = () => {
         if (!mounted) return;
         const ids = new Set(catalog.themes.map(t => t.id));
         setStandalone(library.offline);
+        setLibraryLoaded(true);
         setThemes([...catalog.themes, ...PRESET_THEMES.filter(t => !ids.has(t.id))]);
         setProjects(prev => {
           if (!prev.length) return library.projects;
@@ -127,7 +136,7 @@ export const App: React.FC = () => {
           const currentIds = new Set(prev.map(project => project.id));
           return [...prev, ...library.projects.filter(project => !currentIds.has(project.id))];
         });
-        setActiveProjectId(curr => curr || library.projects[0].id);
+        setActiveProjectId(curr => curr || library.projects[0]?.id || '');
       }).catch(() => { if (mounted) setLoadFailed('library'); });
 
       unsubscribe = kodoApi.subscribeRenderStream(
@@ -154,6 +163,12 @@ export const App: React.FC = () => {
     [projects, activeProjectId]
   );
   const activeProject = selected && !('hitCount' in selected) ? selected : undefined;
+  // Freeze the visible order at launch. "Recent" changes as each track plays.
+  const stageTracks = useMemo(() => {
+    if (!stageSelection || !selected || !stageSelection.includes(selected.id)) return projects;
+    const byId = new Map(projects.map(p => [p.id, p]));
+    return stageSelection.flatMap(id => byId.get(id) ?? []);
+  }, [stageSelection, selected, projects]);
   const needsScore = view === 'studio' || view === 'editor';
 
   // Keep the current player, inspector, and quality settings mounted during a cold switch.
@@ -161,7 +176,10 @@ export const App: React.FC = () => {
     ? projects.find(p => p.id === pendingProjectId) : undefined;
   const target = pending ?? selected;
   useEffect(() => {
-    if (view !== 'studio') setPendingProjectId(undefined);
+    if (view !== 'studio') {
+      setPendingProjectId(undefined);
+      setStageSelection(undefined);
+    }
   }, [view]);
 
   useEffect(() => {
@@ -174,7 +192,6 @@ export const App: React.FC = () => {
       if (pending) {
         setPendingProjectId(undefined);
         setActiveProjectId(record.id);
-        setToast(tx(`已切换工程：《${record.name}》`, `Switched project: "${record.name}"`));
       }
     }).catch(() => {
       if (request.signal.aborted) return;
@@ -194,6 +211,7 @@ export const App: React.FC = () => {
 
   const sceneId = selected && projectSceneId(selected);
   const activeTheme = themes.find(theme => theme.id === sceneId) ?? themes[0] ?? PRESET_THEMES[0];
+  const selectedTitle = selected && stageTitle(selected, themeName(activeTheme, locale));
   // Refreshing a stage link should retain the selected recording and its scene.
   useEffect(() => {
     if (!selected) return;
@@ -250,7 +268,8 @@ export const App: React.FC = () => {
     };
   }, [renders, activeRenderCount]);
 
-  const handleOpenProject = (project: ProjectListItem, targetView: 'editor' | 'studio' = 'studio') => {
+  const handleOpenProject = (project: ProjectListItem, targetView: 'editor' | 'studio', queue?: string[]) => {
+    setStageSelection(queue);
     setActiveProjectId(project.id);
     setView(targetView);
   };
@@ -263,15 +282,10 @@ export const App: React.FC = () => {
     setPendingProjectId(undefined);
     if (project.id === selected?.id) return;
     setActiveProjectId(project.id);
-    showToast(
-      tx(
-        `已切换工程：《${project.name}》`,
-        `Switched project: "${project.name}"`
-      )
-    );
   };
 
-  const handleUpdateProject = (updated: ProjectRecord) => {
+  const handleUpdateProject = (updated: ProjectRecord, recovered?: ScoreDraft) => {
+    if (activeProject?.id === updated.id) drafts.track(updated, activeProject.score, recovered);
     setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
   };
 
@@ -294,11 +308,15 @@ export const App: React.FC = () => {
   const offline = () =>
     showToast(tx('保存失败，更改保留在当前页面', 'Save failed. Changes remain on this page.'));
   const saveProject = (p: ProjectRecord) =>
-    remember('project:' + p.id, () => kodoApi.updateProject(p, true));
+    remember('project:' + p.id, async () => {
+      const saved = await kodoApi.updateProject(p, true);
+      if (saved.id !== p.id) throw new Error('Unexpected save response');
+      drafts.confirm(p);
+      setProjects(prev => prev.map(item => item.id === saved.id ? { ...item, updatedAt: saved.updatedAt } : item));
+    });
   const saveTheme = (t: ThemePackageJSON) =>
     remember('theme:' + t.id, () => kodoApi.updateTheme(t, true));
   const handleSaveProject = async (proj: ProjectRecord) => {
-    handleUpdateProject(proj);
     await serialize(async () => {
       await saveProject(proj);
       showToast(tx(`已保存鼓谱工程《${proj.name}》`, `Saved project "${proj.name}"`));
@@ -306,42 +324,45 @@ export const App: React.FC = () => {
   };
 
   const handleChangeProjectTheme = async (projectId: string, themeId: string) => {
-    const current = projects.find((p) => p.id === projectId);
-    if (!current || current.sourceType === 'demo') return;
-    const nextTheme = themes.find((t) => t.id === themeId);
+    const nextTheme = themes.find(t => t.id === themeId);
+    if (!nextTheme) return;
     await serialize(async () => {
-      let full: ProjectRecord;
-      if ('hitCount' in current) {
-        const ac = new AbortController();
-        full = await kodoApi.getProject(projectId, ac.signal);
-      } else {
-        full = current;
-      }
-      const updated: ProjectRecord = {
-        ...full,
-        themeId,
-        thumbnailAccent: nextTheme?.palette.accentPrimary ?? full.thumbnailAccent,
-        updatedAt: new Date().toISOString(),
-      };
-      handleUpdateProject(updated);
-      await saveProject(updated);
-      const label = nextTheme ? themeName(nextTheme, locale) : themeId;
-      showToast(tx(`已更换场景为「${label}」`, `Scene updated to "${label}"`));
-    }).catch(offline);
+      const saved = await kodoApi.changeProjectScene(projectId, themeId);
+      if (saved.id !== projectId || projectSceneId(saved) !== themeId) throw new Error('Scene was not saved');
+      // A scene change must never replace a newer local edit with a server score.
+      setProjects(prev => prev.map(item => item.id !== projectId ? item : {
+        ...item, themeId: saved.themeId, originalThemeId: saved.originalThemeId,
+        thumbnailAccent: saved.thumbnailAccent, updatedAt: saved.updatedAt,
+      }));
+      const label = themeName(nextTheme, locale);
+      showToast(standalone ? tx('场景仅在当前页面生效', 'Scene changed for this session only') :
+        tx(`已更换场景为「${label}」`, `Scene updated to "${label}"`));
+    }).catch(() => showToast(tx('场景保存失败，已保留原场景', 'Could not save scene. Kept your previous scene.')));
   };
 
   const handleDeleteProject = async (id: string) => {
     try {
       await serialize(() => kodoApi.deleteProject(id));
+      drafts.forget(id);
       unsynced.current.delete('project:' + id);
       setSyncFailed(unsynced.current.size > 0);
       setProjects(prev => prev.filter(p => p.id !== id));
       setActiveProjectId(curr => curr === id ? (projects.find(p => p.id !== id)?.id ?? '') : curr);
-      showToast(tx('已删除工程', 'Project deleted'));
+      showToast(tx('工程已移到回收站', 'Project moved to trash'));
     } catch {
       showToast(tx('删除失败，请检查服务连接', 'Delete failed. Check the server connection.'));
     }
   };
+  const handleRestoreProject = (id: string) => serialize(async () => {
+    const restored = await kodoApi.restoreProject(id);
+    setProjects(prev => [restored, ...prev.filter(item => item.id !== id)]);
+    setActiveProjectId(id);
+    library.setQuery('');
+    library.setCategory('');
+    library.setTab('all');
+    setView('hub');
+    showToast(tx(`已恢复工程《${restored.name}》`, `Restored “${restored.name}”`));
+  });
   const handleUpdateTheme = (updated: ThemePackageJSON) => {
     setThemes((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
     void serialize(() => saveTheme(updated), updated.id).catch(offline);
@@ -372,7 +393,7 @@ export const App: React.FC = () => {
       }
       const job = await kodoApi.enqueueRender({
         projectId: activeProject.id,
-        projectName: activeProject.name,
+        projectName: stageTitle(activeProject, themeName(activeTheme, locale)),
         themeId: activeTheme.id,
         mode,
         ...(mode === 'chorus_preview_10s'
@@ -382,7 +403,7 @@ export const App: React.FC = () => {
       setRenders((prev) => (prev.some((j) => j.id === job.id) ? prev : [job, ...prev].slice(0, 100)));
       setRenderDrawerOpen(true);
       showToast(
-        tx(`已加入渲染队列 · ${activeProject.name}`, `Queued render · ${activeProject.name}`)
+        tx(`已加入渲染队列 · ${selectedTitle}`, `Queued render · ${selectedTitle}`)
       );
     }).catch(() =>
       showToast(
@@ -478,7 +499,17 @@ export const App: React.FC = () => {
   );
   const loading = (
     <div className="grid h-full place-content-center justify-items-center gap-4 text-sm text-[#B8B8C4]" role="status">
-      {failed ? (
+      {!selected && libraryLoaded ? (
+        <>
+          <span>{tx('曲库为空，可以导入新工程或从回收站恢复。', 'Import a project or restore one from Trash.')}</span>
+          <div className="hub-actions flex">
+            <ProjectTrash standalone={standalone} onRestore={handleRestoreProject} />
+            <button type="button" className={OBSIDIAN_BTN_CLASS} onClick={() => setView('import')}>
+              {tx('导入鼓谱 / 音频', 'Import score / audio')}
+            </button>
+          </div>
+        </>
+      ) : failed ? (
         <>
           <span>{tx('载入失败，请检查连接', 'Could not load. Check the connection.')}</span>
           <button type="button" className={OBSIDIAN_BTN_CLASS} onClick={() => {
@@ -547,7 +578,7 @@ export const App: React.FC = () => {
             </button>
             <span className="text-white/15">/</span>
             <span className="truncate text-xs text-[#B8B8C4]">
-              {selected ? (locale === 'en' ? selected.name : `《${selected.name}》`) : tx('正在加载', 'Loading')}
+              {selectedTitle ? (locale === 'en' ? selectedTitle : `《${selectedTitle}》`) : tx('正在加载', 'Loading')}
             </span>
           </div>
 
@@ -647,8 +678,15 @@ export const App: React.FC = () => {
               {((view === 'hub' && !selected) || (needsScore && !activeProject)) && loading}
               {view === 'hub' && selected && (
                 <ProjectsHubView
+                  library={library}
+                  isEdited={id => !!drafts.status(id)}
+                  standalone={standalone}
+                  onRestore={handleRestoreProject}
                   projects={projects}
                   activeProjectId={selected.id}
+                  onPreviewLoaded={record => setProjects(prev => prev.map(p =>
+                    p.id === record.id && 'hitCount' in p && p.themeId === record.themeId ? record : p
+                  ))}
                   themes={themes}
                   activeTheme={activeTheme}
                   onSelectProject={setActiveProjectId}
@@ -669,6 +707,9 @@ export const App: React.FC = () => {
               {view === 'editor' && activeProject && (
                 <ScoreEditorView
                   key={activeProject.id}
+                  standalone={standalone}
+                  draftStatus={drafts.status(activeProject.id)}
+                  onReturnToHub={() => setView('hub')}
                   project={activeProject}
                   onUpdateProject={handleUpdateProject}
                   onSaveProject={handleSaveProject}
@@ -678,8 +719,10 @@ export const App: React.FC = () => {
 
               {view === 'studio' && activeProject && (
                 <StudioPreviewView
+                  onPlaybackStart={library.recordPlay}
                   project={activeProject}
-                  projects={projects}
+                  projects={stageTracks}
+                  onShowAll={stageTracks === projects ? undefined : () => setStageSelection(undefined)}
                   activeTheme={activeTheme}
                   onSwitchProject={handleSwitchProject}
                   pendingProjectId={pending?.id}

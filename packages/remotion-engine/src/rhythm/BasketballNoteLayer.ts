@@ -595,7 +595,7 @@ export class BasketballNoteLayer {
           minNeighborBeats = dtB;
         }
       }
-      const isRapidRun = minNeighborBeats <= 0.32;
+      const isRapidRun = minNeighborBeats * getBeatSpacing(theme) <= 0.32;
 
       const sample = evaluateLanePoint(deltaBeat, staffSlot, theme, currentTimeSec);
       const visibilityAlpha = sample.alphaFade * stateInfo.releaseFade;
@@ -720,7 +720,7 @@ export class BasketballNoteLayer {
           trailStateFactor = stateInfo.releaseFade * 0.72;
         }
 
-        const effectiveTrailLen = Math.min(heraldry ? nextGap * .8 : Infinity,
+        const effectiveTrailLen = Math.min(heraldry || (isRapidRun && !theme.loopDurationSec) ? nextGap * .8 : Infinity,
           baseTrailBeats * (isRapidRun ? 0.38 : isAccent ? 1.12 : 0.92));
         const trailOpacity = Math.min(0.92, baseTrailOpacity * trailStateFactor * 0.95) * visibilityAlpha;
 

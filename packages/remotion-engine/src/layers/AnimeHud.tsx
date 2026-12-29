@@ -15,6 +15,7 @@ import { clamp, hexToRgba } from '../utils/deterministic';
 import { renderTiming } from '../utils/renderTiming';
 
 export interface AnimeHudProps {
+  sceneTitle?: string;
   score: DrumScoreJSON;
   theme: ThemePackageJSON;
   timeSec: number;
@@ -122,6 +123,7 @@ function computeDeterministicSpectrum(
 }
 
 export const AnimeHud: React.FC<AnimeHudProps> = ({
+  sceneTitle,
   score,
   theme,
   timeSec,
@@ -189,7 +191,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   const sunset = theme.scene3d?.sceneId === 'champloo_sunset';
   const konoha = theme.scene3d?.sceneId === 'konoha_village';
   const lion = theme.scene3d?.sceneId === 'lion_charge';
-  const ipSubtitle = (score.meta.animeOrGame || theme.sourceIp || '').trim();
+  const ipSubtitle = (sceneTitle || score.meta.animeOrGame || theme.sourceIp || '').trim();
 
   const sansSportStack =
     '"Noto Sans SC", "Hiragino Sans", "Microsoft YaHei", "Syne", sans-serif';

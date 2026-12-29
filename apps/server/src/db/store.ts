@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { nanoid } from 'nanoid';
 import {
@@ -19,12 +20,17 @@ import {
   SUMMER_COAST,
   currentThemeId,
   getThemeById,
+  getScoreDurationSec,
   projectSceneId,
+  selectProjectScene,
   createKiramekuTokiFullScore,
   createSlamDunkDemoScore,
   type AIProviderConfig,
+  type DrumScoreJSON,
   type ProjectRecord,
   type ProjectSummary,
+  type ScoreVersionInfo,
+  type TrashedProjectInfo,
   type RenderJobRecord,
   type ThemePackageJSON,
 } from '@kodo/shared';
@@ -33,6 +39,8 @@ import { ASSETS_DIR, DATA_DIR, DB_FILE, RENDERS_DIR, TEMP_DIR } from '../config.
 export interface DatabaseSchema {
   version: number;
   projects: ProjectRecord[];
+  trash?: { project: ProjectRecord; deletedAt: string }[];
+  scoreVersions?: { projectId: string; info: ScoreVersionInfo; gzip: string }[];
   seededAudioProjectIds?: string[];
   seededExerciseIds?: string[];
   themes: ThemePackageJSON[];
@@ -86,6 +94,13 @@ function themeLabels(theme: ThemePackageJSON): ThemePackageJSON {
 
 // Repair old cross-scene selections without rewriting scores, theme edits or edit times.
 function restoreProjectScene(project: ProjectRecord, themes: ThemePackageJSON[]): boolean {
+  if (project.originalThemeId && !themes.some(t => t.id === project.themeId)) {
+    project.themeId = project.originalThemeId;
+    delete project.originalThemeId;
+    project.themeId = projectSceneId(project);
+    project.thumbnailAccent = themes.find(t => t.id === project.themeId)?.palette.accentPrimary ?? project.thumbnailAccent;
+    return true;
+  }
   const themeId = projectSceneId(project);
   if (themeId === project.themeId) return false;
   project.themeId = themeId;
@@ -109,27 +124,22 @@ function createKiramekuProject(timestamp: string): ProjectRecord {
 }
 
 function createInitialSeed(): DatabaseSchema {
-  const now = new Date().toISOString();
-  const kiramekuProject = createKiramekuProject(now);
-  const slamDunkProject: ProjectRecord = {
-    id: 'slam-dunk-demo',
-    name: '好想大声说爱你',
-    animeOrGame: '灌篮高手 / SLAM DUNK',
-    themeId: SUMMER_COAST,
-    score: createSlamDunkDemoScore(),
-    createdAt: now,
-    updatedAt: now,
-    sourceType: 'demo',
-    thumbnailAccent: getThemeById(SUMMER_COAST).palette.accentPrimary,
-  };
-
   return {
     version: 3,
-    projects: [kiramekuProject, slamDunkProject],
+    projects: [createKiramekuProject(new Date().toISOString())],
     themes: cloneDeep(PRESET_THEMES),
     renderJobs: [],
     aiSettings: cloneDeep(DEFAULT_AI_CONFIG),
   };
+}
+
+// The full recording has the same title. Retire only the stock short chart,
+// keeping renamed projects, edited scores and the independent render history.
+function isRetiredDemo(project: ProjectRecord): boolean {
+  if (project.id !== 'slam-dunk-demo' || project.sourceType !== 'demo') return false;
+  const stock = createSlamDunkDemoScore();
+  return project.name === stock.meta.title && project.animeOrGame === stock.meta.animeOrGame &&
+    isDeepStrictEqual(project.score, stock);
 }
 
 const legacyLionAudio = '/api/assets/LANGRESSIA1.mp3';
@@ -168,7 +178,7 @@ function seedLocalRecordings(db: DatabaseSchema): boolean {
     [ZOE2_PROJECT_ID, ZOE2_AUDIO_FILE, createZoe2Project],
     [LANGRESSIA_PROJECT_ID, LANGRESSIA_AUDIO_FILE, createLangressiaProject],
   ] as const) {
-    if (db.seededAudioProjectIds?.includes(id)) continue;
+    if (db.seededAudioProjectIds?.includes(id) || db.trash?.some(item => item.project.id === id)) continue;
     if (!db.projects.some(p => p.id === id)) {
       const audioPath = path.join(ASSETS_DIR, file);
       if (!fs.statSync(audioPath, { throwIfNoEntry: false })?.isFile()) continue;
@@ -214,6 +224,8 @@ export class LocalStore {
       const merged: DatabaseSchema = {
         version: Math.max(3, parsed.version ?? 1),
         projects: Array.isArray(parsed.projects) ? parsed.projects : seed.projects,
+        ...(Array.isArray(parsed.trash) ? { trash: parsed.trash } : {}),
+        ...(Array.isArray(parsed.scoreVersions) ? { scoreVersions: parsed.scoreVersions } : {}),
         seededAudioProjectIds: Array.isArray(parsed.seededAudioProjectIds)
           ? parsed.seededAudioProjectIds : [],
         // Keep legacy drill markers when loading an older local library.
@@ -254,6 +266,11 @@ export class LocalStore {
         ...builtIns,
         ...active.filter(t => !builtIns.some(p => p.id === t.id)),
       ];
+      const projects = merged.projects.filter(project => !isRetiredDemo(project));
+      if (projects.length !== merged.projects.length) {
+        merged.projects = projects;
+        dirty = true;
+      }
       for (const project of merged.projects) {
         if (restoreProjectScene(project, merged.themes)) dirty = true;
       }
@@ -263,14 +280,9 @@ export class LocalStore {
       }
 
       // Guarantee the built-in Kamakura Crossing flagship project exists alongside existing projects
-      if (!merged.projects.some((p) => p.id === KIRAMEKU_TOKI_PROJECT_ID)) {
+      if (!merged.projects.some((p) => p.id === KIRAMEKU_TOKI_PROJECT_ID) &&
+          !merged.trash?.some(entry => entry.project.id === KIRAMEKU_TOKI_PROJECT_ID)) {
         merged.projects.unshift(createKiramekuProject(new Date().toISOString()));
-        dirty = true;
-      }
-
-      // Guarantee at least the demo showcase project exists if projects array is empty
-      if (merged.projects.length === 0) {
-        merged.projects.push(seed.projects[0]);
         dirty = true;
       }
 
@@ -336,6 +348,8 @@ export class LocalStore {
         themeId: projectSceneId(project),
         score: { meta: score.meta, sections: score.sections },
         hitCount: score.hits.length,
+        durationSec: getScoreDurationSec(score),
+        hasOriginalAudio: Boolean(score.audio.originalAudioUrl),
       };
     });
     return cloneDeep(summaries).map(projectLabels).sort(
@@ -381,6 +395,7 @@ export class LocalStore {
       ...cloneDeep(patch),
       // Older editors may include a previously selected scene when saving a score.
       themeId: existing.themeId,
+      originalThemeId: existing.originalThemeId,
       thumbnailAccent: existing.thumbnailAccent,
       id: existing.id,
       createdAt: existing.createdAt,
@@ -388,15 +403,78 @@ export class LocalStore {
     };
     const projects = this.state.projects.slice();
     projects[idx] = updated;
-    this.persist({ projects });
+    // Render preparation also saves the project. Only an actual score change
+    // earns a version. The snapshot and edit commit in the same atomic rename.
+    if (patch.score && !isDeepStrictEqual(existing.score, updated.score)) {
+      const { score } = existing;
+      const info: ScoreVersionInfo = {
+        id: nanoid(), savedAt: existing.updatedAt, title: score.meta.title || existing.name,
+        bpm: score.meta.bpm, totalMeasures: score.meta.totalMeasures, hitCount: score.hits.length,
+      };
+      const gzip = gzipSync(JSON.stringify(score), { level: 1 }).toString('base64');
+      let retained = 0;
+      const older = (this.state.scoreVersions ?? []).filter(v => v.projectId !== id || ++retained < 10);
+      this.persist({ projects, scoreVersions: [{ projectId: id, info, gzip }, ...older] });
+    } else {
+      this.persist({ projects });
+    }
     return cloneDeep(updated);
   }
 
+  listScoreVersions(id: string): ScoreVersionInfo[] | undefined {
+    if (!this.state.projects.some(p => p.id === id)) return undefined;
+    return cloneDeep((this.state.scoreVersions ?? []).filter(v => v.projectId === id).map(v => v.info));
+  }
+
+  getScoreVersion(id: string, versionId: string): DrumScoreJSON | undefined {
+    if (!this.state.projects.some(p => p.id === id)) return undefined;
+    const version = this.state.scoreVersions?.find(v => v.projectId === id && v.info.id === versionId);
+    return version && JSON.parse(gunzipSync(Buffer.from(version.gzip, 'base64')).toString('utf8'));
+  }
+
+  changeProjectScene(id: string, themeId: string) {
+    const project = this.state.projects.find(p => p.id === id);
+    if (!project) return undefined;
+    const theme = this.state.themes.find(t => t.id === themeId);
+    if (!theme) return null;
+    if (project.themeId === themeId) return this.getProject(id);
+    const next = { ...project, ...selectProjectScene(project, theme) };
+    this.persist({ projects: this.state.projects.map(p => p.id === id ? next : p) });
+    return projectLabels(cloneDeep(next));
+  }
+
   deleteProject(id: string): boolean {
-    const projects = this.state.projects.filter(p => p.id !== id);
-    if (projects.length === this.state.projects.length) return false;
-    this.persist({ projects });
+    const project = this.state.projects.find(p => p.id === id);
+    if (!project) return false;
+    const entry = { project, deletedAt: new Date().toISOString() };
+    this.persist({
+      projects: this.state.projects.filter(p => p.id !== id),
+      trash: [entry, ...(this.state.trash ?? [])],
+    });
     return true;
+  }
+
+  listTrash(): TrashedProjectInfo[] {
+    return (this.state.trash ?? []).map(({ project, deletedAt }) => ({
+      id: project.id, name: project.name, themeId: projectSceneId(project),
+      deletedAt, totalMeasures: project.score.meta.totalMeasures,
+    }));
+  }
+
+  hasProjectId(id: string) {
+    return this.state.projects.some(p => p.id === id) ||
+      !!this.state.trash?.some(entry => entry.project.id === id);
+  }
+
+  restoreProject(id: string): ProjectRecord | null | undefined {
+    const trash = this.state.trash ?? [];
+    const entry = trash.find(item => item.project.id === id);
+    if (!entry) return undefined;
+    if (this.state.projects.some(p => p.id === id)) return null;
+    const restored = cloneDeep(entry.project);
+    restoreProjectScene(restored, this.state.themes);
+    this.persist({ projects: [restored, ...this.state.projects], trash: trash.filter(item => item !== entry) });
+    return projectLabels(cloneDeep(restored));
   }
 
   // --- Themes ---

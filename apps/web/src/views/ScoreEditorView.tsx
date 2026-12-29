@@ -37,11 +37,16 @@ import { useActiveStrip } from '../lib/useActiveStrip';
 import { useAssetUpload } from '../lib/useAssetUpload';
 import { cn, formatTimecode } from '../lib/cn';
 import { useI18n } from '../lib/i18n';
+import type { DraftStatus, ScoreDraft } from '../lib/projectDrafts';
+import { ScoreRecovery } from '../components/ProjectRecovery';
 import { ElasticSlider, RollingCounter, SpecularButton } from '../components/ui';
 
 interface ScoreEditorViewProps {
+  standalone: boolean;
+  draftStatus?: DraftStatus;
+  onReturnToHub: () => void;
   project: ProjectRecord;
-  onUpdateProject: (project: ProjectRecord) => void;
+  onUpdateProject: (project: ProjectRecord, recovered?: ScoreDraft) => void;
   onSaveProject: (project: ProjectRecord) => Promise<void>;
   onOpenStudio: () => void;
 }
@@ -145,6 +150,9 @@ const MeasureStrip = React.memo(function MeasureStrip({
 });
 
 export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
+  standalone,
+  draftStatus,
+  onReturnToHub,
   project,
   onUpdateProject,
   onSaveProject,
@@ -181,9 +189,11 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
   const projectRef = useRef(project);
   projectRef.current = project;
 
-  const savedScoreRef = useRef<DrumScoreJSON>(project.score);
-  const [, setSaveRevision] = useState(0);
-  const isDirty = score !== savedScoreRef.current;
+  const isDirty = !!draftStatus;
+  const draftLabel = draftStatus === 'stored' ? tx('草稿已存', 'Draft saved')
+    : draftStatus === 'failed' ? tx('草稿存储失败', 'Draft failed')
+    : draftStatus === 'temporary' ? tx('仅本页', 'Session only')
+    : tx('正在存草稿', 'Saving draft');
 
   const savingRef = useRef(false);
   const uploadingRef = useRef(false);
@@ -221,10 +231,8 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
     });
   }, [beatsPerMeasure, clock, totalMeasures, totalDurationSec]);
 
-  // Reset history and dirty baseline if project.id changes
+  // Reset transient editor controls only. The draft lives across view changes.
   useEffect(() => {
-    savedScoreRef.current = projectRef.current.score;
-    setSaveRevision((v) => v + 1);
     setHistory({ past: [], future: [] });
     lastSliderEditRef.current = null;
     paintSessionRef.current = null;
@@ -251,17 +259,6 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
       playheadRef.current.style.left = `${Math.min(100, (sec * 100) / totalDurationSec)}%`;
     }
   }, [mixPanelOpen, getCurrentTimeSec, playheadRef, totalDurationSec]);
-
-  // Warn before unloading tab while there are unsaved changes
-  useEffect(() => {
-    if (!isDirty) return;
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isDirty]);
 
   // End active drag-to-paint session on pointer release anywhere in window
   useEffect(() => {
@@ -290,7 +287,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
   const updateScore = useCallback(
     (
       updater: (prev: DrumScoreJSON) => DrumScoreJSON,
-      options?: { recordHistory?: boolean; snapshotBefore?: DrumScoreJSON; sliderKey?: string }
+      options?: { recordHistory?: boolean; snapshotBefore?: DrumScoreJSON; sliderKey?: string; recovered?: ScoreDraft }
     ) => {
       const currentProject = projectRef.current;
       const prevScore = currentProject.score;
@@ -326,7 +323,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
 
       const nextProject: ProjectRecord = { ...currentProject, score: nextScore };
       projectRef.current = nextProject;
-      onUpdateProject(nextProject);
+      onUpdateProject(nextProject, options?.recovered);
     },
     [onUpdateProject]
   );
@@ -753,8 +750,6 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
     setSaving(true);
     try {
       await onSaveProject(snapshotToSave);
-      savedScoreRef.current = snapshotToSave.score;
-      setSaveRevision((v) => v + 1);
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -942,6 +937,18 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
               </button>
             </div>
 
+            <ScoreRecovery
+              project={project}
+              status={draftStatus}
+              standalone={standalone}
+              disabled={saving || uploading}
+              apply={(restored, recovered) => {
+                stop();
+                updateScore(() => restored, { recovered });
+                seekMeasure(Math.min(selectedMeasure, restored.meta.totalMeasures));
+              }}
+              leave={onReturnToHub}
+            />
             <input
               ref={audioUploadRef}
               type="file"
@@ -986,21 +993,23 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
                   : undefined
               }
             >
-              {saving ? (
-                tx('保存中...', 'Saving...')
-              ) : isDirty ? (
+              {isDirty ? (
                 <span className="inline-flex items-center gap-1.5">
-                  <span>{tx('保存谱面', 'Save Score')}</span>
+                  <span>{saving ? tx('保存中…', 'Saving…') : tx('保存谱面', 'Save Score')}</span>
                   <span
                     className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-300"
-                    aria-label={tx('未保存更改', 'Unsaved changes')}
+                    data-draft-status={draftStatus}
+                    aria-label={draftLabel}
+                    title={draftStatus === 'failed' || draftStatus === 'temporary'
+                      ? tx('此更改仅保留在当前页面，关闭前请手动保存。', 'This change is only on the current page. Save before closing.')
+                      : tx('草稿保存在当前浏览器，点击保存谱面可更新正式版本', 'Drafts stay in this browser. Save Score to update the project.')}
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-400 shadow-[0_0_6px_rgba(251,191,36,0.9)]" />
-                    <span className="hidden md:inline">{tx('未保存', 'Unsaved')}</span>
+                    <span>{draftLabel}</span>
                   </span>
                 </span>
               ) : (
-                tx('保存谱面', 'Save Score')
+                saving ? tx('保存中…', 'Saving…') : tx('保存谱面', 'Save Score')
               )}
             </SpecularButton>
 
