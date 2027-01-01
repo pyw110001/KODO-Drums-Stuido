@@ -9,6 +9,7 @@ import {
   DEFAULT_WIDTH,
   DrumVideoComposition,
   StageSurface,
+  ff10Atlas,
 } from '@kodo/remotion-engine';
 import {
   applyRhythmPreset,
@@ -20,6 +21,7 @@ import {
   RYU_PROJECT_ID,
   DMC_PROJECT_ID,
   LION_PROJECT_ID,
+  AEON_SHEET, AEONS, FF10_CAST, FF10_CAST_SHEET,
   LANGRESSIA_PROJECT_ID,
   ZOE2_MOTION_OPTIONS,
   getResolvedAnimeStyle,
@@ -176,6 +178,11 @@ const KONOHA_NOTE_STYLES: typeof NOTE_3D_STYLES = [
   ...NOTE_3D_STYLES,
 ];
 
+const AEON_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'aeon_heads', labelZh: '召唤兽 Q 版头像', labelEn: 'Chibi aeons', subZh: '击中时切换欢呼表情', subEn: 'Cheer on contact' },
+  ...NOTE_3D_STYLES,
+];
+
 const LION_NOTE_STYLES: typeof NOTE_3D_STYLES = [
   { id: 'heraldry', labelZh: '骑士剑与步兵盾', labelEn: 'Sword & Shield', subZh: '底鼓蓝金剑 · 军鼓赤银盾', subEn: 'Sword on kick · Shield on snare' },
   ...NOTE_3D_STYLES,
@@ -260,6 +267,13 @@ const HIHAT_STYLE_OPTIONS: {
     subEn: 'Six faces · Three expressions',
   },
   {
+    id: 'chibi_ff10',
+    labelZh: 'FF10 六人 Q 版',
+    labelEn: 'FFX heroes',
+    subZh: '六位同伴 · 三组表情',
+    subEn: 'Six faces · Three expressions',
+  },
+  {
     id: 'chibi_zoe2',
     labelZh: '机甲六组 Q 版',
     labelEn: 'ZOE2 · Mecha',
@@ -289,10 +303,32 @@ const DEFAULT_HIHAT_BY_SCENE: Record<Scene3DId, HiHatVisualStyle> = {
   dmc_office: 'chibi_dmc',
   champloo_sunset: 'chibi_champloo',
   konoha_village: 'chibi_konoha',
+  zanarkand: 'chibi_ff10',
   lion_charge: 'chibi_lion',
   zoe2_cockpit: 'chibi_zoe2',
   ryu_shrine: 'chibi_ryu',
 };
+
+function FF10CastLegend({ english }: { english: boolean }) {
+  const strip = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const source = new Image();
+    source.onload = () => {
+      const ctx = strip.current?.getContext('2d');
+      if (!ctx) return;
+      const faces = ff10Atlas(source);
+      ctx.imageSmoothingQuality = 'high';
+      FF10_CAST.forEach((_,row) => ctx.drawImage(faces,11,256*row+22,212,212,row*112,0,112,112));
+    };
+    source.src = FF10_CAST_SHEET;
+    return () => { source.onload = null; };
+  }, []);
+  return <div className="rounded-xl bg-black/30 px-1 py-2 text-center text-[10px] text-[#B5E9FF]">
+    <canvas aria-hidden ref={strip} width={672} height={112} className="w-full" />
+    <div className="grid grid-cols-6">{FF10_CAST.map(person =>
+      <span key={person.en}>{english ? person.en : person.name}</span>)}</div>
+  </div>;
+}
 
 export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   onPlaybackStart,
@@ -406,12 +442,14 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const isChamploo = sceneId === 'champloo_sunset';
   const isZoe2 = sceneId === 'zoe2_cockpit';
   const isKonoha = sceneId === 'konoha_village';
+  const isZanarkand = sceneId === 'zanarkand';
   const isLion = sceneId === 'lion_charge';
   const isLionBattleHud = isLion && !project.score.audio.metronomeExercise;
-  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion;
+  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isZanarkand;
 
   const noteStyles = isZoe2
     ? ZOE2_NOTE_STYLES
+    : isZanarkand ? AEON_NOTE_STYLES
     : isLion
       ? LION_NOTE_STYLES
       : isKonoha
@@ -464,7 +502,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   );
 
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(activeTheme), [activeTheme]);
-  const canAdjustNoteSpeed = (isLion || isZoe2) && !project.score.audio.metronomeExercise;
+  const canAdjustNoteSpeed = (isLion || isZoe2 || isZanarkand) && !project.score.audio.metronomeExercise;
   const scrollRate = getNoteScrollRate(sceneId, project.score, rhythmTheme.noteScrollRate);
   const animeStyle = useMemo(() => getResolvedAnimeStyle(activeTheme), [activeTheme]);
   const defaultAnimeStyle = useMemo(() => {
@@ -1154,6 +1192,22 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                   </div>
                 )}
 
+                {isZanarkand && (
+                  <fieldset className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0C0C10] p-3">
+                    <legend className="px-1 text-xs text-[#B5E9FF]">{tx('广场大屏', 'Plaza screens')}</legend>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([0, 1, 2] as const).map(id => (
+                        <button type="button" key={id}
+                          aria-pressed={(scene3d.tideglassProgramme ?? 0) === id}
+                          onClick={() => patchScene3D(s => ({ ...s, tideglassProgramme: id }))}
+                          className="rounded-lg border border-white/10 py-1.5 text-xs text-[#BBBCCC] aria-pressed:border-cyan-200/50 aria-pressed:bg-cyan-200/10 aria-pressed:text-cyan-100">
+                          {[tx('自动轮播','Cycle'), tx('人物','Heroes'), tx('召唤兽','Aeons')][id]}
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+
                 {/* ZOE2 Background Motion */}
                 {isZoe2 && (
                   <fieldset className="space-y-2 rounded-xl border border-white/[0.08] bg-[#0C0C10] p-3">
@@ -1387,8 +1441,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
 
                   <ElasticSlider
                     label={
-                      isZoe2
-                        ? tx('橙光对峙曝光', 'Standoff exposure')
+                      isZanarkand ? tx('水庭曝光', 'Plaza exposure')
+                        : isZoe2 ? tx('橙光对峙曝光', 'Standoff exposure')
                         : isLion
                           ? tx('林间曝光', 'Forest exposure')
                           : isKonoha
@@ -1512,7 +1566,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
             {/* ==================== TAB 2: SCORE ==================== */}
             {effectiveTab === 'score' && (
               <>
-                {/* Note Speed (Lion / ZOE2 non-metronome) */}
+                {/* Note speed for supported scenes */}
                 {canAdjustNoteSpeed && (
                   <div className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0C0C10] p-3">
                     <ElasticSlider
@@ -1577,7 +1631,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                             {locale === 'en' ? presetBtn.labelEn : presetBtn.labelZh}
                           </span>
                           <span className="mt-0.5 text-[11px] text-[#9494A3]">
-                            {isZoe2 && presetBtn.id === 'CINEMATIC'
+                            {isZanarkand && presetBtn.id === 'CINEMATIC' ? tx('水蓝流光', 'Azure silk')
+                              : isZoe2 && presetBtn.id === 'CINEMATIC'
                               ? tx('青绿色流光', 'Mint flow')
                               : (isRyu || isKonoha || isLion) && presetBtn.id === 'CINEMATIC'
                                 ? tx('金色流光', 'Golden silk flow')
@@ -1735,6 +1790,8 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     })}
                   </div>
 
+                  {hihatStyle === 'chibi_ff10' && <FF10CastLegend english={locale === 'en'} />}
+
                   {/* Collapsible Cross-IP Disclosure */}
                   <div className="rounded-xl border border-white/[0.08] bg-[#0C0C10]">
                     <button
@@ -1842,6 +1899,11 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                             {st.id === 'shuriken' && (
                               <img src="/previews/shuriken.svg" alt="" className="h-5 w-8 shrink-0" />
                             )}
+                            {st.id === 'aeon_heads' && (
+                              <svg aria-hidden className="h-5 w-10 shrink-0" viewBox="0 0 1536 512" overflow="hidden">
+                                <image href={AEON_SHEET} width="1536" height="1024" />
+                              </svg>
+                            )}
                             {st.id === 'heraldry' && (
                               <img src="/previews/heraldry.svg" alt="" className="h-5 w-8 shrink-0" />
                             )}
@@ -1865,11 +1927,23 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     })}
                   </div>
 
+                  {isZanarkand && scene3d.noteStyle === 'aeon_heads' && (
+                    <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/30 px-1 py-2 text-center text-[10px]">
+                      {AEONS.map(face => <div key={face.column}>
+                        <svg aria-hidden className="mx-auto mb-1 h-11 w-11" viewBox={face.column*512 + ' 0 512 512'} overflow="hidden">
+                          <image href={AEON_SHEET} width="1536" height="1024" />
+                        </svg>
+                        <div style={{color: face.tint}}>{locale === 'en' ? face.en : face.name}</div>
+                        <span className="text-[#B7BDC9]">{locale === 'en' ? face.partEn : face.part}</span>
+                      </div>)}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2">
                     <label className="flex cursor-pointer items-center justify-between rounded-lg border border-white/[0.08] bg-[#0C0C12] px-2.5 py-2 text-[11px] text-[#C8C8D4] transition-colors hover:border-white/[0.2]">
                       <span>
                         {tx(
-                          isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion
+                          isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isZanarkand
                             ? '击打光色'
                             : '击打熔金光色',
                           'Hit Glow'

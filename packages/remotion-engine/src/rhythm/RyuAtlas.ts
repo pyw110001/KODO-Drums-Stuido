@@ -57,6 +57,15 @@ export function lionAtlas(source: HTMLImageElement): HTMLCanvasElement {
   ], true);
 }
 
+// Original 864 × 1152 sheet supplied for FF10. The stars to the right of
+// column three belong to the cheering poses. Wakka's hair touches Lulu's collar.
+export function ff10Atlas(source: HTMLImageElement): HTMLCanvasElement {
+  return prepareSheet(source, [174,444,713], [
+    [11,211,7], [224,412,219], [417,598,414],
+    [604,784,601], [793,967,789], [967,1152,967],
+  ], true);
+}
+
 function prepareSheet(source: HTMLImageElement, centers: number[], rows: ReadonlyArray<readonly number[]>,
   inkEdges = false): HTMLCanvasElement {
   const w = source.naturalWidth;

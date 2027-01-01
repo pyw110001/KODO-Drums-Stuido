@@ -191,6 +191,7 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
   const sunset = theme.scene3d?.sceneId === 'champloo_sunset';
   const konoha = theme.scene3d?.sceneId === 'konoha_village';
   const lion = theme.scene3d?.sceneId === 'lion_charge';
+  const zanarkand = theme.scene3d?.sceneId === 'zanarkand';
   const ipSubtitle = (sceneTitle || score.meta.animeOrGame || theme.sourceIp || '').trim();
 
   const sansSportStack =
@@ -252,7 +253,9 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             alignItems: 'baseline',
             gap: 11,
             padding: '10px 68px 10px 22px',
-            background: lion
+            background: zanarkand
+              ? 'linear-gradient(90deg, rgba(5,23,43,.9), rgba(5,22,50,.66) calc(100% - 85px), transparent)'
+              : lion
               ? 'linear-gradient(90deg, rgba(10,21,69,.95), rgba(12,25,71,.8) calc(100% - 62px), transparent)'
               : konoha
               ? 'linear-gradient(90deg, rgba(8,32,44,.88), rgba(8,32,44,.7) calc(100% - 62px), transparent)'
@@ -344,7 +347,9 @@ export const AnimeHud: React.FC<AnimeHudProps> = ({
             alignItems: 'center',
             gap: 10,
             padding: '5px 18px 5px 14px',
-            background: lion
+            background: zanarkand
+              ? 'linear-gradient(104deg, #10385B, rgba(12,97,118,.92) 80%, rgba(17,97,121,.81))'
+              : lion
               ? 'linear-gradient(104deg, #142C7D, #224EB0)'
               : konoha
               ? 'linear-gradient(104deg, #A6370F, #E96B19)'

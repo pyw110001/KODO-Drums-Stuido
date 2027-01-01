@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { continueRender, delayRender, staticFile } from 'remotion';
 import type { DrumPiece, HiHatVisualStyle, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
 import { eclipseAtlas, eclipseHeadHeights } from './EclipseAtlas.js';
-import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas, konohaAtlas, lionAtlas } from './RyuAtlas.js';
+import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas, konohaAtlas, lionAtlas, ff10Atlas } from './RyuAtlas.js';
 import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
@@ -30,7 +30,7 @@ import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/det
  * Per-cell heights measure the connected head silhouette in the 512px source cell.
  * Exclude the detached star and transparent padding when normalizing each expression.
  */
-export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc' | 'konoha' | 'lion' | 'zoe2';
+export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc' | 'konoha' | 'lion' | 'zoe2' | 'ff10';
 
 export function chibiAtlasForStyle(style: HiHatVisualStyle): ChibiAtlasId | null {
   switch (style) {
@@ -43,6 +43,7 @@ export function chibiAtlasForStyle(style: HiHatVisualStyle): ChibiAtlasId | null
     case 'chibi_ryu': return 'ryu';
     case 'chibi_kamakura': return 'kamakura';
     case 'chibi_shohoku': return 'shohoku';
+    case 'chibi_ff10': return 'ff10';
     case 'tactical': return null;
   }
 }
@@ -119,6 +120,11 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
     prepareAtlas: konohaAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
     headHeights: ryuHeadHeights, label: 'Konoha 6',
   },
+  ff10: {
+    id: 'ff10', cols: 3, rows: 6, relativePath: 'sprites/ff10.png',
+    prepareAtlas: ff10Atlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
+    headHeights: ryuHeadHeights, label: 'FF10 · Tidus, Yuna, Auron, Rikku, Lulu, Wakka',
+  },
   zoe2: {
     id: 'zoe2', cols: 3, rows: 6, relativePath: 'sprites/zoe2.png',
     // Prepacked RGBA cells, normalized to 154px of helmet per 256px cell.
@@ -186,7 +192,7 @@ export function getChibiRowPitch(theme: RhythmThemeConfig): number {
 }
 
 export function getChibiRowLift(theme: RhythmThemeConfig, atlasId: ChibiAtlasId): number {
-  if (atlasId === 'zoe2') return 0.16;
+  if (atlasId === 'zoe2' || atlasId === 'ff10') return 0.16;
   if (theme.lionField) return 0.02;
   if (atlasId === 'dmc' || atlasId === 'champloo' || atlasId === 'konoha' || atlasId === 'lion') return 0.07;
   return 0;
@@ -979,7 +985,8 @@ export class ChibiHihatLayer {
       const characterRow = castIndex % spec.rows;
 
       // Deterministic 3-expression switching purely from dt & musical attributes
-      const isTriggered = dt >= TRIGGER_ONSET_SEC;
+      const onset = atlasId === 'ff10' ? -1e-7 : TRIGGER_ONSET_SEC;
+      const isTriggered = dt >= onset;
       const isPerfect = isPerfectChibiHit(hit);
       const expressionCol = !isTriggered ? 0 : isPerfect ? 2 : 1;
 
@@ -1026,7 +1033,7 @@ export class ChibiHihatLayer {
 
       // 2. Expanding Golden Halo Ring behind the chibi head on trigger
       if (isTriggered && dt <= effectLife && haloIdx < MAX_HALO_POOL) {
-        const tHalo = THREE.MathUtils.clamp((dt - TRIGGER_ONSET_SEC) / (effectLife - TRIGGER_ONSET_SEC), 0, 1);
+        const tHalo = THREE.MathUtils.clamp((dt - onset) / (effectLife - onset), 0, 1);
         const haloSlot = this.haloPool[haloIdx++];
         const haloSize = headHeight * (isPerfect ? 2.4 : 2.0);
 
@@ -1045,8 +1052,8 @@ export class ChibiHihatLayer {
 
       // 3. Deterministic 4-Point & 5-Point Golden Anime Star Particle Burst
       if (isTriggered && dt <= STAR_LIFE_SEC && starIdx < MAX_STAR_INSTANCES) {
-        const tStar = Math.max(0, dt - TRIGGER_ONSET_SEC);
-        const starLife = STAR_LIFE_SEC - TRIGGER_ONSET_SEC;
+        const tStar = Math.max(0, dt - onset);
+        const starLife = STAR_LIFE_SEC - onset;
         const lifeNorm = THREE.MathUtils.clamp(tStar / starLife, 0, 1);
         const dense = theme.adaptiveSpacing && maxLife < 0.24;
         const starCount = dense ? (isPerfect ? 5 : 2) : isPerfect ? 10 : 6;

@@ -206,7 +206,7 @@ export function evaluateLanePoint(
   deltaBeat = theme.readingDelta?.(deltaBeat) ?? deltaBeat;
 
   const spacing = getBeatSpacing(theme);
-  const cockpit = theme.id === 'ZOE2';
+  const cockpit = theme.id === 'ZOE2' || theme.id === 'ZANARKAND';
   const sunset = cockpit || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION';
   const breeze = rhythmPhase(timeSec, .55, theme.loopDurationSec);
   const center = evaluateSpinePosition(deltaBeat * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit, theme.lionField);

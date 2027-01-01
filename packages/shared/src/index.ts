@@ -11,6 +11,8 @@ export * from './presets/forces.js';
 export * from './presets/ryu.js';
 export * from './presets/champloo.js';
 export * from './presets/konoha.js';
+export * from './presets/ff10.js';
+export * from './presets/aeons.js';
 export * from './presets/zoe2.js';
 export * from './presets/lion.js';
 export * from './presets/langressia.js';

@@ -10,6 +10,7 @@ import {
   DMC_AUDIO_FILE, DMC_PROJECT_ID, createDevilsProject,
   CHAMPLOO_AUDIO_FILE, CHAMPLOO_PROJECT_ID, createChamplooProject,
   KONOHA_AUDIO_FILE, KONOHA_PROJECT_ID, createKonohaProject,
+  ZANARKAND, FF10_AUDIO_FILE, FF10_PROJECT_ID, createFF10Project,
   ZOE2, ZOE2_AUDIO_FILE, ZOE2_PROJECT_ID, ZOE2_PROJECT_NAME, createZoe2Project,
   LANGRESSIA_AUDIO_FILE, LANGRESSIA_PROJECT_ID, createLangressiaProject,
   RYU_AUDIO_FILE,
@@ -80,6 +81,16 @@ function projectLabels<T extends ProjectRecord | ProjectSummary>(project: T): T 
 }
 
 function themeLabels(theme: ThemePackageJSON): ThemePackageJSON {
+  if (theme.id === ZANARKAND && theme.scene3d && String(theme.scene3d.hihatStyle) === 'chibi_aeons') {
+    const preset = getThemeById(ZANARKAND);
+    theme.scene3d.hihatStyle = 'chibi_ff10';
+    if (theme.description?.includes('希瓦随镲片欢呼')) theme.description = preset.description;
+    if (theme.tags?.join('|') === '扎纳尔坎德|召唤兽头像|3D|Battle Theme') theme.tags = [...preset.tags];
+    for (const key of ['hihat','ride','crash'] as const) {
+      const motif = theme.pieceMotifs?.[key];
+      if (motif?.label === '希瓦') motif.label = preset.pieceMotifs[key].label;
+    }
+  }
   if (theme.id !== ZOE2) return theme;
   const preset = getThemeById(ZOE2);
   const oldName = 'ZONE OF THE ENDERS 2 · 驾驶舱';
@@ -175,6 +186,7 @@ function seedLocalRecordings(db: DatabaseSchema): boolean {
     [DMC_PROJECT_ID, DMC_AUDIO_FILE, createDevilsProject],
     [CHAMPLOO_PROJECT_ID, CHAMPLOO_AUDIO_FILE, createChamplooProject],
     [KONOHA_PROJECT_ID, KONOHA_AUDIO_FILE, createKonohaProject],
+    [FF10_PROJECT_ID, FF10_AUDIO_FILE, createFF10Project],
     [ZOE2_PROJECT_ID, ZOE2_AUDIO_FILE, createZoe2Project],
     [LANGRESSIA_PROJECT_ID, LANGRESSIA_AUDIO_FILE, createLangressiaProject],
   ] as const) {

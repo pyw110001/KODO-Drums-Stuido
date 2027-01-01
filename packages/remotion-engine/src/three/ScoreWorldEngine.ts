@@ -5,6 +5,8 @@ import { OfficePass } from './OfficePass.js';
 import { DevilArms } from '../rhythm/DevilArms.js';
 import { ChamplooPass } from './ChamplooPass.js';
 import { KonohaPass } from './KonohaPass.js';
+import { AeonNotes } from '../rhythm/AeonNotes.js';
+import { TideglassPass } from './tideglass/TideglassPass.js';
 import { Zoe2Pass } from './Zoe2Pass.js';
 import { LionPass, battleBeat } from './LionPass.js';
 import { LionFieldPass } from './lion/LionFieldPass.js';
@@ -17,7 +19,7 @@ import { getBeatSpacing } from '../rhythm/RhythmPathMapping.js';
 import { RyuPass } from './RyuPass.js';
 import { chibiAtlasForStyle } from '../rhythm/ChibiHihatLayer.js';
 import {
-  LION_BPM,
+  LION_BPM, AEON_SHEET,
   summerShot,
   getBeatsPerMeasure,
   getEnergyAtBeat,
@@ -52,18 +54,20 @@ const DEFAULT_HIHAT_STYLE: Record<Scene3DId, HiHatVisualStyle> = {
   dmc_office: 'chibi_dmc',
   champloo_sunset: 'chibi_champloo',
   konoha_village: 'chibi_konoha',
+  zanarkand: 'chibi_ff10',
   zoe2_cockpit: 'chibi_zoe2',
   lion_charge: 'chibi_lion',
   ryu_shrine: 'chibi_ryu',
 };
 
 // These scenes bring their own camera, lighting and color grading.
-type EnvironmentPassClass = typeof OfficePass | typeof ChamplooPass | typeof KonohaPass | typeof LionPass | typeof EclipsePass | typeof RyuPass | typeof Zoe2Pass;
+type EnvironmentPassClass = typeof OfficePass | typeof ChamplooPass | typeof KonohaPass | typeof LionPass | typeof EclipsePass | typeof RyuPass | typeof Zoe2Pass | typeof TideglassPass;
 const ENVIRONMENT_PASSES: Partial<Record<Scene3DId, EnvironmentPassClass>> = {
   berserk_eclipse: EclipsePass,
   dmc_office: OfficePass,
   champloo_sunset: ChamplooPass,
   konoha_village: KonohaPass,
+  zanarkand: TideglassPass,
   zoe2_cockpit: Zoe2Pass,
   lion_charge: LionPass,
   ryu_shrine: RyuPass,
@@ -190,6 +194,7 @@ export class ScoreWorldEngine {
 
   // Rhythm Flow Decoupled Subsystems (all driven by RhythmPathMapping in identity camera-local space!)
   private flowingStaff: FlowingStaff;
+  private readonly aeonNotes = new AeonNotes();
   private basketballNoteLayer: BasketballNoteLayer;
   private tacticalMarkerLayer: TacticalMarkerLayer;
   private hitEffectsLayer: HitEffectsLayer;
@@ -316,7 +321,7 @@ export class ScoreWorldEngine {
     this.basketballNoteLayer = new BasketballNoteLayer();
     this.tacticalMarkerLayer = new TacticalMarkerLayer();
     this.gameplayObjectsLayer.add(this.basketballNoteLayer.group, this.devilArms.group);
-    this.gameplayObjectsLayer.add(this.tacticalMarkerLayer.group);
+    this.gameplayObjectsLayer.add(this.tacticalMarkerLayer.group, this.aeonNotes.group);
 
     // Layer 5: Concentric Contact Halos, Delicate Sparks, Silky Connection Arcs & Warm Floor Lights
     this.hitEffectsLayer = new HitEffectsLayer();
@@ -767,6 +772,37 @@ export class ScoreWorldEngine {
     if (this.environmentPass instanceof KonohaPass) this.environmentPass.trim.set(x, y, zoom);
   }
 
+  setTideglassView(x: number, y: number, zoom: number): void {
+    if (this.environmentPass instanceof TideglassPass) this.environmentPass.trim.set(x, y, zoom);
+  }
+
+  private timeTideglass(pass: TideglassPass, score: DrumScoreJSON, time: number, config: Scene3DConfig) {
+    this.ensureScoreTimedHits(score);
+    pass.programme = config.tideglassProgramme ?? 0;
+    // A short attack and a longer release let the water respond without
+    // giving every high-frequency stroke a full-height pressure change.
+    let pulse = 0;
+    const first = findFirstHitIndexAtOrAfter(this.timedHits, time - .58);
+    for (let i = first; i < this.timedHits.length; i++) {
+      const {timeSec, velocity, piece} = this.timedHits[i];
+      const age = time-timeSec;
+      if (age < 0) break;
+      const gain = piece === 'kick' ? 1 : piece === 'snare' ? .68 :
+        piece.startsWith('tom') ? .51 : piece.startsWith('crash') ? .66 : .085;
+      const energy = velocity*gain*(1-Math.exp(-age*48))*Math.exp(-age*7.6);
+      pulse = Math.max(pulse, energy);
+    }
+    pass.pulse = pulse;
+  }
+
+  renderTideglassLandscape(time: number, config: Scene3DConfig, width: number, height: number, score: DrumScoreJSON): void {
+    const pass = this.environmentPass;
+    if (!(pass instanceof TideglassPass)) return;
+    this.timeTideglass(pass, score, time, config);
+    pass.shade = 0;
+    this.drawLandscape(pass, time, config, width, height);
+  }
+
   setZoe2View(x: number, y: number, zoom: number): void {
     if (this.environmentPass instanceof Zoe2Pass) this.environmentPass.trim.set(x, y, zoom);
   }
@@ -807,7 +843,7 @@ export class ScoreWorldEngine {
   }
 
   private drawLandscape(
-    pass: KonohaPass | LionPass | Zoe2Pass, time: number, config: Scene3DConfig, width: number, height: number
+    pass: KonohaPass | LionPass | Zoe2Pass | TideglassPass, time: number, config: Scene3DConfig, width: number, height: number
   ): void {
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.renderer.setSize(width, height, false);
@@ -841,10 +877,13 @@ export class ScoreWorldEngine {
     const nextSceneId = sceneIdHint ?? resolveScene3DId({ arenaModelUrl: arenaUrl } as Scene3DConfig);
     const EnvironmentPass = ENVIRONMENT_PASSES[nextSceneId];
     const atlas = chibiAtlasForStyle(hihatStyle ?? DEFAULT_HIHAT_STYLE[nextSceneId]);
-    const hasSpriteFile = atlas === 'champloo' || atlas === 'dmc' || atlas === 'konoha' || atlas === 'lion' || atlas === 'zoe2';
+    const hasSpriteFile = atlas === 'champloo' || atlas === 'dmc' || atlas === 'konoha' || atlas === 'lion' || atlas === 'zoe2' || atlas === 'ff10';
     const tasks: Promise<void>[] = atlas ? [this.tacticalMarkerLayer.preloadChibiAtlas(
       atlas, hasSpriteFile ? resolveUrl('/sprites/' + atlas + '.png') : undefined
     )] : [];
+    if (nextSceneId === 'zanarkand') {
+      tasks.push(this.aeonNotes.preload(resolveUrl(AEON_SHEET)));
+    }
     if(nextSceneId==='dmc_office') tasks.push(this.devilArms.preload(resolveUrl('/sprites/dmc-arsenal.png')));
     let arenaChanged = false;
     let lightmapChanged = false;
@@ -1176,6 +1215,15 @@ export class ScoreWorldEngine {
         this.environmentPass.beat = battleBeat(currentBeat, score);
         this.environmentPass.withStaff = !isEnvPreview;
       }
+      if (this.environmentPass instanceof TideglassPass) {
+        this.timeTideglass(this.environmentPass, score, currentTimeSec, scene3d);
+        const opacity = konohaScoreOpacity(this.timedHits, currentTimeSec);
+        this.environmentPass.shade = isEnvPreview ? 0 : scene3d.scoreSurface.glassOpacity * opacity;
+        rhythmTheme.scoreOpacity = opacity;
+        rhythmTheme.laneOpacity *= opacity;
+        rhythmTheme.ribbonOpacity *= opacity;
+        rhythmTheme.bloomIntensity *= opacity;
+      }
       if (this.environmentPass instanceof KonohaPass || this.environmentPass instanceof Zoe2Pass) {
         this.ensureScoreTimedHits(score);
         let opacity = konohaScoreOpacity(this.timedHits, currentTimeSec);
@@ -1216,7 +1264,7 @@ export class ScoreWorldEngine {
       this.camera.position.set(0, 0, 0);
       this.camera.quaternion.identity();
       // Match the gym's 40° score projection independently of the background lens.
-      const lowStaff = sceneId === 'champloo_sunset' || sceneId === 'konoha_village' || sceneId === 'lion_charge' || sceneId === 'zoe2_cockpit';
+      const lowStaff = sceneId === 'champloo_sunset' || sceneId === 'konoha_village' || sceneId === 'lion_charge' || sceneId === 'zoe2_cockpit' || sceneId === 'zanarkand';
       this.camera.fov = sceneId === 'dmc_office' || lowStaff ? 40 : 41;
       // Leave room for the bass lane and the progress strip at the bottom.
       this.camera.setViewOffset(this.width, this.height, 0, sceneId==='dmc_office' ? -.009*this.height : lowStaff ? 0 : this.height * 0.085, this.width, this.height);
@@ -1317,7 +1365,9 @@ export class ScoreWorldEngine {
     this.gameplayObjectsLayer.visible = !isEnvPreview;
     this.vfxLayer.visible = !isEnvPreview && !arms;
     this.devilArms.group.visible=arms;
-    this.basketballNoteLayer.group.visible=!arms;
+    const aeonDrums = sceneId === 'zanarkand' && scene3d.noteStyle === 'aeon_heads';
+    this.aeonNotes.group.visible = aeonDrums;
+    this.basketballNoteLayer.group.visible = !arms && !aeonDrums;
 
     if (isEnvPreview) {
       this.hitEffectsLayer.resetLights();
@@ -1356,7 +1406,11 @@ export class ScoreWorldEngine {
 
       // Layer 4: Update stylized anime rim-lit basketballs, curved trails, hold ribbons & Shohoku 5 Chibi / tactical markers
       if(arms)this.devilArms.update(this.timedHits,currentBeat,currentTimeSec,rhythmTheme,this.camera,hr);
-      else this.basketballNoteLayer.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme);
+      else if (!aeonDrums) this.basketballNoteLayer.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme);
+      if (aeonDrums) {
+        this.aeonNotes.update(this.timedHits, currentBeat, currentTimeSec, rhythmTheme,
+          this.camera.projectionMatrix.elements[5]);
+      }
       this.tacticalMarkerLayer.update(
         this.timedHits,
         currentBeat,
@@ -1500,6 +1554,7 @@ export class ScoreWorldEngine {
     this.disposed = true;
     this.flowingStaff.dispose();
     this.devilArms.dispose();
+    this.aeonNotes.dispose();
     this.basketballNoteLayer.dispose();
     this.tacticalMarkerLayer.dispose();
     this.hitEffectsLayer.dispose();

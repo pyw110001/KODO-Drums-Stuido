@@ -21,6 +21,7 @@ import {
 import { DrumVideoComposition } from './DrumVideoComposition';
 import { DevilsStudio, devilsMetadata, devilsSchema } from './DevilsStudio';
 import { KonohaStudio, konohaMetadata, konohaSchema } from './KonohaStudio';
+import { FF10Studio, ff10Metadata, ff10Schema } from './FF10Studio';
 import { Zoe2Studio, zoe2Metadata, zoe2Schema } from './Zoe2Studio';
 import { LionStudio, lionMetadata, lionSchema } from './LionStudio';
 import { LangressiaStudio, langressiaMetadata, langressiaSchema } from './LangressiaStudio';
@@ -248,6 +249,19 @@ export const RemotionRoot: React.FC = () => {
           exposure: 1,
           clipStartSec: 0,
           originalAudio: true,
+        }}
+      />
+      <Composition
+        id="FF10BattleTheme16x9"
+        component={FF10Studio}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        schema={ff10Schema}
+        calculateMetadata={ff10Metadata}
+        defaultProps={{
+          camera: '广场正面', screens: '自动轮播', environmentOnly: false, originalAudio: true,
+          orbitSpeed: 1, exposure: 1, clipStartSec: 0,
         }}
       />
       <Composition

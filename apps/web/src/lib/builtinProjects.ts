@@ -1,6 +1,6 @@
 import {
   createForcesProject, createKiramekuTokiFullScore, createDevilsProject,
-  createChamplooProject, createKonohaProject, createZoe2Project,
+  createChamplooProject, createKonohaProject, createFF10Project, createZoe2Project,
   createLangressiaProject, createRyuProject, createSlamDunkDemoScore,
   getThemeById, KIRAMEKU_TOKI_PROJECT_ID, SUMMER_COAST, type ProjectRecord,
 } from '@kodo/shared';
@@ -31,6 +31,7 @@ export function createBuiltinDemoProjects(): ProjectRecord[] {
     createDevilsProject(new Date().toISOString()),
     createChamplooProject(new Date().toISOString()),
     createKonohaProject(new Date().toISOString()),
+    createFF10Project(new Date().toISOString()),
     createZoe2Project(new Date().toISOString()),
     createLangressiaProject(new Date().toISOString()),
   ];

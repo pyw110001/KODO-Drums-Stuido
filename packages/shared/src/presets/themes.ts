@@ -25,6 +25,10 @@ export const LION = 'lion-charge';
 export function isLionThemePrompt(text: string): boolean {
   return /狮骑|林间冲锋|骑士冲锋|梦幻模拟战|langrisser|\blion[\s_-]*charge\b|^lion$/i.test(text.trim());
 }
+export const ZANARKAND = 'ff10-zanarkand';
+export function isZanarkandThemePrompt(text: string): boolean {
+  return /扎纳尔坎德|札納爾坎德|星潮水庭|zanarkand|tideglass|最终幻想\s*(?:10|x|十)|\b(?:ff|final\s+fantasy)[\s_-]*(?:10|x)\b/i.test(text);
+}
 export const ZOE2 = 'zoe2-cockpit';
 export function isZoe2ThemePrompt(text: string): boolean {
   return /zone\s*of\s*the\s*enders?\s*(?:2|ii|the\s*2nd\s*runner)|z\.?\s*o\.?\s*e\.?[\s_-]*2|beyond\s*the\s*bounds|终极地带\s*2|橙光对峙|amber\s+standoff/i.test(text);
@@ -93,6 +97,13 @@ export const SCENE_CAMERA_OPTIONS: Record<Scene3DId, VerificationCameraOption[]>
     { id: 'cam03_baseline', labelZh: '阵形俯瞰', labelEn: 'High view' },
     { id: 'cam04_game_still', labelZh: '交锋正面', labelEn: 'Battlefront' },
   ],
+  zanarkand: [
+    { id: 'game_orbit', labelZh: '沿池漫游', labelEn: 'Promenade' },
+    { id: 'cam01_balcony', labelZh: '西侧廊桥', labelEn: 'West arcade' },
+    { id: 'cam02_courtside', labelZh: '东侧水庭', labelEn: 'East fountain' },
+    { id: 'cam03_baseline', labelZh: '高位俯瞰', labelEn: 'High view' },
+    { id: 'cam04_game_still', labelZh: '广场正面', labelEn: 'Plaza' },
+  ],
   zoe2_cockpit: [
     { id: 'game_orbit', labelZh: '自动微移', labelEn: 'Auto drift' },
     { id: 'cam01_balcony', labelZh: '左侧', labelEn: 'Left' },
@@ -135,6 +146,9 @@ export function resolveScene3DId(
   }
   if (url.includes('lion.glb') || ('id' in themeOrScene && themeOrScene.id === LION)) {
     return 'lion_charge';
+  }
+  if (url.includes('tideglass.glb') || ('id' in themeOrScene && themeOrScene.id === ZANARKAND)) {
+    return 'zanarkand';
   }
   if (url.includes('zoe2.glb') || ('id' in themeOrScene && themeOrScene.id === ZOE2)) {
     return 'zoe2_cockpit';
@@ -371,6 +385,24 @@ const LION_SCENE: Scene3DConfig = {
     noteScale: 1, rippleRadius: .55, trailLength: .54, particleCount: 10, pulseIntensity: .48 },
 };
 
+const ZANARKAND_SCENE: Scene3DConfig = {
+  enabled: true, edition: 'tideglass', cameraMode: 'orbit', sceneId: 'zanarkand',
+  arenaModelUrl: '/models/tideglass.glb', arenaLabel: '扎纳尔坎德 · 星潮水庭',
+  verificationCamera: 'cam04_game_still', environmentPreviewMode: false, tideglassProgramme: 0,
+  lightmapUrl: '', lightmapIntensity: 0, nprEdgeOpacity: 0,
+  camera3d: { ...DEFAULT_SCENE_3D.camera3d, gymExposure: 1, dofAperture: 0, bloomStrength: .07 },
+  noteStyle: 'aeon_heads', hihatStyle: 'chibi_ff10',
+  noteMaterial: { ...DEFAULT_SCENE_3D.noteMaterial, restColor: '#BFA6FF',
+    hitEmissiveColor: '#FFCF83', cymbalColor: '#ADEAFF', cymbalHitColor: '#72ECFF' },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#08172D',
+    glassOpacity: .74, staffLineColor: '#D2F5FF', stemColor: '#F5D082' },
+  rhythmTheme: { ...SLAM_DUNK_GOLDEN_FLOW, id: 'ZANARKAND', ballStyle: 'aeon_heads',
+    primaryColor: '#B2F0FF', accentColor: '#FFCF83', haloColor: '#52D5FF',
+    adaptiveSpacing: true, beatSpacing: 1, laneCurvature: .58, laneSpacing: .98,
+    laneOpacity: .74, ribbonOpacity: .105, coreLineWidth: .011, bloomIntensity: .09,
+    noteScale: 1, rippleRadius: .49, trailLength: .4, particleCount: 8, pulseIntensity: .44 },
+};
+
 const ZOE2_SCENE: Scene3DConfig = {
   enabled: true, edition: 'zoe2', cameraMode: 'orbit', sceneId: 'zoe2_cockpit',
   zoe2Motion: 'music',
@@ -394,6 +426,7 @@ const sceneDefaults: Partial<Record<Scene3DId, Scene3DConfig>> = {
   dmc_office: DMC_SCENE,
   champloo_sunset: CHAMPLOO_SCENE,
   konoha_village: KONOHA_SCENE,
+  zanarkand: ZANARKAND_SCENE,
   zoe2_cockpit: ZOE2_SCENE,
   lion_charge: LION_SCENE,
   ryu_shrine: RYU_SCENE,
@@ -406,16 +439,21 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   const defaults = sceneDefaults[resolvedSceneId];
   if (defaults) {
     const scene = theme.scene3d;
+    const noteStyle = scene?.noteStyle ?? defaults.noteStyle;
     return {
       ...defaults,
       ...scene,
       sceneId: resolvedSceneId,
       edition: defaults.edition,
+      noteStyle,
+      // Early copies of the water plaza used Shiva on the upper line as well.
+      ...(String(scene?.hihatStyle) === 'chibi_aeons' ? { hihatStyle: 'chibi_ff10' as const } : {}),
       lightmapUrl: '',
       camera3d: { ...defaults.camera3d, ...scene?.camera3d },
       noteMaterial: { ...defaults.noteMaterial, ...scene?.noteMaterial },
       scoreSurface: { ...defaults.scoreSurface, ...scene?.scoreSurface },
-      rhythmTheme: { ...defaults.rhythmTheme!, ...theme.rhythmTheme, ...scene?.rhythmTheme },
+      rhythmTheme: { ...defaults.rhythmTheme!, ...theme.rhythmTheme, ...scene?.rhythmTheme,
+        ...(resolvedSceneId === 'zanarkand' ? { ballStyle: noteStyle } : {}) },
       animeStyle: resolvedAnimeStyle,
     };
   }
@@ -948,6 +986,28 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
       ride: { ...motifs.ride, label: '机甲头像', cameraImpulse: 0 },
       crash: { ...motifs.crash, label: '机甲闪光', cameraImpulse: 0 },
       toms: { ...motifs.toms, label: '飞翼弹', flyingSvgPath: vectorPath, cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
+  },
+  {
+    id: ZANARKAND,
+    name: '最终幻想 X · 扎纳尔坎德', sourceIp: '最终幻想 X / FINAL FANTASY X',
+    description: '月下水庭的三块大屏在人物与召唤兽之间轮播。六位同伴跟随镲声变换表情，三只召唤兽标记鼓点。',
+    tags: ['扎纳尔坎德', '六人组', '召唤兽', 'Battle Theme'], scene3d: ZANARKAND_SCENE,
+    palette: { bgBase: '#091832', bgGradientTop: '#082045', bgGradientBottom: '#113658',
+      railCore: '#C5FAFF', railGlow: '#70DEFF', staffInk: '#D2F5FF', staffBackdrop: 'rgba(6,19,40,.62)',
+      playheadLaser: '#FFDD94', accentPrimary: '#76E7FF', accentSecondary: '#F6C771' },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails, trailStyle: 'ink_brush' },
+    camera: { baseDriftIntensity: .16, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: .35, ambientStyle: 'petals' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label: '巴哈姆特', primaryColor: '#BFA6FF', glowColor: '#FFE491', hitVfx: 'spark_burst', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '伊弗利特', primaryColor: '#FF6A22', glowColor: '#FFB958', hitVfx: 'spark_burst', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '六人组', primaryColor: '#73E4FF', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '六人组', primaryColor: '#75D9FF', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '六人组', primaryColor: '#B1F1FF', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '召唤兽通鼓', primaryColor: '#EFC371', cameraImpulse: 0 },
     },
     hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
   },

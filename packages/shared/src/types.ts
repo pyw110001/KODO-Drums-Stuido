@@ -164,8 +164,8 @@ export interface PieceMotifSpec {
   rotationSpeed: number; // deg per second while flying
 }
 
-export type Note3DStyle = 'devil_arms' | 'dual_katana' | 'shuriken' | 'vector' | 'heraldry' | 'hadoken' | 'behelit' | 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
-export type Scene3DId = 'dmc_office' | 'champloo_sunset' | 'konoha_village' | 'zoe2_cockpit' | 'lion_charge' | 'shohoku_gym' | 'kamakura_crossing' | 'berserk_eclipse' | 'ryu_shrine';
+export type Note3DStyle = 'devil_arms' | 'dual_katana' | 'shuriken' | 'vector' | 'heraldry' | 'aeon_heads' | 'hadoken' | 'behelit' | 'basketball' | 'flame_orb' | 'cyber_core' | 'custom_glb';
+export type Scene3DId = 'dmc_office' | 'champloo_sunset' | 'konoha_village' | 'zoe2_cockpit' | 'zanarkand' | 'lion_charge' | 'shohoku_gym' | 'kamakura_crossing' | 'berserk_eclipse' | 'ryu_shrine';
 export type Camera3DPreset = 'diagonal_read' | 'macro_graze' | 'high_overview';
 export type VerificationCameraId =
   | 'game_orbit'
@@ -181,7 +181,7 @@ export interface VerificationCameraOption {
 }
 export type ToneMappingMode = 'agx' | 'aces';
 export type RhythmVisualPreset = 'CLEAN' | 'CINEMATIC' | 'ENERGETIC';
-export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_konoha' | 'chibi_zoe2' | 'chibi_lion' | 'chibi_shohoku' | 'chibi_kamakura' | 'chibi_eclipse' | 'chibi_ryu' | 'tactical';
+export type HiHatVisualStyle = 'chibi_dmc' | 'chibi_champloo' | 'chibi_konoha' | 'chibi_zoe2' | 'chibi_ff10' | 'chibi_lion' | 'chibi_shohoku' | 'chibi_kamakura' | 'chibi_eclipse' | 'chibi_ryu' | 'tactical';
 
 /**
  * Centralized visual theme configuration for the 3D Rhythm Flow engine.
@@ -195,7 +195,7 @@ export interface RhythmThemeConfig {
   adaptiveSpacing?: boolean;
   /** Scale the distance between beats along the ribbon without changing the clock. */
   beatSpacing?: number;
-  /** Manual Lion / ZOE2 travel multiplier (0.6–1). Omit to match the reference song's pace. */
+  /** Manual Lion / ZOE2 / Zanarkand travel multiplier (0.6–1). Omit to match the reference song's pace. */
   noteScrollRate?: number;
   /** Runtime placement on the navy strip below the HD cavalry field. */
   lionField?: boolean;
@@ -254,7 +254,7 @@ export interface RhythmThemeConfig {
 export type Zoe2Motion = 'subtle' | 'ambient' | 'music';
 
 export interface Scene3DConfig {
-  edition?: 'dmc' | 'champloo' | 'konoha' | 'zoe2' | 'lion' | 'summer' | 'eclipse' | 'ryu';
+  edition?: 'dmc' | 'champloo' | 'konoha' | 'zoe2' | 'tideglass' | 'lion' | 'summer' | 'eclipse' | 'ryu';
   cameraMode?: 'music' | 'orbit' | 'manual';
   /** Whether to render with the Three.js 3D Cinema Engine (default true) */
   enabled: boolean;
@@ -264,6 +264,8 @@ export interface Scene3DConfig {
   environmentPreviewMode?: boolean;
   /** Atmosphere in the ZOE2 illustration. Independent of camera drift and score visibility. */
   zoe2Motion?: Zoe2Motion;
+  /** City screens. 0 cycles, 1 holds the heroes and 2 holds the aeons. */
+  tideglassProgramme?: 0 | 1 | 2;
   /** Keep the 3D drill available beside the HD-2D charge on recorded songs. */
   lionStyle?: 'hd2d' | 'classic';
   /** Active camera mode ('game_orbit' = 360° game orbit; or 4 fixed QA benchmark cameras) */

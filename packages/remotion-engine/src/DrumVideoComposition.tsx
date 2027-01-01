@@ -132,7 +132,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
           timedHits={timedHits}
           headerOnly={scene3d.sceneId === 'dmc_office' || scene3d.sceneId === 'champloo_sunset'
             || scene3d.sceneId === 'konoha_village' || scene3d.sceneId === 'lion_charge'
-            || scene3d.sceneId === 'zoe2_cockpit'}
+            || scene3d.sceneId === 'zoe2_cockpit' || scene3d.sceneId === 'zanarkand'}
         />
       )}
 

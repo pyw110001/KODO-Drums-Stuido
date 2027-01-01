@@ -13,4 +13,5 @@ export const DEFAULT_HEIGHT = 1080;
 
 export { DrumVideoComposition } from './DrumVideoComposition';
 export { StageSurface } from './three/ThreeScoreStage';
+export { ff10Atlas } from './rhythm/RyuAtlas';
 export type { DrumCompositionProps } from '@kodo/shared';

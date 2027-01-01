@@ -88,6 +88,16 @@ Web Studio and the render queue read `data/assets/knights-errant.m4a`. Remotion 
 
 Select `LionCharge16x9` in Remotion Studio for the independent 120 BPM drill. Run `pnpm check:lion` to test timing, migration and rendering with a temporary database.
 
+### Final Fantasy X · Zanarkand
+
+![Three screens showing aeons above the Zanarkand fountain plaza](apps/web/public/previews/ff10-zanarkand.webp)
+
+Open the [FF10 · Battle Theme stage](http://127.0.0.1:5173/?project=ff10-battle-theme#stage) and jump to 44 seconds to see six characters change expressions on cymbal hits. Bahamut, Ifrit and Shiva mark the drums. The fountain responds to accents. The three screens cycle between heroes and aeons every 12 seconds. Use **Plaza screens** to hold either set.
+
+Audio stays local. Place the matching 201.8985-second recording at `data/assets/ff10-battle-theme.m4a` and restart the server to load the project. For the Remotion composition `FF10BattleTheme16x9`, place an identical copy at `packages/remotion-engine/public/local-audio/ff10-battle-theme.m4a`. Remotion can preview the stage and score without the recording.
+
+Run `pnpm check:ff10` to check 765 cymbal hits, 629 drum hits and matching models and sprite sheets across the web and Remotion builds. With both audio files present, the test also verifies the recording and checks that edits survive reopening the project.
+
 ## Project Structure
 
 ```text

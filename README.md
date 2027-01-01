@@ -95,6 +95,16 @@
 
 在 **舞台设置 → 背景动态** 选择“微动”“流光”或默认的“随乐增强”。开启“纯环境”，从“鼓组过门”播放到“副歌 B”，可看到机甲眼部扫光、云层明暗和重镲火星随乐段变化。预览和视频导出共用同一套 Three.js 动画。运行 `pnpm check:zoe2` 可检查工程、动效、原声和渲染队列。
 
+### 最终幻想 X · 扎纳尔坎德
+
+![扎纳尔坎德水庭与三块召唤兽大屏](apps/web/public/previews/ff10-zanarkand.webp)
+
+在 [FF10 · Battle Theme 舞台](http://127.0.0.1:5173/?project=ff10-battle-theme#stage) 选择“全奏 · 第一轮”，可以看到六位人物随镲声变换表情。巴哈姆特、伊弗利特和希瓦分别标记三组鼓点。喷泉随重音起伏，**广场大屏**每 12 秒轮播一轮，也可固定显示人物或召唤兽。
+
+录音保留在本机。将与鼓谱匹配的 201.8985 秒录音放在 `data/assets/ff10-battle-theme.m4a`，重新启动服务即可载入工程。Remotion 的 `FF10BattleTheme16x9` 使用 `packages/remotion-engine/public/local-audio/ff10-battle-theme.m4a` 中的同一份录音副本。没有录音时仍可在 Remotion 中预览场景和谱面。
+
+运行 `pnpm check:ff10` 可检查 765 个镲片音符、629 个鼓点和两端的模型与图集。装好两份录音后，测试还会核对音频内容和工程重新打开后的谱面。
+
 ---
 
 ## 目录结构

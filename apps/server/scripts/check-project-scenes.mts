@@ -10,7 +10,7 @@ import {
   createSlamDunkDemoScore, createSlamDunkFullScore, getThemeById, projectSceneId,
   LION, createLionProject,
   createLangressiaProject,
-  ZOE2, createZoe2Project,
+  ZOE2, createZoe2Project, ZANARKAND, createFF10Project,
 } from '@kodo/shared';
 import type { DatabaseSchema } from '../src/db/store.js';
 
@@ -32,6 +32,7 @@ try {
     [devils, DMC],
     [createChamplooProject(now), CHAMPLOO],
     [createKonohaProject(now), KONOHA],
+    [createFF10Project(now), ZANARKAND],
     [createZoe2Project(now), ZOE2],
     [createLionProject(now), LION],
     [createLangressiaProject(now), LION],
