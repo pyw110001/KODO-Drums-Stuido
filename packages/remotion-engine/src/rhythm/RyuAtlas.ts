@@ -57,6 +57,15 @@ export function lionAtlas(source: HTMLImageElement): HTMLCanvasElement {
   ], true);
 }
 
+// Lodoss has an open silver collar in row one, pale hair in the next
+// two rows and detached starbursts. Key only the connected outer grey.
+export function lodossAtlas(source: HTMLImageElement): HTMLCanvasElement {
+  return prepareSheet(source, centers, [
+    [10,212,7,9,102,103], [223,412,219], [423,600,419],
+    [606,784,603], [796,968,791], [974,1152,970],
+  ], true);
+}
+
 // Original 864 × 1152 sheet supplied for FF10. The stars to the right of
 // column three belong to the cheering poses. Wakka's hair touches Lulu's collar.
 export function ff10Atlas(source: HTMLImageElement): HTMLCanvasElement {

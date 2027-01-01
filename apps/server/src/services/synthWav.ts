@@ -381,6 +381,25 @@ export interface MuxAudioOptions {
   synthGain: number;
 }
 
+// A full-length, unity-gain AAC recording already has exactly the mix
+// requested by the editor. Preserve its encoded packets and priming metadata.
+// Some local setups only provide ffmpeg, so probing is an optional fast path.
+async function canCopyAAC(opts: MuxAudioOptions): Promise<boolean> {
+  const input = opts.originalAudioPath;
+  if (!input || !/\.m4a$/i.test(input) || opts.startSec !== 0 || opts.originalGain !== 1) return false;
+  try {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,start_time,duration',
+      '-of', 'json', input,
+    ], { timeout: 6000, windowsHide: true });
+    const stream = JSON.parse(stdout).streams?.[0];
+    return stream?.codec_name === 'aac' && Math.abs(Number(stream.start_time)) < .001
+      && Math.abs(Number(stream.duration) - opts.durationSec) < .001;
+  } catch {
+    return false;
+  }
+}
+
 export async function muxAudioIntoVideo(opts: MuxAudioOptions): Promise<void> {
   const hasOriginal =
     Boolean(opts.originalAudioPath) &&
@@ -398,7 +417,12 @@ export async function muxAudioIntoVideo(opts: MuxAudioOptions): Promise<void> {
 
   const args: string[] = ['-y', '-i', opts.videoPath];
 
-  if (hasOriginal && hasSynth) {
+  if (hasOriginal && !hasSynth && await canCopyAAC(opts)) {
+    // The video track is already frame-limited. -shortest can discard its
+    // last reordered H.264 pictures when the final audio packet ends mid-frame.
+    args.push('-i', opts.originalAudioPath!, '-map', '0:v:0', '-map', '1:a:0',
+      '-map_metadata', '-1', '-c', 'copy', '-movflags', '+faststart', opts.outputPath);
+  } else if (hasOriginal && hasSynth) {
     args.push(
       '-ss',
       opts.startSec.toFixed(6),
@@ -464,7 +488,6 @@ export async function muxAudioIntoVideo(opts: MuxAudioOptions): Promise<void> {
       'aac',
       '-b:a',
       '256k',
-      '-shortest',
       '-movflags',
       '+faststart',
       opts.outputPath

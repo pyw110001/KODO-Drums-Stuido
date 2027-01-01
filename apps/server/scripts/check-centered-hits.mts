@@ -1,9 +1,9 @@
 /** Verify the screen-space contact point across all presets without starting a renderer. */
 import assert from 'node:assert/strict';
 import {
-  CHAMPLOO, DMC, KONOHA, ZANARKAND, ZOE2, LION, SUMMER_GYM, DRUM_PIECES, PRESET_THEMES,
+  CHAMPLOO, DMC, KONOHA, ZANARKAND, LODOSS, ZOE2, LION, SUMMER_GYM, DRUM_PIECES, PRESET_THEMES,
   computeTimedHits, createKonohaScore, createLangressiaScore, createLionScore,
-  createSlamDunkFullScore, createFF10Score, createZoe2Score,
+  createSlamDunkFullScore, createFF10Score, createLodossScore, createZoe2Score,
   getNoteScrollRate, getPlaybackRhythmTheme, getResolvedRhythmTheme, getResolvedScene3D,
   getThemeById, resolveScene3DId, type RhythmThemeConfig, type TimedDrumHit,
 } from '@kodo/shared';
@@ -30,7 +30,7 @@ const pixelX = (p: { x: number; z: number }, width: number, fov: number) =>
 
 // The unscaled presets must still match the gym at equal beat offsets.
 const gym = getResolvedRhythmTheme(getThemeById(SUMMER_GYM));
-for (const [id, oldSpacing] of [[DMC, 2.25], [CHAMPLOO, 2.45], [KONOHA, 1], [ZANARKAND, 1], [ZOE2, 1], [LION, 1]] as const) {
+for (const [id, oldSpacing] of [[DMC, 2.25], [CHAMPLOO, 2.45], [KONOHA, 1], [ZANARKAND, 1], [LODOSS, 1], [ZOE2, 1], [LION, 1]] as const) {
   const preset = getResolvedRhythmTheme(getThemeById(id));
   for (const theme of [preset, { ...preset, beatSpacing: oldSpacing }, { ...preset, laneCurvature: 1.5 }]) {
     assert.equal(getBeatSpacing(theme), 1);
@@ -226,6 +226,7 @@ for (const preset of PRESET_THEMES) {
   const projectionYWide = 1 / Math.tan(25 * Math.PI / 180);
   const scores = [
     [ZANARKAND, createFF10Score()],
+    [LODOSS, createLodossScore()],
     [ZOE2, createZoe2Score()],
     [LION, createLangressiaScore()],
     [SUMMER_GYM, createSlamDunkFullScore()],

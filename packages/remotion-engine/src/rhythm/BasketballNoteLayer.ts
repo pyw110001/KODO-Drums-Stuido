@@ -1,7 +1,7 @@
 import { beatWindow } from '../utils/hitWindow.js';
 import * as THREE from 'three';
 import {
-  DRUM_PIECE_MAP,
+  DRUM_PIECE_MAP, lodossDragon,
   type RhythmThemeConfig,
   type TimedDrumHit,
 } from '@kodo/shared';
@@ -19,6 +19,7 @@ import { hashString, seededRandom } from '../utils/deterministic.js';
 import { KatanaNotes } from './KatanaNotes.js';
 import { ShurikenNotes } from './ShurikenNotes.js';
 import { VectorNotes } from './VectorNotes.js';
+import { DragonNotes, dragonRadii, DRAGON_LIFT } from './DragonNotes.js';
 import { HeraldryNotes } from './HeraldryNotes.js';
 import { HadokenNote } from './HadokenNote.js';
 import { BehelitNote } from './BehelitNote.js';
@@ -295,6 +296,7 @@ interface BallPoolEntry {
   shuriken?: ReturnType<ShurikenNotes['materials']>;
   vector?: ReturnType<VectorNotes['materials']>;
   heraldryMaterial?: THREE.ShaderMaterial;
+  dragonMaterial?: THREE.ShaderMaterial;
   waveMaterial?: THREE.ShaderMaterial;
   pendantMaterial?: THREE.ShaderMaterial;
   trailMesh: THREE.Mesh;
@@ -330,6 +332,7 @@ export class BasketballNoteLayer {
   private shuriken?: ShurikenNotes;
   private vector?: VectorNotes;
   private heraldry?: HeraldryNotes;
+  private dragons?: DragonNotes;
   private wave?: HadokenNote;
   private pendant?: BehelitNote;
   private ballPool: BallPoolEntry[] = [];
@@ -514,6 +517,10 @@ export class BasketballNoteLayer {
     }
   }
 
+  public preloadDragons(url: string) {
+    return (this.dragons ??= new DragonNotes()).preload(url);
+  }
+
   public update(
     timedHits: TimedDrumHit[],
     currentBeat: number,
@@ -523,6 +530,7 @@ export class BasketballNoteLayer {
     const blades = theme.ballStyle === 'dual_katana' ? (this.blades ??= new KatanaNotes()) : null;
     const projectile = theme.ballStyle === 'shuriken' ? (this.shuriken ??= new ShurikenNotes())
       : theme.ballStyle === 'vector' ? (this.vector ??= new VectorNotes()) : null;
+    const dragons = theme.ballStyle === 'lodoss_dragons' ? this.dragons : null;
     const heraldry = theme.ballStyle === 'heraldry' ? (this.heraldry ??= new HeraldryNotes()) : null;
     const wave = theme.ballStyle === 'hadoken'
       ? (this.wave ??= new HadokenNote(BASE_BALL_RADIUS))
@@ -570,6 +578,7 @@ export class BasketballNoteLayer {
       });
     }
 
+    const dragonSizes = dragons ? dragonRadii(visibleDrums, theme, currentTimeSec) : null;
     let ballIdx = 0;
     let holdIdx = 0;
 
@@ -586,7 +595,7 @@ export class BasketballNoteLayer {
         if (j === k) continue;
         const other = visibleDrums[j];
         // Only a note in the same lane can collide with this wave's wake.
-        if ((blades || projectile || heraldry) && other.staffSlot !== staffSlot) continue;
+        if ((blades || projectile || heraldry || dragons) && other.staffSlot !== staffSlot) continue;
         if (wave && Math.abs(other.staffSlot - staffSlot) > 1) continue;
         const dt = other.hit.globalBeat - hit.globalBeat;
         if (dt > 0.02) nextGap = Math.min(nextGap, dt);
@@ -634,7 +643,7 @@ export class BasketballNoteLayer {
         // Leave room for the pendant cap or the outer plasma contour.
         const finalScale = noteScaleCfg * pieceScale * runCompact * stateScale * (pendant || wave ? 0.957 : 1);
         // Keep the note seated on its ribbon and contact halo.
-        const seatedLift = blades ? 0 : projectile || heraldry ? .035 : BASE_BALL_RADIUS * finalScale * 0.94;
+        const seatedLift = blades ? 0 : dragons ? DRAGON_LIFT : projectile || heraldry ? .035 : BASE_BALL_RADIUS * finalScale * 0.94;
 
         // Logical center strictly locked to RhythmPathMapping (spin NEVER shifts timing or center!)
         offsetOnBeat(sample.position, sample.normal, seatedLift, entry.mesh.position);
@@ -648,7 +657,12 @@ export class BasketballNoteLayer {
           entry.trailMesh.rotation.set(0,0,0);
           entry.trailMesh.scale.setScalar(1);
         }
-        if (heraldry) {
+        const face = dragons && lodossDragon(hit.piece);
+        if (dragons && face && dragonSizes) {
+          entry.dragonMaterial ??= dragons.material(entry.material.uniforms);
+          entry.mesh.material = entry.dragonMaterial;
+          dragons.pose(entry.mesh, face, ageSec, seedA, recoil, dragonSizes[k], finalScale, theme);
+        } else if (heraldry) {
           entry.heraldryMaterial ??= heraldry.material(entry.material.uniforms);
           entry.mesh.material = entry.heraldryMaterial;
           heraldry.pose(entry.mesh, hit.piece !== 'kick', ageSec, seedA, recoil,
@@ -720,7 +734,7 @@ export class BasketballNoteLayer {
           trailStateFactor = stateInfo.releaseFade * 0.72;
         }
 
-        const effectiveTrailLen = Math.min(heraldry || (isRapidRun && !theme.loopDurationSec) ? nextGap * .8 : Infinity,
+        const effectiveTrailLen = Math.min(heraldry || dragons || (isRapidRun && !theme.loopDurationSec) ? nextGap * .8 : Infinity,
           baseTrailBeats * (isRapidRun ? 0.38 : isAccent ? 1.12 : 0.92));
         const trailOpacity = Math.min(0.92, baseTrailOpacity * trailStateFactor * 0.95) * visibilityAlpha;
 
@@ -767,7 +781,9 @@ export class BasketballNoteLayer {
           (entry.trailGeo.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
 
           entry.trailMat.uniforms.uPrimaryColor.value.copy(this.tmpPrimaryColor);
-          if (heraldry) {
+          if (face) {
+            entry.trailMat.uniforms.uAccentColor.value.set(face.color);
+          } else if (heraldry) {
             entry.trailMat.uniforms.uAccentColor.value.setHex(hit.piece === 'kick' ? 0x458bff : 0xf05446);
           } else {
             entry.trailMat.uniforms.uAccentColor.value.copy(this.tmpAccentColor);
@@ -853,6 +869,7 @@ export class BasketballNoteLayer {
     this.shuriken?.dispose();
     this.vector?.dispose();
     this.heraldry?.dispose();
+    this.dragons?.dispose();
     this.wave?.dispose();
     this.pendant?.dispose();
     this.fallbackGeometry.dispose();
@@ -868,6 +885,7 @@ export class BasketballNoteLayer {
       entry.vector?.blade.dispose();
       entry.vector?.trail.dispose();
       entry.heraldryMaterial?.dispose();
+      entry.dragonMaterial?.dispose();
       entry.waveMaterial?.dispose();
       entry.pendantMaterial?.dispose();
       entry.trailGeo.dispose();

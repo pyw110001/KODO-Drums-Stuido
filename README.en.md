@@ -98,6 +98,16 @@ Audio stays local. Place the matching 201.8985-second recording at `data/assets/
 
 Run `pnpm check:ff10` to check 765 cymbal hits, 629 drum hits and matching models and sprite sheets across the web and Remotion builds. With both audio files present, the test also verifies the recording and checks that edits survive reopening the project.
 
+### Record of Lodoss War · Sea of Clouds
+
+![Two riders and a golden dragon above the clouds](apps/web/public/previews/lodoss-clouds.webp)
+
+Open the [Adesso e fortuna stage](http://127.0.0.1:5173/?project=adesso-e-fortuna#stage) and jump to the drum solo at 1:49 to see the dragon rise through the clouds. Five dragon portraits mark the kick, snare and three toms. Six character portraits follow the curve of the cymbal lane. Switch to the riding close-up to see the horse complete two strides every three beats, or 88 strides per minute.
+
+The score follows the 132 BPM drum showcase recording, about 3 minutes and 43.33 seconds long. Place the matching recording at `data/assets/adesso-e-fortuna-132.mp3` and restart the server. For the Remotion composition `LodossAdesso16x9`, put an identical copy at `packages/remotion-engine/public/local-audio/adesso-e-fortuna-132.mp3`. Both files stay local.
+
+Without audio, Remotion can preview the score or play the 28-second silent loop in `LodossCloudSea16x9`. Run `pnpm check:lodoss` to check all 1,320 hits, portrait angles, leg motion, matching assets and migration of existing projects.
+
 ## Project Structure
 
 ```text

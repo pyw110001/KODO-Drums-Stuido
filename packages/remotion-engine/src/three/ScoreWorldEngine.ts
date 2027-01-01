@@ -7,6 +7,8 @@ import { ChamplooPass } from './ChamplooPass.js';
 import { KonohaPass } from './KonohaPass.js';
 import { AeonNotes } from '../rhythm/AeonNotes.js';
 import { TideglassPass } from './tideglass/TideglassPass.js';
+import { LodossPass } from './LodossPass.js';
+import { adessoBeat } from './LodossMotion.js';
 import { Zoe2Pass } from './Zoe2Pass.js';
 import { LionPass, battleBeat } from './LionPass.js';
 import { LionFieldPass } from './lion/LionFieldPass.js';
@@ -19,7 +21,7 @@ import { getBeatSpacing } from '../rhythm/RhythmPathMapping.js';
 import { RyuPass } from './RyuPass.js';
 import { chibiAtlasForStyle } from '../rhythm/ChibiHihatLayer.js';
 import {
-  LION_BPM, AEON_SHEET,
+  LION_BPM, LODOSS_DRAGON_SHEET, AEON_SHEET,
   summerShot,
   getBeatsPerMeasure,
   getEnergyAtBeat,
@@ -55,19 +57,21 @@ const DEFAULT_HIHAT_STYLE: Record<Scene3DId, HiHatVisualStyle> = {
   champloo_sunset: 'chibi_champloo',
   konoha_village: 'chibi_konoha',
   zanarkand: 'chibi_ff10',
+  lodoss_clouds: 'chibi_lodoss',
   zoe2_cockpit: 'chibi_zoe2',
   lion_charge: 'chibi_lion',
   ryu_shrine: 'chibi_ryu',
 };
 
 // These scenes bring their own camera, lighting and color grading.
-type EnvironmentPassClass = typeof OfficePass | typeof ChamplooPass | typeof KonohaPass | typeof LionPass | typeof EclipsePass | typeof RyuPass | typeof Zoe2Pass | typeof TideglassPass;
+type EnvironmentPassClass = typeof OfficePass | typeof ChamplooPass | typeof KonohaPass | typeof LionPass | typeof EclipsePass | typeof RyuPass | typeof Zoe2Pass | typeof LodossPass | typeof TideglassPass;
 const ENVIRONMENT_PASSES: Partial<Record<Scene3DId, EnvironmentPassClass>> = {
   berserk_eclipse: EclipsePass,
   dmc_office: OfficePass,
   champloo_sunset: ChamplooPass,
   konoha_village: KonohaPass,
   zanarkand: TideglassPass,
+  lodoss_clouds: LodossPass,
   zoe2_cockpit: Zoe2Pass,
   lion_charge: LionPass,
   ryu_shrine: RyuPass,
@@ -803,6 +807,20 @@ export class ScoreWorldEngine {
     this.drawLandscape(pass, time, config, width, height);
   }
 
+  setLodossView(x: number, y: number, zoom: number): void {
+    if (this.environmentPass instanceof LodossPass) this.environmentPass.trim.set(x, y, zoom);
+  }
+
+  renderLodossLandscape(
+    time: number, config: Scene3DConfig, width: number, height: number, score: DrumScoreJSON
+  ): void {
+    const pass = this.environmentPass;
+    if (!(pass instanceof LodossPass)) return;
+    pass.songBeat = adessoBeat(score, renderTiming(score).clock.toBeat(time));
+    pass.staffAmount = 0;
+    this.drawLandscape(pass, time, config, width, height);
+  }
+
   setZoe2View(x: number, y: number, zoom: number): void {
     if (this.environmentPass instanceof Zoe2Pass) this.environmentPass.trim.set(x, y, zoom);
   }
@@ -843,7 +861,7 @@ export class ScoreWorldEngine {
   }
 
   private drawLandscape(
-    pass: KonohaPass | LionPass | Zoe2Pass | TideglassPass, time: number, config: Scene3DConfig, width: number, height: number
+    pass: KonohaPass | LionPass | Zoe2Pass | LodossPass | TideglassPass, time: number, config: Scene3DConfig, width: number, height: number
   ): void {
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.renderer.setSize(width, height, false);
@@ -877,12 +895,15 @@ export class ScoreWorldEngine {
     const nextSceneId = sceneIdHint ?? resolveScene3DId({ arenaModelUrl: arenaUrl } as Scene3DConfig);
     const EnvironmentPass = ENVIRONMENT_PASSES[nextSceneId];
     const atlas = chibiAtlasForStyle(hihatStyle ?? DEFAULT_HIHAT_STYLE[nextSceneId]);
-    const hasSpriteFile = atlas === 'champloo' || atlas === 'dmc' || atlas === 'konoha' || atlas === 'lion' || atlas === 'zoe2' || atlas === 'ff10';
+    const hasSpriteFile = atlas === 'champloo' || atlas === 'dmc' || atlas === 'konoha' || atlas === 'lion' || atlas === 'zoe2' || atlas === 'lodoss' || atlas === 'ff10';
     const tasks: Promise<void>[] = atlas ? [this.tacticalMarkerLayer.preloadChibiAtlas(
       atlas, hasSpriteFile ? resolveUrl('/sprites/' + atlas + '.png') : undefined
     )] : [];
     if (nextSceneId === 'zanarkand') {
       tasks.push(this.aeonNotes.preload(resolveUrl(AEON_SHEET)));
+    }
+    if (nextSceneId === 'lodoss_clouds') {
+      tasks.push(this.basketballNoteLayer.preloadDragons(resolveUrl(LODOSS_DRAGON_SHEET)));
     }
     if(nextSceneId==='dmc_office') tasks.push(this.devilArms.preload(resolveUrl('/sprites/dmc-arsenal.png')));
     let arenaChanged = false;
@@ -1224,6 +1245,22 @@ export class ScoreWorldEngine {
         rhythmTheme.ribbonOpacity *= opacity;
         rhythmTheme.bloomIntensity *= opacity;
       }
+      if (this.environmentPass instanceof LodossPass) {
+        const beat = adessoBeat(score, currentBeat);
+        this.environmentPass.songBeat = beat;
+        let opacity = 1;
+        if (beat !== undefined) {
+          const hits = timing.hits;
+          const untilFirst = (hits[0]?.timeSec ?? Infinity) - currentTimeSec;
+          opacity = konohaScoreOpacity(hits, currentTimeSec)
+            * (1 - THREE.MathUtils.smoothstep(untilFirst, 1.1, 2.15));
+          rhythmTheme.scoreOpacity = opacity;
+          rhythmTheme.laneOpacity *= opacity;
+          rhythmTheme.ribbonOpacity *= opacity;
+          rhythmTheme.bloomIntensity *= opacity;
+        }
+        this.environmentPass.staffAmount = isEnvPreview ? 0 : opacity;
+      }
       if (this.environmentPass instanceof KonohaPass || this.environmentPass instanceof Zoe2Pass) {
         this.ensureScoreTimedHits(score);
         let opacity = konohaScoreOpacity(this.timedHits, currentTimeSec);
@@ -1264,7 +1301,7 @@ export class ScoreWorldEngine {
       this.camera.position.set(0, 0, 0);
       this.camera.quaternion.identity();
       // Match the gym's 40° score projection independently of the background lens.
-      const lowStaff = sceneId === 'champloo_sunset' || sceneId === 'konoha_village' || sceneId === 'lion_charge' || sceneId === 'zoe2_cockpit' || sceneId === 'zanarkand';
+      const lowStaff = sceneId === 'champloo_sunset' || sceneId === 'konoha_village' || sceneId === 'lion_charge' || sceneId === 'zoe2_cockpit' || sceneId === 'lodoss_clouds' || sceneId === 'zanarkand';
       this.camera.fov = sceneId === 'dmc_office' || lowStaff ? 40 : 41;
       // Leave room for the bass lane and the progress strip at the bottom.
       this.camera.setViewOffset(this.width, this.height, 0, sceneId==='dmc_office' ? -.009*this.height : lowStaff ? 0 : this.height * 0.085, this.width, this.height);

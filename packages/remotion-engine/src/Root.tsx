@@ -22,6 +22,8 @@ import { DrumVideoComposition } from './DrumVideoComposition';
 import { DevilsStudio, devilsMetadata, devilsSchema } from './DevilsStudio';
 import { KonohaStudio, konohaMetadata, konohaSchema } from './KonohaStudio';
 import { FF10Studio, ff10Metadata, ff10Schema } from './FF10Studio';
+import { AdessoStudio, adessoMetadata, adessoSchema } from './AdessoStudio';
+import { LodossStudio, lodossMetadata, lodossSchema } from './LodossStudio';
 import { Zoe2Studio, zoe2Metadata, zoe2Schema } from './Zoe2Studio';
 import { LionStudio, lionMetadata, lionSchema } from './LionStudio';
 import { LangressiaStudio, langressiaMetadata, langressiaSchema } from './LangressiaStudio';
@@ -263,6 +265,29 @@ export const RemotionRoot: React.FC = () => {
           camera: '广场正面', screens: '自动轮播', environmentOnly: false, originalAudio: true,
           orbitSpeed: 1, exposure: 1, clipStartSec: 0,
         }}
+      />
+      <Composition
+        id="LodossAdesso16x9"
+        component={AdessoStudio}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        schema={adessoSchema}
+        calculateMetadata={adessoMetadata}
+        defaultProps={{
+          camera: '原画', environmentOnly: false, originalAudio: true,
+          orbitSpeed: 1, exposure: 1.1, clipStartSec: 0,
+        }}
+      />
+      <Composition
+        id="LodossCloudSea16x9"
+        component={LodossStudio}
+        fps={DEFAULT_FPS}
+        width={DEFAULT_WIDTH}
+        height={DEFAULT_HEIGHT}
+        schema={lodossSchema}
+        calculateMetadata={lodossMetadata}
+        defaultProps={{ camera: '原画', orbitSpeed: 1, exposure: 1, clipStartSec: 0 }}
       />
       <Composition
         id="Zoe2Cockpit16x9"

@@ -11,6 +11,7 @@ import {
   CHAMPLOO_AUDIO_FILE, CHAMPLOO_PROJECT_ID, createChamplooProject,
   KONOHA_AUDIO_FILE, KONOHA_PROJECT_ID, createKonohaProject,
   ZANARKAND, FF10_AUDIO_FILE, FF10_PROJECT_ID, createFF10Project,
+  LODOSS, LODOSS_AUDIO_FILE, LODOSS_PROJECT_ID, createLodossProject,
   ZOE2, ZOE2_AUDIO_FILE, ZOE2_PROJECT_ID, ZOE2_PROJECT_NAME, createZoe2Project,
   LANGRESSIA_AUDIO_FILE, LANGRESSIA_PROJECT_ID, createLangressiaProject,
   RYU_AUDIO_FILE,
@@ -90,6 +91,28 @@ function themeLabels(theme: ThemePackageJSON): ThemePackageJSON {
       const motif = theme.pieceMotifs?.[key];
       if (motif?.label === '希瓦') motif.label = preset.pieceMotifs[key].label;
     }
+  }
+  if (theme.id === LODOSS) {
+    const preset = getThemeById(LODOSS);
+    if (theme.scene3d?.noteStyle === 'heraldry') theme.scene3d.noteStyle = 'lodoss_dragons';
+    for (const config of [theme.rhythmTheme, theme.scene3d?.rhythmTheme]) {
+      if (config?.ballStyle === 'heraldry') config.ballStyle = 'lodoss_dragons';
+    }
+    if (theme.description === preset.description.replace('五色魔龙', '剑盾')) theme.description = preset.description;
+    if (theme.tags?.join('|') === '云海终幕|金龙|3D|双骑') theme.tags = [...preset.tags];
+    for (const key of ['kick', 'snare', 'toms'] as const) {
+      const motif = theme.pieceMotifs?.[key];
+      if (motif?.label === (key === 'kick' ? '骑士剑' : '纹章盾')) {
+        const current = preset.pieceMotifs[key];
+        const originalColor = key === 'kick' ? '#74D7C9' : '#E67756';
+        if (motif.primaryColor === originalColor) motif.primaryColor = current.primaryColor;
+        if (motif.glowColor === (key === 'kick' ? '#FFCE78' : '#FFEECC')) motif.glowColor = current.glowColor;
+        if (motif.hitVfx === 'slash_streak') motif.hitVfx = current.hitVfx;
+        motif.label = current.label;
+        motif.flyingSvgPath = current.flyingSvgPath;
+      }
+    }
+    return theme;
   }
   if (theme.id !== ZOE2) return theme;
   const preset = getThemeById(ZOE2);
@@ -187,6 +210,7 @@ function seedLocalRecordings(db: DatabaseSchema): boolean {
     [CHAMPLOO_PROJECT_ID, CHAMPLOO_AUDIO_FILE, createChamplooProject],
     [KONOHA_PROJECT_ID, KONOHA_AUDIO_FILE, createKonohaProject],
     [FF10_PROJECT_ID, FF10_AUDIO_FILE, createFF10Project],
+    [LODOSS_PROJECT_ID, LODOSS_AUDIO_FILE, createLodossProject],
     [ZOE2_PROJECT_ID, ZOE2_AUDIO_FILE, createZoe2Project],
     [LANGRESSIA_PROJECT_ID, LANGRESSIA_AUDIO_FILE, createLangressiaProject],
   ] as const) {

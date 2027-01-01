@@ -1,6 +1,6 @@
 import {
   DMC, isDevilsThemePrompt, CHAMPLOO, isChamplooThemePrompt,
-  KONOHA, isKonohaThemePrompt, ZANARKAND, isZanarkandThemePrompt, ZOE2, isZoe2ThemePrompt, LION, isLionThemePrompt,
+  KONOHA, isKonohaThemePrompt, ZANARKAND, isZanarkandThemePrompt, LODOSS, isLodossThemePrompt, ZOE2, isZoe2ThemePrompt, LION, isLionThemePrompt,
   getThemeById, isRyuThemePrompt, selectProjectScene,
   PRESET_THEMES, RYU_SHRINE, SUMMER_COAST,
   type AIProviderConfig, type DrumScoreJSON, type ProjectListItem, type ProjectRecord,
@@ -75,7 +75,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 function buildOfflineTheme(animeOrGame: string, moodPrompt: string): ThemePackageJSON {
   const key = `${animeOrGame} ${moodPrompt}`.toLowerCase();
   const preset = isDevilsThemePrompt(key) ? DMC : isChamplooThemePrompt(key) ? CHAMPLOO
-    : isZanarkandThemePrompt(key) ? ZANARKAND : isKonohaThemePrompt(key) ? KONOHA : isZoe2ThemePrompt(key) ? ZOE2 : isLionThemePrompt(key) ? LION : undefined;
+    : isZanarkandThemePrompt(key) ? ZANARKAND : isLodossThemePrompt(key) ? LODOSS : isKonohaThemePrompt(key) ? KONOHA : isZoe2ThemePrompt(key) ? ZOE2 : isLionThemePrompt(key) ? LION : undefined;
   if (preset) {
     const base = structuredClone(getThemeById(preset));
     base.id = 'custom-' + base.scene3d!.edition + '-' + Date.now().toString(36);

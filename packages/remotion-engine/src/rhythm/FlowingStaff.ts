@@ -489,7 +489,7 @@ export class FlowingStaff {
     for (let r = 0; r < this.ribbons.length; r++) {
       const entry = this.ribbons[r];
       // Hide upper tactical guide filament cleanly if tactical markers are disabled
-      if (entry.slot > 8.5 && (!theme.showTacticalMarkers || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION' || theme.id === 'ZOE2' || theme.id === 'ZANARKAND')) {
+      if (entry.slot > 8.5 && (!theme.showTacticalMarkers || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION' || theme.id === 'ZOE2' || theme.id === 'LODOSS' || theme.id === 'ZANARKAND')) {
         entry.mesh.visible = false;
         continue;
       }

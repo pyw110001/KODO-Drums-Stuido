@@ -178,7 +178,7 @@ export function usesLionField(scene: Scene3DConfig, score: DrumScoreJSON): boole
 }
 
 export function getNoteScrollRate(sceneId: Scene3DId, score: DrumScoreJSON, manual?: number): number {
-  if ((sceneId !== 'lion_charge' && sceneId !== 'zoe2_cockpit' && sceneId !== 'zanarkand') || score.audio.metronomeExercise) return 1;
+  if ((sceneId !== 'lion_charge' && sceneId !== 'zoe2_cockpit' && sceneId !== 'lodoss_clouds' && sceneId !== 'zanarkand') || score.audio.metronomeExercise) return 1;
   const bpm = score.meta.bpm;
   const automatic = Number.isFinite(bpm) && bpm > REFERENCE_SCROLL_BPM ? REFERENCE_SCROLL_BPM / bpm : 1;
   const rate = typeof manual === 'number' && Number.isFinite(manual) ? manual : automatic;

@@ -1,10 +1,11 @@
 import {
-  BERSERK_ECLIPSE, DMC, CHAMPLOO, KONOHA, ZANARKAND, ZOE2, LION, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, type ThemePackageJSON,
+  BERSERK_ECLIPSE, DMC, CHAMPLOO, KONOHA, ZANARKAND, LODOSS, ZOE2, LION, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, type ThemePackageJSON,
 } from '@kodo/shared/catalog';
 import type { Locale } from './i18n';
 
 const scenes: Record<string, { zh: [string, string]; en: [string, string] }> = {
   [ZANARKAND]: { zh: ['最终幻想 X', '扎纳尔坎德'], en: ['Final Fantasy X', 'Zanarkand'] },
+  [LODOSS]: { zh: ['罗德岛战记', '云海终幕'], en: ['Lodoss', 'Sea of Clouds'] },
   [LION]: { zh: ['狮骑', '林间冲锋'], en: ['Lion', 'Forest Charge'] },
   [DMC]: { zh: ['鬼泣 3', '但丁事务所'], en: ['Devil May Cry 3', 'Dante’s Office'] },
   [ZOE2]: { zh: ['ZOE2', '橙光对峙'], en: ['ZOE2', 'Amber Standoff'] },
@@ -22,6 +23,7 @@ export function sceneLabels(theme: ThemePackageJSON, locale: Locale) {
 
 export function themeName(theme: ThemePackageJSON, locale: Locale) {
   if (theme.id === ZANARKAND && locale === 'en') return 'Final Fantasy X · Zanarkand';
+  if (theme.id === LODOSS && locale === 'en') return 'Record of Lodoss War · Sea of Clouds';
   if (theme.id === LION && locale === 'en') return 'Lion · Forest Charge';
   if (theme.id === DMC && locale === 'en') return 'DMC 3 · The Last Slice';
   if (theme.id === ZOE2 && locale === 'en') return 'ZONE OF THE ENDERS 2 · Amber Standoff';

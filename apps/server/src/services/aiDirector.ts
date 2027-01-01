@@ -6,6 +6,7 @@ import {
   KONOHA, isKonohaThemePrompt,
   ZOE2, isZoe2ThemePrompt,
   ZANARKAND, isZanarkandThemePrompt,
+  LODOSS, isLodossThemePrompt,
   LION, isLionThemePrompt,
   isRyuThemePrompt,
   RYU_SHRINE,
@@ -988,13 +989,14 @@ export function synthesizeProceduralTheme(
   const champloo = isChamplooThemePrompt(combined);
   const konoha = isKonohaThemePrompt(combined);
   const zanarkand = isZanarkandThemePrompt(combined);
+  const lodoss = isLodossThemePrompt(combined);
   const zoe2 = isZoe2ThemePrompt(combined);
   const lion = isLionThemePrompt(combined);
   const ryu = isRyuThemePrompt(combined);
   const seaside = /镰仓|鎌倉|湘南|海滨|江之电|道口|enoden|kamakura/i.test(combined);
-  if (dmc || champloo || konoha || zanarkand || zoe2 || lion || ryu || seaside || /灌篮|slam dunk|湘北/i.test(combined)) {
+  if (dmc || champloo || konoha || zanarkand || lodoss || zoe2 || lion || ryu || seaside || /灌篮|slam dunk|湘北/i.test(combined)) {
     const base = structuredClone(getThemeById(dmc ? DMC : champloo ? CHAMPLOO : konoha ? KONOHA
-      : zanarkand ? ZANARKAND : zoe2 ? ZOE2 : lion ? LION : ryu ? RYU_SHRINE : seaside ? SUMMER_COAST : SUMMER_GYM));
+      : zanarkand ? ZANARKAND : lodoss ? LODOSS : zoe2 ? ZOE2 : lion ? LION : ryu ? RYU_SHRINE : seaside ? SUMMER_COAST : SUMMER_GYM));
     base.id = `theme-${nanoid(8)}`;
     if (moodPrompt.trim()) {
       base.name = `${animeOrGame} · ${moodPrompt.trim().slice(0, 14)}`;

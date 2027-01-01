@@ -21,7 +21,7 @@ import {
   RYU_PROJECT_ID,
   DMC_PROJECT_ID,
   LION_PROJECT_ID,
-  AEON_SHEET, AEONS, FF10_CAST, FF10_CAST_SHEET,
+  AEON_SHEET, AEONS, FF10_CAST, FF10_CAST_SHEET, LODOSS_DRAGON_SHEET, LODOSS_DRAGONS, DRUM_PIECE_MAP,
   LANGRESSIA_PROJECT_ID,
   ZOE2_MOTION_OPTIONS,
   getResolvedAnimeStyle,
@@ -183,6 +183,11 @@ const AEON_NOTE_STYLES: typeof NOTE_3D_STYLES = [
   ...NOTE_3D_STYLES,
 ];
 
+const LODOSS_NOTE_STYLES: typeof NOTE_3D_STYLES = [
+  { id: 'lodoss_dragons', labelZh: '五色魔龙', labelEn: 'Five Dragons', subZh: '金龙底鼓 · 赤龙军鼓 · 白青黑通鼓', subEn: 'Gold kick · Red snare · Ice, water and shadow toms' },
+  ...NOTE_3D_STYLES,
+];
+
 const LION_NOTE_STYLES: typeof NOTE_3D_STYLES = [
   { id: 'heraldry', labelZh: '骑士剑与步兵盾', labelEn: 'Sword & Shield', subZh: '底鼓蓝金剑 · 军鼓赤银盾', subEn: 'Sword on kick · Shield on snare' },
   ...NOTE_3D_STYLES,
@@ -274,6 +279,13 @@ const HIHAT_STYLE_OPTIONS: {
     subEn: 'Six faces · Three expressions',
   },
   {
+    id: 'chibi_lodoss',
+    labelZh: '罗德岛六人 Q 版',
+    labelEn: 'Lodoss · Six companions',
+    subZh: '六位旅伴 · 三组表情',
+    subEn: 'Six faces · Three expressions',
+  },
+  {
     id: 'chibi_zoe2',
     labelZh: '机甲六组 Q 版',
     labelEn: 'ZOE2 · Mecha',
@@ -304,6 +316,7 @@ const DEFAULT_HIHAT_BY_SCENE: Record<Scene3DId, HiHatVisualStyle> = {
   champloo_sunset: 'chibi_champloo',
   konoha_village: 'chibi_konoha',
   zanarkand: 'chibi_ff10',
+  lodoss_clouds: 'chibi_lodoss',
   lion_charge: 'chibi_lion',
   zoe2_cockpit: 'chibi_zoe2',
   ryu_shrine: 'chibi_ryu',
@@ -443,13 +456,15 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   const isZoe2 = sceneId === 'zoe2_cockpit';
   const isKonoha = sceneId === 'konoha_village';
   const isZanarkand = sceneId === 'zanarkand';
+  const isLodoss = sceneId === 'lodoss_clouds';
   const isLion = sceneId === 'lion_charge';
   const isLionBattleHud = isLion && !project.score.audio.metronomeExercise;
-  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isZanarkand;
+  const usesScenePass = isEclipse || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isLodoss || isZanarkand;
 
   const noteStyles = isZoe2
     ? ZOE2_NOTE_STYLES
     : isZanarkand ? AEON_NOTE_STYLES
+    : isLodoss ? LODOSS_NOTE_STYLES
     : isLion
       ? LION_NOTE_STYLES
       : isKonoha
@@ -502,7 +517,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
   );
 
   const rhythmTheme = useMemo(() => getResolvedRhythmTheme(activeTheme), [activeTheme]);
-  const canAdjustNoteSpeed = (isLion || isZoe2 || isZanarkand) && !project.score.audio.metronomeExercise;
+  const canAdjustNoteSpeed = (isLion || isZoe2 || isLodoss || isZanarkand) && !project.score.audio.metronomeExercise;
   const scrollRate = getNoteScrollRate(sceneId, project.score, rhythmTheme.noteScrollRate);
   const animeStyle = useMemo(() => getResolvedAnimeStyle(activeTheme), [activeTheme]);
   const defaultAnimeStyle = useMemo(() => {
@@ -1442,6 +1457,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                   <ElasticSlider
                     label={
                       isZanarkand ? tx('水庭曝光', 'Plaza exposure')
+                    : isLodoss ? tx('云海曝光', 'Cloud sea exposure')
                         : isZoe2 ? tx('橙光对峙曝光', 'Standoff exposure')
                         : isLion
                           ? tx('林间曝光', 'Forest exposure')
@@ -1634,7 +1650,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                             {isZanarkand && presetBtn.id === 'CINEMATIC' ? tx('水蓝流光', 'Azure silk')
                               : isZoe2 && presetBtn.id === 'CINEMATIC'
                               ? tx('青绿色流光', 'Mint flow')
-                              : (isRyu || isKonoha || isLion) && presetBtn.id === 'CINEMATIC'
+                              : (isRyu || isKonoha || isLion || isLodoss) && presetBtn.id === 'CINEMATIC'
                                 ? tx('金色流光', 'Golden silk flow')
                                 : locale === 'en'
                                   ? presetBtn.subEn
@@ -1904,6 +1920,9 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                                 <image href={AEON_SHEET} width="1536" height="1024" />
                               </svg>
                             )}
+                            {st.id === 'lodoss_dragons' && (
+                              <img src={LODOSS_DRAGON_SHEET} alt="" className="h-5 w-8 shrink-0 object-contain" />
+                            )}
                             {st.id === 'heraldry' && (
                               <img src="/previews/heraldry.svg" alt="" className="h-5 w-8 shrink-0" />
                             )}
@@ -1939,11 +1958,27 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     </div>
                   )}
 
+                  {isLodoss && scene3d.noteStyle === 'lodoss_dragons' && (
+                    <div className="grid grid-cols-5 gap-1 rounded-xl bg-black/30 px-1 py-2 text-center text-[10px]">
+                      {LODOSS_DRAGONS.map(({piece, name, en, title, crop}) => {
+                        const drum = DRUM_PIECE_MAP[piece];
+                        const label = locale === 'en' ? en : name;
+                        return <div key={piece} title={locale === 'en' ? en + ' · ' + drum.label : title + ' · ' + name}>
+                          <svg aria-hidden className="mx-auto mb-1 h-9 w-9" viewBox={crop.join(' ')} overflow="hidden">
+                            <image href={LODOSS_DRAGON_SHEET} width="1536" height="1024" />
+                          </svg>
+                          <div className="text-[#FFE7B9]">{label}</div>
+                          <span className="text-[#AAA5B8]">{locale === 'en' ? drum.shortLabel : drum.labelZh}</span>
+                        </div>;
+                      })}
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2">
                     <label className="flex cursor-pointer items-center justify-between rounded-lg border border-white/[0.08] bg-[#0C0C12] px-2.5 py-2 text-[11px] text-[#C8C8D4] transition-colors hover:border-white/[0.2]">
                       <span>
                         {tx(
-                          isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isZanarkand
+                          isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isLodoss || isZanarkand
                             ? '击打光色'
                             : '击打熔金光色',
                           'Hit Glow'

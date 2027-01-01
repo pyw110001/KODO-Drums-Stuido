@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { Check, Box, Sparkles, TrainFront } from 'lucide-react';
-import { getResolvedScene3D, resolveScene3DId, RYU_SHRINE, AEON_SHEET, type ThemePackageJSON } from '@kodo/shared';
+import { getResolvedScene3D, resolveScene3DId, RYU_SHRINE, AEON_SHEET, LODOSS_DRAGON_SHEET, type ThemePackageJSON } from '@kodo/shared';
 import { cn } from '../../lib/cn';
 import { scenePoster, themeName } from '../../lib/scenePoster';
 import { useI18n } from '../../lib/i18n';
@@ -76,6 +76,8 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   const isDmc = sceneId === 'dmc_office';
   const isChamploo = sceneId === 'champloo_sunset';
   const isZanarkand = sceneId === 'zanarkand';
+  const isLodoss = sceneId === 'lodoss_clouds';
+  const translateLodoss = isLodoss && locale === 'en';
   const isZoe2 = sceneId === 'zoe2_cockpit';
   const isKonoha = sceneId === 'konoha_village';
   const isLion = sceneId === 'lion_charge';
@@ -86,6 +88,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
   const pendant = scene3d.noteStyle === 'behelit';
   const noteStyleLabel = scene3d.noteStyle === 'vector' ? tx('飞翼弹', 'Winged bolts')
     : scene3d.noteStyle === 'aeon_heads' ? tx('召唤兽头像', 'Aeon portraits')
+    : scene3d.noteStyle === 'lodoss_dragons' ? tx('五色魔龙', 'Five Dragons')
     : scene3d.noteStyle === 'heraldry' ? tx('骑士剑与步兵盾', 'Sword & Shield')
     : scene3d.noteStyle === 'shuriken' ? tx('四刃手里剑', 'Shuriken')
     : scene3d.noteStyle === 'devil_arms' ? tx('九组武器','Devil Arms') : scene3d.noteStyle === 'dual_katana' ? tx('无幻与仁 · 双刀', 'Mugen & Jin · Blades') : hadoken
@@ -141,7 +144,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 text-[10px] font-mono-num uppercase tracking-[0.14em] text-[#8A8A96]">
               <Sparkles className="h-3 w-3 shrink-0" style={{ color: accent }} />
-              <span className="truncate">{isZanarkand && locale === 'en' ? 'Final Fantasy X' : translateLion ? 'Lion' : isKonoha && locale === 'en' ? 'Naruto Shippuden' : translateRyu ? 'Street Fighter II' : theme.sourceIp}</span>
+              <span className="truncate">{isZanarkand && locale === 'en' ? 'Final Fantasy X' : translateLodoss ? 'Record of Lodoss War' : translateLion ? 'Lion' : isKonoha && locale === 'en' ? 'Naruto Shippuden' : translateRyu ? 'Street Fighter II' : theme.sourceIp}</span>
             </div>
             <h4 className="mt-1 truncate text-sm font-semibold text-[#F4F4F6]">{themeName(theme, locale)}</h4>
           </div>
@@ -158,6 +161,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
 
         <p className="relative z-10 mt-2 line-clamp-2 text-[11px] leading-relaxed text-[#8A8A96]">
           {isZanarkand && locale === 'en' ? 'Three screens shift from heroes to aeons. Six faces follow the cymbals and three aeons mark the drums.'
+            : translateLodoss ? 'Two riders gallop through the clouds as a golden dragon rises from the mist. Five dragons mark the drum hits and six companions follow the cymbals.'
             : isZoe2 && locale === 'en' ? 'Two figures face off across a blade, framed by towering mecha in amber light. Coral and mint bolts mark the drums.'
             : translateLion ? 'A lone knight charges a shield wall. Swords, shields and six portraits mark the beat.'
             : isKonoha && locale === 'en' ? 'Four-point shuriken spin past Hokage Rock as six shinobi react to the cymbals.'
@@ -180,6 +184,8 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
               <svg aria-hidden className="h-7 w-[74px] shrink-0" viewBox="0 0 1536 512" overflow="hidden">
                 <image href={AEON_SHEET} width="1536" height="1024" />
               </svg>
+            ) : scene3d.noteStyle === 'lodoss_dragons' ? (
+              <img className="h-9 w-14 shrink-0 object-contain" src={LODOSS_DRAGON_SHEET} alt="" />
             ) : scene3d.noteStyle === 'vector' || scene3d.noteStyle === 'shuriken' || scene3d.noteStyle === 'heraldry' ? (
               <img className="h-9 w-14 shrink-0" src={'/previews/' + scene3d.noteStyle + '.svg'} alt="" />
             ) : scene3d.noteStyle === 'devil_arms' ? <span className="h-8 w-14 shrink-0" style={{background:'url(/sprites/dmc-arsenal.png) left top / 300% 300%'}} /> : scene3d.noteStyle === 'dual_katana' ? (
@@ -203,7 +209,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
                 ) : (
                   <Box className="h-3 w-3 shrink-0" style={{ color: accent }} />
                 )}
-                <span className="truncate">{isZanarkand ? tx('扎纳尔坎德', 'Zanarkand') : isZoe2 ? tx('橙光对峙', 'Amber Standoff') : isLion ? tx('林间冲锋', 'Forest Charge') : isKonoha ? tx('木叶村', 'Hidden Leaf Village') : isDmc ? tx('但丁事务所','Dante’s Office') : isChamploo ? tx('夕照下的双刀', 'Sunset Blades') : isRyu ? tx('樱下神社', 'Sakura Shrine') : scene3d.arenaLabel}</span>
+                <span className="truncate">{isZanarkand ? tx('扎纳尔坎德', 'Zanarkand') : isLodoss ? tx('云海终幕', 'Sea of Clouds') : isZoe2 ? tx('橙光对峙', 'Amber Standoff') : isLion ? tx('林间冲锋', 'Forest Charge') : isKonoha ? tx('木叶村', 'Hidden Leaf Village') : isDmc ? tx('但丁事务所','Dante’s Office') : isChamploo ? tx('夕照下的双刀', 'Sunset Blades') : isRyu ? tx('樱下神社', 'Sakura Shrine') : scene3d.arenaLabel}</span>
               </div>
             </div>
           </div>
@@ -222,7 +228,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
         {/* Tags strip */}
         {theme.tags && theme.tags.length > 0 && (
           <div className="relative z-10 mt-2.5 flex flex-wrap gap-1">
-            {(isZanarkand && locale === 'en' ? ['Zanarkand', 'Heroes', 'Aeons', 'Battle Theme'] : isZoe2 && locale === 'en' ? ['Amber Standoff', 'Duo', '3D', 'Beyond the Bounds'] : translateLion ? ['Lion', 'Sword & Shield', '3D', '4-bar loop'] : isKonoha && locale === 'en' ? ['Konoha', 'Shuriken', '3D', 'Hero’s Come Back!!'] : translateRyu ? ['Street Fighter II', 'Ryu', '3D', 'Ryu Stage Theme'] : theme.tags.slice(0, 4)).map((tag) => (
+            {(isZanarkand && locale === 'en' ? ['Zanarkand', 'Heroes', 'Aeons', 'Battle Theme'] : translateLodoss ? ['Sea of Clouds', 'Five Dragons', '3D', 'Riders'] : isZoe2 && locale === 'en' ? ['Amber Standoff', 'Duo', '3D', 'Beyond the Bounds'] : translateLion ? ['Lion', 'Sword & Shield', '3D', '4-bar loop'] : isKonoha && locale === 'en' ? ['Konoha', 'Shuriken', '3D', 'Hero’s Come Back!!'] : translateRyu ? ['Street Fighter II', 'Ryu', '3D', 'Ryu Stage Theme'] : theme.tags.slice(0, 4)).map((tag) => (
               <span
                 key={tag}
                 className="rounded-md border border-white/[0.07] bg-white/[0.025] px-1.5 py-0.5 text-[9.5px] text-[#9A9AA8]"
@@ -250,7 +256,7 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
             ))}
           </div>
           <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-mono-num text-[#9A9AA8]">
-            {scene3d.edition === 'summer' || scene3d.edition === 'eclipse' || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isZanarkand
+            {scene3d.edition === 'summer' || scene3d.edition === 'eclipse' || isRyu || isDmc || isChamploo || isZoe2 || isKonoha || isLion || isLodoss || isZanarkand
               ? (scene3d.verificationCamera && scene3d.verificationCamera !== 'game_orbit'
                 ? tx('固定机位','Fixed')
                 : scene3d.cameraMode === 'music' ? tx('音乐分镜','Music')

@@ -15,6 +15,7 @@
     "check:dmc": "pnpm --filter @kodo/server exec tsx scripts/check-dmc.mts",
     "check:konoha": "pnpm --filter @kodo/server exec tsx scripts/check-konoha.mts",
     "check:ff10": "pnpm --filter @kodo/server exec tsx scripts/check-ff10.mts",
+    "check:lodoss": "pnpm --filter @kodo/server exec tsx scripts/check-lodoss.mts",
     "check:zoe2": "pnpm --filter @kodo/server exec tsx scripts/check-zoe2.mts",
     "check:lion": "pnpm --filter @kodo/server exec tsx scripts/check-lion.mts",
     "check:champloo": "pnpm --filter @kodo/server exec tsx scripts/check-champloo.mts",

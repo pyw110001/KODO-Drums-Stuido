@@ -105,6 +105,16 @@
 
 运行 `pnpm check:ff10` 可检查 765 个镲片音符、629 个鼓点和两端的模型与图集。装好两份录音后，测试还会核对音频内容和工程重新打开后的谱面。
 
+### 罗德岛战记 · 云海终幕
+
+![云海中的双骑与金龙](apps/web/public/previews/lodoss-clouds.webp)
+
+打开[《炎と永遠》舞台](http://127.0.0.1:5173/?project=adesso-e-fortuna#stage)，选择“架子鼓独奏”可观看金龙从云层中升起。五色魔龙分别标记底鼓、军鼓和三种通鼓。六位人物的镲片头像沿弧形谱线倾斜。切到“跟骑”可近看白马的步态，每三拍完成两个步幅，合每分钟 88 个步幅。
+
+鼓谱对应 132 BPM、约 3 分 43.33 秒的架子鼓展示版。将匹配的录音放在 `data/assets/adesso-e-fortuna-132.mp3`，重启本地服务即可载入工程。Remotion 的 `LodossAdesso16x9` 使用 `packages/remotion-engine/public/local-audio/adesso-e-fortuna-132.mp3` 中的同一份录音。两份录音均保留在本机。
+
+无录音时可在 Remotion 中预览带谱画面，或选择 `LodossCloudSea16x9` 观看 28 秒无声循环。运行 `pnpm check:lodoss` 可检查 1,320 个鼓点、头像角度、马腿动作、模型同步和旧工程迁移。
+
 ---
 
 ## 目录结构

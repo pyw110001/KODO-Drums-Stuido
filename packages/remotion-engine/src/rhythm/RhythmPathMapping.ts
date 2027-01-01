@@ -45,6 +45,9 @@ const REF_TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(REF_FOV_DEG * 0.5));
 // Reference ribbon surface normal tilt (up + toward camera ~44°) for authentic perspective foreshortening
 const RIBBON_REF_NORMAL = new THREE.Vector3(0.0, 0.72, 0.694).normalize();
 const TANGENT_EPS = 0.015;
+const HORIZONTAL_STEP = 0.205;
+// Camera plane distance x / -z between beats, excluding the small sine ripple.
+export const RHYTHM_BEAT_WIDTH = HORIZONTAL_STEP * REF_ASPECT * REF_TAN_HALF_FOV;
 
 export interface LanePointSample {
   position: THREE.Vector3;
@@ -153,7 +156,7 @@ function evaluateSpinePosition(
 
   // Keep beat zero on the midline. Curvature bends the staff vertically
   // without speeding up or slowing down its horizontal travel.
-  const ndcX = 0.205 * u + 0.012 * Math.sin(u * 0.34);
+  const ndcX = HORIZONTAL_STEP * u + 0.012 * Math.sin(u * 0.34);
 
   const envelope = Math.exp(-Math.pow((u - 0.6) / 4.8, 2));
   const sWave = -0.085 * Math.sin(u * 0.56) * envelope;
@@ -206,7 +209,7 @@ export function evaluateLanePoint(
   deltaBeat = theme.readingDelta?.(deltaBeat) ?? deltaBeat;
 
   const spacing = getBeatSpacing(theme);
-  const cockpit = theme.id === 'ZOE2' || theme.id === 'ZANARKAND';
+  const cockpit = theme.id === 'ZOE2' || theme.id === 'LODOSS' || theme.id === 'ZANARKAND';
   const sunset = cockpit || theme.id === 'CHAMPLOO' || theme.id === 'DMC' || theme.id === 'KONOHA' || theme.id === 'LION';
   const breeze = rhythmPhase(timeSec, .55, theme.loopDurationSec);
   const center = evaluateSpinePosition(deltaBeat * spacing, curvature, breeze, new THREE.Vector3(), sunset, cockpit, theme.lionField);
@@ -241,6 +244,17 @@ export function evaluateLanePoint(
     perspectiveScale,
     alphaFade,
   };
+}
+
+/**
+ * Angle of the visible staff edge in camera space. The spine tangent alone
+ * ignores perspective and the spacing between lines. Take the difference
+ * after projection, including the live reading layout and the moving ribbon.
+ */
+export function projectedStaffAngle(deltaBeat: number, staffSlot: number, theme: ReadingTheme, timeSec: number): number {
+  const a = evaluateLanePoint(deltaBeat - TANGENT_EPS, staffSlot, theme, timeSec).position;
+  const b = evaluateLanePoint(deltaBeat + TANGENT_EPS, staffSlot, theme, timeSec).position;
+  return Math.atan2(b.y / -b.z - a.y / -a.z, b.x / -b.z - a.x / -a.z);
 }
 
 /**

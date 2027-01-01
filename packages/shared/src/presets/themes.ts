@@ -29,6 +29,10 @@ export const ZANARKAND = 'ff10-zanarkand';
 export function isZanarkandThemePrompt(text: string): boolean {
   return /扎纳尔坎德|札納爾坎德|星潮水庭|zanarkand|tideglass|最终幻想\s*(?:10|x|十)|\b(?:ff|final\s+fantasy)[\s_-]*(?:10|x)\b/i.test(text);
 }
+export const LODOSS = 'lodoss-clouds';
+export function isLodossThemePrompt(text: string): boolean {
+  return /罗德斯?岛战记|羅德斯?島戰記|ロードス島|lodoss|云海终幕|雲海終幕|炎と永遠|adesso[\s_-]+e[\s_-]+fortuna/i.test(text);
+}
 export const ZOE2 = 'zoe2-cockpit';
 export function isZoe2ThemePrompt(text: string): boolean {
   return /zone\s*of\s*the\s*enders?\s*(?:2|ii|the\s*2nd\s*runner)|z\.?\s*o\.?\s*e\.?[\s_-]*2|beyond\s*the\s*bounds|终极地带\s*2|橙光对峙|amber\s+standoff/i.test(text);
@@ -104,6 +108,13 @@ export const SCENE_CAMERA_OPTIONS: Record<Scene3DId, VerificationCameraOption[]>
     { id: 'cam03_baseline', labelZh: '高位俯瞰', labelEn: 'High view' },
     { id: 'cam04_game_still', labelZh: '广场正面', labelEn: 'Plaza' },
   ],
+  lodoss_clouds: [
+    { id: 'game_orbit', labelZh: '自动运镜', labelEn: 'Cloud drift' },
+    { id: 'cam01_balcony', labelZh: '龙首', labelEn: 'Dragon' },
+    { id: 'cam02_courtside', labelZh: '跟骑', labelEn: 'Gallop' },
+    { id: 'cam03_baseline', labelZh: '高位', labelEn: 'High view' },
+    { id: 'cam04_game_still', labelZh: '原画', labelEn: 'Key art' },
+  ],
   zoe2_cockpit: [
     { id: 'game_orbit', labelZh: '自动微移', labelEn: 'Auto drift' },
     { id: 'cam01_balcony', labelZh: '左侧', labelEn: 'Left' },
@@ -149,6 +160,9 @@ export function resolveScene3DId(
   }
   if (url.includes('tideglass.glb') || ('id' in themeOrScene && themeOrScene.id === ZANARKAND)) {
     return 'zanarkand';
+  }
+  if (url.includes('lodoss.glb') || ('id' in themeOrScene && themeOrScene.id === LODOSS)) {
+    return 'lodoss_clouds';
   }
   if (url.includes('zoe2.glb') || ('id' in themeOrScene && themeOrScene.id === ZOE2)) {
     return 'zoe2_cockpit';
@@ -403,6 +417,24 @@ const ZANARKAND_SCENE: Scene3DConfig = {
     noteScale: 1, rippleRadius: .49, trailLength: .4, particleCount: 8, pulseIntensity: .44 },
 };
 
+const LODOSS_SCENE: Scene3DConfig = {
+  enabled: true, edition: 'lodoss', cameraMode: 'orbit', sceneId: 'lodoss_clouds',
+  arenaModelUrl: '/models/lodoss.glb', arenaLabel: '罗德岛战记 · 云海终幕',
+  verificationCamera: 'cam04_game_still', environmentPreviewMode: false,
+  lightmapUrl: '', lightmapIntensity: 0, nprEdgeOpacity: 0,
+  camera3d: { ...DEFAULT_SCENE_3D.camera3d, gymExposure: 1, dofAperture: 0, bloomStrength: .12 },
+  noteStyle: 'lodoss_dragons', hihatStyle: 'chibi_lodoss',
+  noteMaterial: { ...DEFAULT_SCENE_3D.noteMaterial, restColor: '#284F55',
+    hitEmissiveColor: '#74D7C9', cymbalColor: '#FFEECC', cymbalHitColor: '#FFCE78' },
+  scoreSurface: { ...DEFAULT_SCENE_3D.scoreSurface, tintColor: '#251F33',
+    glassOpacity: .38, staffLineColor: '#FFF1CC', stemColor: '#FFCF83' },
+  rhythmTheme: { ...SLAM_DUNK_GOLDEN_FLOW, id: 'LODOSS', ballStyle: 'lodoss_dragons',
+    primaryColor: '#FFF1CC', accentColor: '#FFCF83', haloColor: '#F89550',
+    adaptiveSpacing: true, beatSpacing: 1, laneCurvature: .45, laneSpacing: .9,
+    laneOpacity: .76, ribbonOpacity: .09, coreLineWidth: .012, bloomIntensity: .12,
+    noteScale: 1, rippleRadius: .5, trailLength: .54, particleCount: 8, pulseIntensity: .46 },
+};
+
 const ZOE2_SCENE: Scene3DConfig = {
   enabled: true, edition: 'zoe2', cameraMode: 'orbit', sceneId: 'zoe2_cockpit',
   zoe2Motion: 'music',
@@ -427,6 +459,7 @@ const sceneDefaults: Partial<Record<Scene3DId, Scene3DConfig>> = {
   champloo_sunset: CHAMPLOO_SCENE,
   konoha_village: KONOHA_SCENE,
   zanarkand: ZANARKAND_SCENE,
+  lodoss_clouds: LODOSS_SCENE,
   zoe2_cockpit: ZOE2_SCENE,
   lion_charge: LION_SCENE,
   ryu_shrine: RYU_SCENE,
@@ -439,7 +472,10 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
   const defaults = sceneDefaults[resolvedSceneId];
   if (defaults) {
     const scene = theme.scene3d;
-    const noteStyle = scene?.noteStyle ?? defaults.noteStyle;
+    // Imported themes and open tabs can predate the Lodoss note set.
+    const style = scene?.noteStyle ?? defaults.noteStyle;
+    const noteStyle = resolvedSceneId === 'lodoss_clouds' && style === 'heraldry'
+      ? 'lodoss_dragons' : style;
     return {
       ...defaults,
       ...scene,
@@ -453,7 +489,7 @@ export function getResolvedScene3D(theme: ThemePackageJSON): Scene3DConfig {
       noteMaterial: { ...defaults.noteMaterial, ...scene?.noteMaterial },
       scoreSurface: { ...defaults.scoreSurface, ...scene?.scoreSurface },
       rhythmTheme: { ...defaults.rhythmTheme!, ...theme.rhythmTheme, ...scene?.rhythmTheme,
-        ...(resolvedSceneId === 'zanarkand' ? { ballStyle: noteStyle } : {}) },
+        ...(resolvedSceneId === 'lodoss_clouds' || resolvedSceneId === 'zanarkand' ? { ballStyle: noteStyle } : {}) },
       animeStyle: resolvedAnimeStyle,
     };
   }
@@ -810,6 +846,7 @@ const vectorPath = 'M2 32 L57 6 L44 25 L62 32 L44 39 L57 58 Z M15 32 L36 37 L44 
 // Match the open metal hub and four points in the 2D fallback and theme inspector.
 const shurikenPath = 'M32 2 Q33 16 42 22 L62 32 Q48 33 42 42 L32 62 Q31 48 22 42 L2 32 Q16 31 22 22 Z M32 26 A6 6 0 1 0 32 38 A6 6 0 1 0 32 26 Z';
 const knightSword = 'M32 1 L39 13 V40 L51 37 V45 L36 48 V58 L39 61 H25 L28 58 V48 L13 45 V37 L25 40 V13 Z';
+const dragonCrest = 'M4 39L12 31L21 28L12 14L27 19L46 3L42 14L61 10L51 24L61 25L50 34L58 42L43 41L47 57L33 50L26 61L22 47L8 48Z M20 32L33 27L25 36Z';
 const infantryShield = 'M32 3 Q40 10 56 12 V29 Q56 48 32 62 Q8 48 8 29 V12 Q24 10 32 3 Z';
 
 export const PRESET_THEMES: ThemePackageJSON[] = [
@@ -1008,6 +1045,28 @@ export const PRESET_THEMES: ThemePackageJSON[] = [
       ride: { ...motifs.ride, label: '六人组', primaryColor: '#75D9FF', cameraImpulse: 0 },
       crash: { ...motifs.crash, label: '六人组', primaryColor: '#B1F1FF', cameraImpulse: 0 },
       toms: { ...motifs.toms, label: '召唤兽通鼓', primaryColor: '#EFC371', cameraImpulse: 0 },
+    },
+    hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
+  },
+  {
+    id: LODOSS,
+    name: '罗德岛战记 · 云海终幕', sourceIp: '罗德岛战记 / Record of Lodoss War',
+    description: '白马载着两人驰过云海，金色巨龙从雾里缓缓昂首。五色魔龙标记鼓点，六位旅伴随镲声变换表情。',
+    tags: ['云海终幕', '五色魔龙', '3D', '双骑'], scene3d: LODOSS_SCENE,
+    palette: { bgBase: '#27212C', bgGradientTop: '#684935', bgGradientBottom: '#AB7670',
+      railCore: '#FFF1CC', railGlow: '#F89550', staffInk: '#FFF1CC', staffBackdrop: 'rgba(25,19,34,.58)',
+      playheadLaser: '#FFCE78', accentPrimary: '#FFCF83', accentSecondary: '#74D7C9' },
+    backdrop: { ...summerThemes[0].backdrop, scenePreset: 'custom' },
+    rails: { ...summerThemes[0].rails, trailStyle: 'ink_brush' },
+    camera: { baseDriftIntensity: .26, chorusIntensityMultiplier: 1, speedLinesOnChorus: false },
+    particles: { density: .42, ambientStyle: 'petals' },
+    pieceMotifs: {
+      kick: { ...motifs.kick, label: '金鳞龙王 · 迈先', flyingSvgPath: dragonCrest, glowColor: '#FFF1B5', primaryColor: '#FFBC38', hitVfx: 'spark_burst', cameraImpulse: 0 },
+      snare: { ...motifs.snare, label: '赤龙 · 晨曦之星', flyingSvgPath: dragonCrest, glowColor: '#FFAE67', primaryColor: '#F94626', hitVfx: 'spark_burst', cameraImpulse: 0 },
+      hihat: { ...motifs.hihat, label: '六位旅伴', primaryColor: '#FFCE78', cameraImpulse: 0 },
+      ride: { ...motifs.ride, label: '六位旅伴', cameraImpulse: 0 },
+      crash: { ...motifs.crash, label: '星光', cameraImpulse: 0 },
+      toms: { ...motifs.toms, label: '布拉姆德 · 艾勃拉 · 那斯', flyingSvgPath: dragonCrest, primaryColor: '#30CFFF', cameraImpulse: 0 },
     },
     hud: { ...summerThemes[0].hud, badgeStyle: 'ink_seal' },
   },

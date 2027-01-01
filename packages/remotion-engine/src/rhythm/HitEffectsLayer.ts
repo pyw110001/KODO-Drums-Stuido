@@ -717,7 +717,7 @@ export class HitEffectsLayer {
     let slotIdx = 0;
 
     const weaponTrail = theme.ballStyle === 'shuriken' || theme.ballStyle === 'vector' || theme.ballStyle === 'heraldry'
-      || theme.ballStyle === 'aeon_heads';
+      || theme.ballStyle === 'lodoss_dragons' || theme.ballStyle === 'aeon_heads';
     const bladeFlash = theme.ballStyle === 'dual_katana' || weaponTrail;
     for (const link of this.visibleLinks(currentTimeSec)) {
       if (slotIdx >= MAX_ARC_POOL) break;

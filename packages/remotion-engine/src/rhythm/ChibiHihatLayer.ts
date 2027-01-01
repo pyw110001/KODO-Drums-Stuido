@@ -3,10 +3,12 @@ import * as THREE from 'three';
 import { continueRender, delayRender, staticFile } from 'remotion';
 import type { DrumPiece, HiHatVisualStyle, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
 import { eclipseAtlas, eclipseHeadHeights } from './EclipseAtlas.js';
-import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas, konohaAtlas, lionAtlas, ff10Atlas } from './RyuAtlas.js';
+import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas, konohaAtlas, lionAtlas, lodossAtlas, ff10Atlas } from './RyuAtlas.js';
 import {
   RHYTHM_VISIBLE_AHEAD_BEATS,
   RHYTHM_VISIBLE_BEHIND_BEATS,
+  RHYTHM_BEAT_WIDTH,
+  projectedStaffAngle,
   evaluateLanePoint,
   getBeatSpacing,
   offsetOnBeat,
@@ -30,7 +32,7 @@ import { hashString, seededRandom, seededSigned, smoothstep } from '../utils/det
  * Per-cell heights measure the connected head silhouette in the 512px source cell.
  * Exclude the detached star and transparent padding when normalizing each expression.
  */
-export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc' | 'konoha' | 'lion' | 'zoe2' | 'ff10';
+export type ChibiAtlasId = 'shohoku' | 'kamakura' | 'eclipse' | 'ryu' | 'champloo' | 'dmc' | 'konoha' | 'lion' | 'zoe2' | 'lodoss' | 'ff10';
 
 export function chibiAtlasForStyle(style: HiHatVisualStyle): ChibiAtlasId | null {
   switch (style) {
@@ -39,6 +41,7 @@ export function chibiAtlasForStyle(style: HiHatVisualStyle): ChibiAtlasId | null
     case 'chibi_champloo': return 'champloo';
     case 'chibi_konoha': return 'konoha';
     case 'chibi_lion': return 'lion';
+    case 'chibi_lodoss': return 'lodoss';
     case 'chibi_zoe2': return 'zoe2';
     case 'chibi_ryu': return 'ryu';
     case 'chibi_kamakura': return 'kamakura';
@@ -125,6 +128,11 @@ const CHIBI_ATLAS_SPECS: Record<ChibiAtlasId, ChibiAtlasSpec> = {
     prepareAtlas: ff10Atlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
     headHeights: ryuHeadHeights, label: 'FF10 · Tidus, Yuna, Auron, Rikku, Lulu, Wakka',
   },
+  lodoss: {
+    id: 'lodoss', cols: 3, rows: 6, relativePath: 'sprites/lodoss.png',
+    prepareAtlas: lodossAtlas, headAnchorXNorm: 234 / 512, headAnchorYNorm: .5,
+    headHeights: ryuHeadHeights, label: 'Lodoss 6',
+  },
   zoe2: {
     id: 'zoe2', cols: 3, rows: 6, relativePath: 'sprites/zoe2.png',
     // Prepacked RGBA cells, normalized to 154px of helmet per 256px cell.
@@ -184,6 +192,31 @@ export function getChibiMinGapBeats(scrollRate: number, projectionY: number): nu
 
 export function getChibiHeadHeightFraction(theme: RhythmThemeConfig): number {
   return theme.lionField ? HEAD_HEIGHT_FRACTION * 0.78 : HEAD_HEIGHT_FRACTION;
+}
+
+// Keep regular eighth notes on a single arc. Adjacent Lodoss silhouettes
+// span at most 1.08 head heights between their two outer half-widths.
+// Leave space for the gold outlines and the recording's timing variations.
+export function lodossHeadLayout(spacing: number, projectionY: number) {
+  const width = RHYTHM_BEAT_WIDTH * spacing;
+  const heightPerDepth = Math.min(2 * HEAD_HEIGHT_FRACTION / projectionY, width * .46 / 1.17);
+  return { heightPerDepth, minGapBeats: 1.17 * heightPerDepth / width };
+}
+
+// A high tom normally reaches over the upper edge. A simultaneous snare
+// or mid tom already limits its radius to the space between the drums.
+function lodossRimGap(hits: TimedDrumHit[], beat: number, spacing: number, scale: number) {
+  const { first, end } = beatWindow(hits, beat - .32 / spacing, beat + .32 / spacing);
+  for (let i = first; i < end; i++) {
+    if (hits[i].piece !== 'tom_high') continue;
+    let paired = false;
+    for (let j = first; j < end; j++) {
+      if ((hits[j].piece === 'snare' || hits[j].piece === 'tom_mid')
+          && Math.abs(hits[i].globalBeat - hits[j].globalBeat) < 1e-6) paired = true;
+    }
+    if (!paired) return .61 * scale;
+  }
+  return .15;
 }
 
 export function getChibiRowPitch(theme: RhythmThemeConfig): number {
@@ -944,11 +977,13 @@ export class ChibiHihatLayer {
     const scrollRate = theme.noteScrollRate ?? 1;
     const rowPitch = getChibiRowPitch(theme);
     const spacing = getBeatSpacing(theme);
-    this.cacheCymbals(timedHits, getChibiMinGapBeats(spacing, projectionY), spacing < 1);
+    const followStaff = atlasId === 'lodoss';
+    const layout = followStaff ? lodossHeadLayout(spacing, projectionY) : undefined;
+    this.cacheCymbals(timedHits, layout?.minGapBeats ?? getChibiMinGapBeats(spacing, projectionY), spacing < 1);
 
     const noteScale = THREE.MathUtils.clamp(theme.noteScale ?? 1.0, 0.6, 1.5);
     const cockpit = atlasId === 'zoe2';
-    const heightPerDepth = (2 * getChibiHeadHeightFraction(theme)) / projectionY;
+    const heightPerDepth = layout?.heightPerDepth ?? (2 * getChibiHeadHeightFraction(theme)) / projectionY;
     const rowLift = getChibiRowLift(theme, atlasId);
     const accentCol = new THREE.Color(theme.accentColor || '#E9BA73');
     const haloCol = new THREE.Color(theme.cymbalGlow || theme.haloColor || '#FFAD55');
@@ -977,7 +1012,9 @@ export class ChibiHihatLayer {
       const stateInfo = getNoteState(dt, deltaBeat, scrollRate);
 
       // Keep every face on its hit's horizontal position, including the upper row.
-      const sample = evaluateLanePoint(deltaBeat, cardSlot, theme, currentTimeSec);
+      const pedal = hit.piece === 'hihat_pedal';
+      const slotOnStaff = followStaff ? (pedal ? 0 : 8) : cardSlot;
+      const sample = evaluateLanePoint(deltaBeat, slotOnStaff, theme, currentTimeSec);
       const visibility = sample.alphaFade * stateInfo.releaseFade;
       if (visibility < 0.01) continue;
 
@@ -999,21 +1036,32 @@ export class ChibiHihatLayer {
 
       // The score is in camera space. Counter perspective at this exact depth
       // and compensate for the atlas padding without stretching the artwork.
+      const angle = followStaff ? projectedStaffAngle(deltaBeat, slotOnStaff, theme, currentTimeSec) : 0;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const laneY = sample.position.y / sample.position.z;
       const anchor = offsetOnBeat(sample.position, sample.normal, 0.028, sample.position, 0.032);
       const headCenterX = anchor.x;
       const headCenterZ = anchor.z;
       // Row pitch and baseline stay fixed even for the broad-shouldered frames.
       const rowHeight = -headCenterZ * heightPerDepth;
       const headHeight = cockpit ? -headCenterZ * 2 * ZOE2_HEAD_FRACTIONS[characterRow] / projectionY : rowHeight;
-      const headCenterY = computeChibiHeadCenterY(anchor.y, stack, rowHeight, rowPitch, rowLift);
+      let headCenterY = computeChibiHeadCenterY(anchor.y, stack, rowHeight, rowPitch, rowLift);
+      if (followStaff) {
+        // Keep the lower edge parallel to the top line. The normal distance
+        // is constant, while the x coordinate remains locked to the hit.
+        const gap = pedal ? .15 : lodossRimGap(timedHits, hit.globalBeat, spacing, noteScale);
+        const rise = (.5 + gap) * (pedal ? -1 : 1) + stack * rowPitch;
+        headCenterY = laneY * headCenterZ + rise * rowHeight / cos;
+      }
       if (spriteIdx < MAX_CHIBI_POOL) {
         const slot = this.spritePool[spriteIdx++];
         const quadSize = (headHeight * 512) / spec.headHeights[characterRow][expressionCol];
-        slot.mesh.position.set(
-          headCenterX + (0.5 - spec.headAnchorXNorm) * quadSize,
-          headCenterY + (spec.headAnchorYNorm - 0.5) * quadSize,
-          headCenterZ
-        );
+        // Rotate the atlas padding with the image, around the actual face
+        // (not the center of the cell that includes the detached star).
+        const dx = (0.5 - spec.headAnchorXNorm) * quadSize;
+        const dy = (spec.headAnchorYNorm - 0.5) * quadSize;
+        slot.mesh.position.set(headCenterX + dx * cos - dy * sin, headCenterY + dx * sin + dy * cos, headCenterZ);
+        slot.mesh.rotation.z = angle; // Reset reused slots when switching atlases.
         slot.mesh.scale.set(quadSize, quadSize, 1);
 
         const uMin = expressionCol * cellW;
