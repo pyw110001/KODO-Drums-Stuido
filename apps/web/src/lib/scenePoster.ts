@@ -1,5 +1,5 @@
 import {
-  BERSERK_ECLIPSE, DMC, CHAMPLOO, KONOHA, ZANARKAND, LODOSS, ZOE2, LION, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, type ThemePackageJSON,
+  studioUrl, BERSERK_ECLIPSE, DMC, CHAMPLOO, KONOHA, ZANARKAND, LODOSS, ZOE2, LION, RYU_SHRINE, SUMMER_COAST, SUMMER_GYM, type ThemePackageJSON,
 } from '@kodo/shared/catalog';
 import type { Locale } from './i18n';
 
@@ -35,6 +35,6 @@ export function themeName(theme: ThemePackageJSON, locale: Locale) {
 /** The picker uses a still from the selected stage, without loading its WebGL assets. */
 export function scenePoster(theme: ThemePackageJSON) {
   const themeId = theme.id;
-  if (themeId === LION && theme.scene3d?.lionStyle !== 'classic') return '/previews/lion-charge-hd.webp';
-  return Object.hasOwn(scenes, themeId) ? '/previews/' + themeId + '.webp' : undefined;
+  if (themeId === LION && theme.scene3d?.lionStyle !== 'classic') return studioUrl('/previews/lion-charge-hd.webp');
+  return Object.hasOwn(scenes, themeId) ? studioUrl('/previews/' + themeId + '.webp') : undefined;
 }

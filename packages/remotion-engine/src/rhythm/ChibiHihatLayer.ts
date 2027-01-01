@@ -1,7 +1,7 @@
 import { beatWindow } from '../utils/hitWindow.js';
 import * as THREE from 'three';
 import { continueRender, delayRender, staticFile } from 'remotion';
-import type { DrumPiece, HiHatVisualStyle, RhythmThemeConfig, TimedDrumHit } from '@kodo/shared';
+import { studioUrl, type DrumPiece, type HiHatVisualStyle, type RhythmThemeConfig, type TimedDrumHit } from '@kodo/shared';
 import { eclipseAtlas, eclipseHeadHeights } from './EclipseAtlas.js';
 import { ryuAtlas, ryuHeadHeights, devilsAtlas, champlooAtlas, konohaAtlas, lionAtlas, lodossAtlas, ff10Atlas } from './RyuAtlas.js';
 import {
@@ -411,7 +411,7 @@ function resolveSpriteAssetUrl(raw: string): string {
   } catch {
     // Fallback to root-relative path below
   }
-  return raw.startsWith('/') ? raw : `/${raw}`;
+  return studioUrl(raw.startsWith('/') ? raw : `/${raw}`);
 }
 
 function isPerfectChibiHit(hit: TimedDrumHit): boolean {

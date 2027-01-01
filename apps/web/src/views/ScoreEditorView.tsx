@@ -22,6 +22,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  studioUrl,
   DRUM_PIECE_MAP,
   getBeatsPerMeasure,
   getSectionAtMeasure,
@@ -842,7 +843,7 @@ export const ScoreEditorView: React.FC<ScoreEditorViewProps> = ({
   return (
     <div className="flex h-full flex-col overflow-x-hidden overflow-y-auto bg-[#060608]">
       {score.audio.originalAudioUrl && (
-        <audio ref={audioElRef} src={score.audio.originalAudioUrl} preload="auto" />
+        <audio ref={audioElRef} src={studioUrl(score.audio.originalAudioUrl)} preload="auto" />
       )}
 
       {/* Top Audio Sync & Mix Strip */}

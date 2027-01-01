@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { AbsoluteFill, Audio, useCurrentFrame, useVideoConfig } from 'remotion';
 import {
   createLionClickTrack,
+  studioUrl,
   getBeatsPerMeasure,
   getResolvedScene3D,
   getSectionAtMeasure,
@@ -140,7 +141,7 @@ export const DrumVideoComposition: React.FC<DrumCompositionProps> = ({
       {practiceTrack && <Audio src={practiceTrack} startFrom={Math.round(safeClipStart * fps)} />}
       {hasOriginalAudio && (
         <Audio
-          src={score.audio.originalAudioUrl!}
+          src={studioUrl(score.audio.originalAudioUrl!)}
           startFrom={Math.round(safeClipStart * fps)}
           volume={clamp(score.audio.mix?.originalGain ?? 0.9, 0, 1)}
         />

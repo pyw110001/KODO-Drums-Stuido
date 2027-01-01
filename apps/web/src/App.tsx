@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   getScenePreviewRange,
+  isLanStudio,
   KIRAMEKU_TOKI_PROJECT_ID,
   PRESET_THEMES,
   projectSceneId,
@@ -95,6 +96,13 @@ export const App: React.FC = () => {
 
   const showToast = (msg: string) => {
     setToast(msg);
+  };
+  const openSettings = () => {
+    if (isLanStudio) {
+      showToast(tx('请在运行工作台的电脑上管理 AI 设置。', 'Manage AI settings on the computer hosting Studio.'));
+      return;
+    }
+    setSettingsOpen(true);
   };
 
   useEffect(() => {
@@ -538,7 +546,7 @@ export const App: React.FC = () => {
         footerItems={footerItems}
         onFooterSelect={(id) => {
           if (id === 'renders') setRenderDrawerOpen(true);
-          if (id === 'settings') setSettingsOpen(true);
+          if (id === 'settings') openSettings();
         }}
         brandSlot={
           <button
@@ -628,7 +636,7 @@ export const App: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setSettingsOpen(true)}
+              onClick={openSettings}
               title={tx('AI 模型与节点配置', 'AI & Worker Settings')}
               aria-label={tx('AI 模型与节点配置', 'AI & Worker Settings')}
               className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[10px] font-mono-num text-[#9A9AA8] transition-colors hover:border-white/[0.18] hover:text-white cursor-pointer"

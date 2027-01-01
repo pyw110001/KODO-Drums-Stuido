@@ -11,6 +11,7 @@ import {
 import {
   getResolvedScene3D,
   usesLionField,
+  studioUrl,
   type AnimeStyleConfig,
   type DrumScoreJSON,
   type ThemePackageJSON,
@@ -44,7 +45,7 @@ function resolveModelAssetUrl(raw: string): string {
     return raw;
   }
   if (raw.startsWith('/api/')) {
-    return raw;
+    return studioUrl(raw);
   }
   // Inside Remotion CLI/renderer, staticFile serves files from packages/remotion-engine/public/
   // Inside Vite dev server, files in apps/web/public/ are served directly at /models/...
@@ -58,7 +59,7 @@ function resolveModelAssetUrl(raw: string): string {
   } catch {
     // ignore and use raw path
   }
-  return raw.startsWith('/') ? raw : `/${raw}`;
+  return studioUrl(raw.startsWith('/') ? raw : `/${raw}`);
 }
 
 export const ThreeScoreStage: React.FC<ThreeScoreStageProps> = ({

@@ -15,6 +15,7 @@ import {
   LANGRESSIA_PROJECT_ID,
   LION_PROJECT_ID,
   RYU_PROJECT_ID,
+  studioUrl,
   type RenderJobRecord,
 } from '@kodo/shared';
 import { RollingCounter, SpecularButton } from '../components/ui';
@@ -195,7 +196,7 @@ export const RenderQueueDrawer: React.FC<RenderQueueDrawerProps> = ({
             visibleJobs.map((job) => {
               const st = STATUS_STYLE[job.status];
               const active = isActiveJob(job);
-              const videoUrl = job.outputUrl || `/api/renders/${encodeURIComponent(job.id)}/file`;
+              const videoUrl = studioUrl(job.outputUrl || `/api/renders/${encodeURIComponent(job.id)}/file`);
               const showingPreview = previewJobId === job.id;
 
               return (

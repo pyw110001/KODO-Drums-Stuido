@@ -2,7 +2,7 @@ import {
   DMC, isDevilsThemePrompt, CHAMPLOO, isChamplooThemePrompt,
   KONOHA, isKonohaThemePrompt, ZANARKAND, isZanarkandThemePrompt, LODOSS, isLodossThemePrompt, ZOE2, isZoe2ThemePrompt, LION, isLionThemePrompt,
   getThemeById, isRyuThemePrompt, selectProjectScene,
-  PRESET_THEMES, RYU_SHRINE, SUMMER_COAST,
+  PRESET_THEMES, RYU_SHRINE, SUMMER_COAST, studioUrl,
   type AIProviderConfig, type DrumScoreJSON, type ProjectListItem, type ProjectRecord,
   type ScoreVersionInfo, type TrashedProjectInfo,
   type RenderJobMode, type RenderJobRecord, type ThemePackageJSON,
@@ -53,7 +53,7 @@ const localState = {
 };
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetch(studioUrl(url), {
     ...init,
     headers: {
       ...(init?.body != null && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
@@ -513,7 +513,7 @@ export const kodoApi = {
 
     const connect = () => {
       if (closed) return;
-      es = new EventSource('/api/renders/stream' + (onSingleJob ? '?updates=delta' : ''));
+      es = new EventSource(studioUrl('/api/renders/stream' + (onSingleJob ? '?updates=delta' : '')));
       const receive = (ev: MessageEvent) => handlePayload(ev.data);
       es.onmessage = receive;
       for (const name of ['jobs', 'job', 'snapshot', 'update']) {

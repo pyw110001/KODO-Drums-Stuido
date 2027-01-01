@@ -166,6 +166,16 @@ Queue clients can subscribe to individual job updates at `/api/renders/stream?up
 
 ---
 
+### Open Studio on another device on your LAN
+
+1. Start Studio on the host computer, or run `pnpm dev:server` if you only need the API. Skip this step if Studio is running.
+2. In a second terminal at the repository root, run `pnpm studio:lan`. If several adapters are available, select the host address on the same subnet as your device with `pnpm studio:lan <private IPv4 address>`.
+3. On that device, open the direct link from the terminal or use the home page address and enter the eight-digit code. Both methods support reloading the project without cookies.
+
+The standard scripts use port 5173 on the host. LAN sharing defaults to port 5174 over HTTP. **Anyone with the link or code can edit projects.** Use only trusted devices and networks. Manage AI settings on the host. Press Ctrl+C to stop sharing. Each launch generates a new link and code. Run `pnpm check:lan` to test the flow against a mock API.
+
+---
+
 ## Notice
 
 This repository contains source code, procedural Blender 3D architecture scripts, texture generators, chibi sprite atlases, and drum score data structures only. It does **not** include copyrighted commercial audio recordings or full rendered video exports—import your own local audio inside Web Studio to render full tracks.

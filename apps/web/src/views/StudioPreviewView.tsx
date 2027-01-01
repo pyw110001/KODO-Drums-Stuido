@@ -24,6 +24,7 @@ import {
   AEON_SHEET, AEONS, FF10_CAST, FF10_CAST_SHEET, LODOSS_DRAGON_SHEET, LODOSS_DRAGONS, DRUM_PIECE_MAP,
   LANGRESSIA_PROJECT_ID,
   ZOE2_MOTION_OPTIONS,
+  studioUrl,
   getResolvedAnimeStyle,
   getNoteScrollRate,
   getResolvedRhythmTheme,
@@ -333,7 +334,7 @@ function FF10CastLegend({ english }: { english: boolean }) {
       ctx.imageSmoothingQuality = 'high';
       FF10_CAST.forEach((_,row) => ctx.drawImage(faces,11,256*row+22,212,212,row*112,0,112,112));
     };
-    source.src = FF10_CAST_SHEET;
+    source.src = studioUrl(FF10_CAST_SHEET);
     return () => { source.onload = null; };
   }, []);
   return <div className="rounded-xl bg-black/30 px-1 py-2 text-center text-[10px] text-[#B5E9FF]">
@@ -1905,33 +1906,33 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                               <span
                                 className="h-5 w-9 shrink-0"
                                 style={{
-                                  background: 'url(/sprites/dmc-arsenal.png) left top / 300% 300%',
+                                  background: 'url(' + studioUrl('/sprites/dmc-arsenal.png') + ') left top / 300% 300%',
                                 }}
                               />
                             )}
                             {st.id === 'vector' && (
-                              <img src="/previews/vector.svg" alt="" className="h-5 w-8 shrink-0" />
+                              <img src={studioUrl('/previews/vector.svg')} alt="" className="h-5 w-8 shrink-0" />
                             )}
                             {st.id === 'shuriken' && (
-                              <img src="/previews/shuriken.svg" alt="" className="h-5 w-8 shrink-0" />
+                              <img src={studioUrl('/previews/shuriken.svg')} alt="" className="h-5 w-8 shrink-0" />
                             )}
                             {st.id === 'aeon_heads' && (
                               <svg aria-hidden className="h-5 w-10 shrink-0" viewBox="0 0 1536 512" overflow="hidden">
-                                <image href={AEON_SHEET} width="1536" height="1024" />
+                                <image href={studioUrl(AEON_SHEET)} width="1536" height="1024" />
                               </svg>
                             )}
                             {st.id === 'lodoss_dragons' && (
-                              <img src={LODOSS_DRAGON_SHEET} alt="" className="h-5 w-8 shrink-0 object-contain" />
+                              <img src={studioUrl(LODOSS_DRAGON_SHEET)} alt="" className="h-5 w-8 shrink-0 object-contain" />
                             )}
                             {st.id === 'heraldry' && (
-                              <img src="/previews/heraldry.svg" alt="" className="h-5 w-8 shrink-0" />
+                              <img src={studioUrl('/previews/heraldry.svg')} alt="" className="h-5 w-8 shrink-0" />
                             )}
                             {st.id === 'dual_katana' && (
-                              <img src="/previews/katana.svg" alt="" className="h-4 w-8 shrink-0" />
+                              <img src={studioUrl('/previews/katana.svg')} alt="" className="h-4 w-8 shrink-0" />
                             )}
                             {st.id === 'hadoken' && (
                               <img
-                                src="/previews/hadoken.png"
+                                src={studioUrl('/previews/hadoken.png')}
                                 alt=""
                                 className="h-4 w-8 shrink-0 object-contain"
                               />
@@ -1950,7 +1951,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                     <div className="grid grid-cols-3 gap-1 rounded-xl bg-black/30 px-1 py-2 text-center text-[10px]">
                       {AEONS.map(face => <div key={face.column}>
                         <svg aria-hidden className="mx-auto mb-1 h-11 w-11" viewBox={face.column*512 + ' 0 512 512'} overflow="hidden">
-                          <image href={AEON_SHEET} width="1536" height="1024" />
+                          <image href={studioUrl(AEON_SHEET)} width="1536" height="1024" />
                         </svg>
                         <div style={{color: face.tint}}>{locale === 'en' ? face.en : face.name}</div>
                         <span className="text-[#B7BDC9]">{locale === 'en' ? face.partEn : face.part}</span>
@@ -1965,7 +1966,7 @@ export const StudioPreviewView: React.FC<StudioPreviewViewProps> = ({
                         const label = locale === 'en' ? en : name;
                         return <div key={piece} title={locale === 'en' ? en + ' · ' + drum.label : title + ' · ' + name}>
                           <svg aria-hidden className="mx-auto mb-1 h-9 w-9" viewBox={crop.join(' ')} overflow="hidden">
-                            <image href={LODOSS_DRAGON_SHEET} width="1536" height="1024" />
+                            <image href={studioUrl(LODOSS_DRAGON_SHEET)} width="1536" height="1024" />
                           </svg>
                           <div className="text-[#FFE7B9]">{label}</div>
                           <span className="text-[#AAA5B8]">{locale === 'en' ? drum.shortLabel : drum.labelZh}</span>

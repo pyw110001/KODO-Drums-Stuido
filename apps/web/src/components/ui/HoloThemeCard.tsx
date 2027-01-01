@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 import { Check, Box, Sparkles, TrainFront } from 'lucide-react';
-import { getResolvedScene3D, resolveScene3DId, RYU_SHRINE, AEON_SHEET, LODOSS_DRAGON_SHEET, type ThemePackageJSON } from '@kodo/shared';
+import { studioUrl, getResolvedScene3D, resolveScene3DId, RYU_SHRINE, AEON_SHEET, LODOSS_DRAGON_SHEET, type ThemePackageJSON } from '@kodo/shared';
 import { cn } from '../../lib/cn';
 import { scenePoster, themeName } from '../../lib/scenePoster';
 import { useI18n } from '../../lib/i18n';
@@ -182,18 +182,18 @@ export const HoloThemeCard: React.FC<HoloThemeCardProps> = ({
           <div className="flex items-center gap-2.5 min-w-0">
             {scene3d.noteStyle === 'aeon_heads' ? (
               <svg aria-hidden className="h-7 w-[74px] shrink-0" viewBox="0 0 1536 512" overflow="hidden">
-                <image href={AEON_SHEET} width="1536" height="1024" />
+                <image href={studioUrl(AEON_SHEET)} width="1536" height="1024" />
               </svg>
             ) : scene3d.noteStyle === 'lodoss_dragons' ? (
-              <img className="h-9 w-14 shrink-0 object-contain" src={LODOSS_DRAGON_SHEET} alt="" />
+              <img className="h-9 w-14 shrink-0 object-contain" src={studioUrl(LODOSS_DRAGON_SHEET)} alt="" />
             ) : scene3d.noteStyle === 'vector' || scene3d.noteStyle === 'shuriken' || scene3d.noteStyle === 'heraldry' ? (
-              <img className="h-9 w-14 shrink-0" src={'/previews/' + scene3d.noteStyle + '.svg'} alt="" />
-            ) : scene3d.noteStyle === 'devil_arms' ? <span className="h-8 w-14 shrink-0" style={{background:'url(/sprites/dmc-arsenal.png) left top / 300% 300%'}} /> : scene3d.noteStyle === 'dual_katana' ? (
-              <img className="h-9 w-14 shrink-0" src="/previews/katana.svg" alt="" />
+              <img className="h-9 w-14 shrink-0" src={studioUrl('/previews/' + scene3d.noteStyle + '.svg')} alt="" />
+            ) : scene3d.noteStyle === 'devil_arms' ? <span className="h-8 w-14 shrink-0" style={{background:'url(' + studioUrl('/sprites/dmc-arsenal.png') + ') left top / 300% 300%'}} /> : scene3d.noteStyle === 'dual_katana' ? (
+              <img className="h-9 w-14 shrink-0" src={studioUrl('/previews/katana.svg')} alt="" />
             ) : hadoken ? (
-              <img className="h-9 w-14 shrink-0 object-contain" src="/previews/hadoken.png" alt="" />
+              <img className="h-9 w-14 shrink-0 object-contain" src={studioUrl('/previews/hadoken.png')} alt="" />
             ) : pendant ? (
-              <img className="h-9 w-8 shrink-0 object-contain" src="/previews/behelit.png" alt="" />
+              <img className="h-9 w-8 shrink-0 object-contain" src={studioUrl('/previews/behelit.png')} alt="" />
             ) : <div
               className="h-8 w-8 shrink-0 rounded-full ring-1 ring-white/20"
               style={{
